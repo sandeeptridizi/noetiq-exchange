@@ -1,5 +1,5 @@
 import type { Access, CollectionBeforeValidateHook, CollectionConfig, Where } from 'payload'
-import { revalidateTag } from 'next/cache'
+import { safeRevalidateTag } from '@/lib/revalidate'
 import {
   AREA_UNITS,
   COMMERCIAL_AMENITIES,
@@ -78,15 +78,15 @@ export const Listings: CollectionConfig = {
     beforeValidate: [setListingOwner],
     afterChange: [
       ({ doc, previousDoc }) => {
-        revalidateTag('public-listings', 'max')
-        if (previousDoc?.slug) revalidateTag(`public-listing:${previousDoc.slug}`, 'max')
-        if (doc.slug) revalidateTag(`public-listing:${doc.slug}`, 'max')
+        safeRevalidateTag('public-listings')
+        if (previousDoc?.slug) safeRevalidateTag(`public-listing:${previousDoc.slug}`)
+        if (doc.slug) safeRevalidateTag(`public-listing:${doc.slug}`)
       },
     ],
     afterDelete: [
       ({ doc }) => {
-        revalidateTag('public-listings', 'max')
-        if (doc.slug) revalidateTag(`public-listing:${doc.slug}`, 'max')
+        safeRevalidateTag('public-listings')
+        if (doc.slug) safeRevalidateTag(`public-listing:${doc.slug}`)
       },
     ],
   },

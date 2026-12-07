@@ -15,7 +15,7 @@ export default async function RegisterPage() {
         <Brand />
         <div className="my-auto w-full max-w-md py-12">
           <p className="eyebrow">Join NOETIQ Exchange</p>
-          <h1 className="mt-3 font-serif text-4xl font-semibold">made your property move.</h1>
+          <h1 className="mt-3 font-serif text-4xl font-semibold">Make your property move.</h1>
           <p className="mt-3 text-sm leading-6 text-[#788592]">
             Choose your path and create your secure marketplace account.
           </p>

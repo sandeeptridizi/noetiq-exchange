@@ -10,10 +10,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ass
     let contents: Buffer
     switch (asset) {
       case 'favicon.png':
-        contents = await readFile(path.join(process.cwd(), '.Design', 'made', 'favicon.png'))
+        contents = await readFile(path.join(process.cwd(), '.design', 'make', 'favicon.png'))
         break
       case 'social-image.png':
-        contents = await readFile(path.join(process.cwd(), '.Design', 'made', 'social-image.png'))
+        contents = await readFile(path.join(process.cwd(), '.design', 'make', 'social-image.png'))
         break
       default:
         return new Response('Not found', { status: 404 })

@@ -33,7 +33,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   images: {
     loader: 'custom',
-    loaderFile: './Design-image-loader.ts',
+    loaderFile: './image-loader.ts',
   },
   // Don't block publishing or preview deploys on errors if the emitted JS is valid
   typescript: {
@@ -61,18 +61,8 @@ const nextConfig: NextConfig = {
   },
   env: {
     NEXT_PUBLIC_SITE_URL: process.env.Design_PUBLIC_URL || 'http://localhost:3000',
-    // NOTE: Do not add Design_OAUTH_CLIENT_SECRET, Design_CONTENT_API_ACCESS_KEY,
-    // or any other credential here. Values placed in `env` are inlined into
-    // the JavaScript bundle by Next.js at build time and become readable by
-    // anyone who can load the app's client assets. Server-side code
-    // (payload.config.ts, route handlers, server components) can still read
-    // these values from `process.env.*` without declaring them here. Only
-    // public, non-secret values that explicitly need to be available in
-    // browser code should be added - and those should use the `NEXT_PUBLIC_*`
-    // naming convention.
-    Design_CONTENT_API_CONTENT_SYSTEM_ID: process.env.Design_CONTENT_API_CONTENT_SYSTEM_ID,
-    Design_CONTENT_API_URL: process.env.Design_CONTENT_API_URL,
-    Design_OAUTH_CLIENT_ID: process.env.Design_OAUTH_CLIENT_ID,
+    // NOTE: Do not add credentials here. Values placed in `env` are inlined
+    // into the JavaScript bundle by Next.js at build time.
   },
 }
 

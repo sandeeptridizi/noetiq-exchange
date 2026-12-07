@@ -1,8 +1,8 @@
 import React from 'react'
 import type { Metadata } from 'next'
 import Script from 'next/script'
-import { BodyCustomCode, renderHeadCustomCode } from '@/lib/made-custom-code'
-import { madeSiteSettings, sanitizeHtmlAttribute } from '@/lib/made-site-settings'
+import { BodyCustomCode, renderHeadCustomCode } from '@/lib/make-custom-code'
+import { madeSiteSettings, sanitizeHtmlAttribute } from '@/lib/make-site-settings'
 import './styles.css'
 
 const defaultTitle = 'NOETIQ Exchange — Intelligent Real Estate Marketplace'

@@ -1,5 +1,7 @@
 import path from 'path'
-import { buildDesignConfig } from '@payloadcms/Design'
+import { buildConfig } from 'payload'
+import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { mcpPlugin } from '@payloadcms/plugin-mcp'
 import { en as adminLanguage } from '@payloadcms/translations/languages/en'
 import { fileURLToPath } from 'url'
@@ -15,9 +17,10 @@ import { Blogs } from './collections/Blogs'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
-export default buildDesignConfig({
+export default buildConfig({
   admin: {
     user: Admins.slug,
+    autoRefresh: true,
     constrainWidth: true,
     dashboard: {
       widgets: [],
@@ -35,6 +38,13 @@ export default buildDesignConfig({
     supportedLanguages: { en: adminLanguage },
   },
   collections: [Admins, Users, Listings, Inquiries, Blogs, Media, Folders, Tags],
+  db: sqliteAdapter({
+    client: {
+      url: process.env.DATABASE_URI || 'file:./noetiq-exchange.db',
+    },
+  }),
+  editor: lexicalEditor(),
+  secret: process.env.PAYLOAD_SECRET || '',
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
@@ -44,5 +54,4 @@ export default buildDesignConfig({
     defaultLocale: 'en',
   },
   plugins: [mcpPlugin({})],
-  Design: {},
 })

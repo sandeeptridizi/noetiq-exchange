@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { revalidateTag } from 'next/cache'
+import { safeRevalidateTag } from '@/lib/revalidate'
 
 import { createFolderField, createTagField } from 'payload'
 
@@ -30,14 +30,14 @@ export const Media: CollectionConfig = {
   hooks: {
     afterChange: [
       () => {
-        revalidateTag('public-listings', 'max')
-        revalidateTag('published-blogs', 'max')
+        safeRevalidateTag('public-listings')
+        safeRevalidateTag('published-blogs')
       },
     ],
     afterDelete: [
       () => {
-        revalidateTag('public-listings', 'max')
-        revalidateTag('published-blogs', 'max')
+        safeRevalidateTag('public-listings')
+        safeRevalidateTag('published-blogs')
       },
     ],
   },

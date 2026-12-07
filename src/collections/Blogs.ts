@@ -1,5 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
-import { revalidateTag } from 'next/cache'
+import { safeRevalidateTag } from '@/lib/revalidate'
 
 type AuthUser = {
   collection?: string
@@ -38,15 +38,15 @@ export const Blogs: CollectionConfig = {
   hooks: {
     afterChange: [
       ({ doc, previousDoc }) => {
-        revalidateTag('published-blogs', 'max')
-        if (previousDoc?.slug) revalidateTag(`published-blog:${previousDoc.slug}`, 'max')
-        if (doc.slug) revalidateTag(`published-blog:${doc.slug}`, 'max')
+        safeRevalidateTag('published-blogs')
+        if (previousDoc?.slug) safeRevalidateTag(`published-blog:${previousDoc.slug}`)
+        if (doc.slug) safeRevalidateTag(`published-blog:${doc.slug}`)
       },
     ],
     afterDelete: [
       ({ doc }) => {
-        revalidateTag('published-blogs', 'max')
-        if (doc.slug) revalidateTag(`published-blog:${doc.slug}`, 'max')
+        safeRevalidateTag('published-blogs')
+        if (doc.slug) safeRevalidateTag(`published-blog:${doc.slug}`)
       },
     ],
   },

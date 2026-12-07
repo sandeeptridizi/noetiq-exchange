@@ -48,7 +48,7 @@ export default async function ProjectsPage() {
       </section>
       <PublicCTA
         eyebrow="Development visibility"
-        title="made a complex project easier to understand."
+        title="Make a complex project easier to understand."
         copy="Structured presentation helps investors and occupiers assess an opportunity with confidence."
         label="Connect with NOETIQ"
         href="/contact"

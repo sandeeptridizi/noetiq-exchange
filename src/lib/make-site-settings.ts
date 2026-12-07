@@ -1,4 +1,4 @@
-import rawSiteSettings from '../../.Design/made/site.json'
+import rawSiteSettings from '../../.design/make/site.json'
 
 export type madeSiteSettings = {
   title?: string
