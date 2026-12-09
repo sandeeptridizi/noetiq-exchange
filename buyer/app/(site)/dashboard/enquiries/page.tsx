@@ -1,0 +1,137 @@
+"use client"
+
+import { useState } from "react"
+import Link from "next/link"
+import { CheckIcon, MessageSquareTextIcon } from "lucide-react"
+
+import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
+import { StatusBadge } from "@/components/dashboard/status-badge"
+import { PropertyImage } from "@/components/property/property-image"
+import { SiteVisitButton } from "@/components/property/site-visit-dialog"
+import { getPropertySync } from "@/lib/api"
+import { formatDate, formatPrice, timeAgo } from "@/lib/format"
+import { useBuyer } from "@/lib/store"
+import type { Enquiry, EnquiryStatus } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+const STEPS: EnquiryStatus[] = ["Sent", "Viewed", "Responded"]
+const FILTERS = ["All", "Sent", "Viewed", "Responded", "Closed"] as const
+
+export default function EnquiriesPage() {
+  const { enquiries } = useBuyer()
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All")
+  const list = filter === "All" ? enquiries : enquiries.filter((e) => e.status === filter)
+
+  return (
+    <>
+      <PageTitle title="My enquiries" description="Every enquiry you've sent, and the seller's response." />
+      {enquiries.length === 0 ? (
+        <EmptyState
+          icon={MessageSquareTextIcon}
+          title="No enquiries yet"
+          body="Found something interesting? Send the seller an enquiry from the property page and track it here."
+          action={<Link href="/search" className={ctaClass}>Find properties</Link>}
+        />
+      ) : (
+        <>
+          <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto">
+            {FILTERS.map((f) => {
+              const n = f === "All" ? enquiries.length : enquiries.filter((e) => e.status === f).length
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFilter(f)}
+                  className={cn(
+                    "shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium",
+                    filter === f ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
+                  )}
+                >
+                  {f} <span className="opacity-60">{n}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="space-y-4">
+            {list.map((e) => (
+              <EnquiryCard key={e.id} e={e} />
+            ))}
+            {list.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No enquiries with this status.</p>}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+function EnquiryCard({ e }: { e: Enquiry }) {
+  const p = getPropertySync(e.propertyId)
+  if (!p) return null
+  const reached = STEPS.indexOf(e.status)
+
+  return (
+    <article className="overflow-hidden rounded-2xl border bg-card">
+      <div className="flex flex-col gap-4 p-5 sm:flex-row">
+        <Link href={`/property/${p.id}`} className="shrink-0">
+          <PropertyImage src={p.images[0]} alt={p.title} className="aspect-video w-full rounded-xl sm:aspect-square sm:size-24" />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <Link href={`/property/${p.id}`} className="font-semibold hover:text-primary">{p.title}</Link>
+              <p className="text-sm text-muted-foreground">
+                {p.locality}, {p.city} · <span className="font-semibold text-foreground">{formatPrice(p)}</span>
+              </p>
+            </div>
+            <StatusBadge status={e.status} />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            <span className="font-mono">{e.id}</span> · {e.purpose} · Sent {formatDate(e.createdAt)} to {p.poster.company ?? p.poster.name}
+          </p>
+
+          {/* Progress */}
+          {e.status !== "Closed" && (
+            <ol className="mt-4 flex items-center">
+              {STEPS.map((step, i) => (
+                <li key={step} className="flex flex-1 items-center last:flex-none">
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "flex size-5 items-center justify-center rounded-full border-2 text-[0.6rem]",
+                        i <= reached ? "border-success bg-success text-white" : "border-border text-muted-foreground"
+                      )}
+                    >
+                      {i <= reached && <CheckIcon className="size-3" />}
+                    </span>
+                    <span className={cn("text-xs font-medium", i <= reached ? "text-foreground" : "text-muted-foreground")}>{step}</span>
+                  </span>
+                  {i < STEPS.length - 1 && <span className={cn("mx-2 h-0.5 flex-1 rounded", i < reached ? "bg-success" : "bg-border")} />}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-3 border-t bg-muted/30 p-5">
+        <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">
+          {e.message}
+          <p className="mt-1 text-right text-[0.65rem] opacity-70">You · {timeAgo(e.createdAt)}</p>
+        </div>
+        {e.reply ? (
+          <div className="max-w-[85%] rounded-2xl rounded-tl-sm border bg-card px-4 py-2.5 text-sm">
+            {e.reply.message}
+            <p className="mt-1 text-[0.65rem] text-muted-foreground">{e.reply.from} · {timeAgo(e.reply.at)}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Waiting for a reply. {p.poster.company ?? p.poster.name} responds to {p.poster.responseRate}% of enquiries.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 pt-1">
+          <SiteVisitButton property={p} className="h-9 w-auto border px-4 text-sm" />
+        </div>
+      </div>
+    </article>
+  )
+}

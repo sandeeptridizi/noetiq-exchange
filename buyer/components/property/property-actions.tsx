@@ -1,0 +1,91 @@
+"use client"
+
+import { GitCompareArrowsIcon, HeartIcon } from "lucide-react"
+
+import { toast } from "@/components/ui/toast"
+import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
+import { cn } from "@/lib/utils"
+
+export function ShortlistButton({
+  id,
+  className,
+  withLabel = false,
+}: {
+  id: string
+  className?: string
+  withLabel?: boolean
+}) {
+  const { shortlist } = useBuyer()
+  const active = shortlist.includes(id)
+
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={active ? "Remove from shortlist" : "Add to shortlist"}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const on = buyer.toggleShortlist(id)
+        toast.add({
+          title: on ? "Added to shortlist" : "Removed from shortlist",
+          type: on ? "success" : "info",
+          timeout: 2500,
+        })
+      }}
+      className={cn(
+        "inline-flex items-center justify-center gap-1.5 rounded-full transition-all active:scale-90",
+        withLabel
+          ? "h-9 border px-3.5 text-sm font-medium hover:bg-muted"
+          : "size-9 bg-white/90 text-foreground shadow-sm backdrop-blur hover:bg-white dark:bg-black/50 dark:text-white",
+        active && withLabel && "border-brand/40 bg-brand-soft text-brand",
+        className
+      )}
+    >
+      <HeartIcon
+        className={cn("size-4.5", active && "fill-brand text-brand")}
+      />
+      {withLabel && (active ? "Shortlisted" : "Shortlist")}
+    </button>
+  )
+}
+
+export function CompareToggle({
+  id,
+  className,
+}: {
+  id: string
+  className?: string
+}) {
+  const { compare } = useBuyer()
+  const active = compare.includes(id)
+
+  return (
+    <label
+      onClick={(e) => e.stopPropagation()}
+      className={cn(
+        "inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground select-none hover:text-foreground",
+        active && "text-primary dark:text-primary",
+        className
+      )}
+    >
+      <input
+        type="checkbox"
+        className="size-3.5 accent-[var(--primary)]"
+        checked={active}
+        onChange={() => {
+          const r = buyer.toggleCompare(id)
+          if (r === "full") {
+            toast.add({
+              title: `You can compare up to ${MAX_COMPARE} properties`,
+              description: "Remove one from the compare tray to add another.",
+              type: "warning",
+            })
+          }
+        }}
+      />
+      <GitCompareArrowsIcon className="size-3.5" />
+      Compare
+    </label>
+  )
+}

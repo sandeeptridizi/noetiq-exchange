@@ -1,0 +1,112 @@
+import Link from "next/link"
+import { ArrowUpRightIcon } from "lucide-react"
+
+import { CATEGORY_ICONS } from "@/components/property/category-icon"
+import { PropertyImage } from "@/components/property/property-image"
+import { CATEGORY_LABELS } from "@/lib/format"
+import { IMAGE_POOL } from "@/lib/mock-data"
+import type { Category } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+/** Display copy and marketplace counts per category (from the listings API later). */
+const META: Record<Category, { blurb: string; count: number; image: string }> = {
+  office: { blurb: "Grade-A towers, IT parks & business centres", count: 4820, image: IMAGE_POOL.office[4] },
+  retail: { blurb: "High-street, mall & main-road shops", count: 2310, image: IMAGE_POOL.retail[0] },
+  warehouse: { blurb: "Logistics, 3PL & e-commerce hubs", count: 1140, image: IMAGE_POOL.warehouse[0] },
+  industrial: { blurb: "Sheds, factories & manufacturing units", count: 860, image: IMAGE_POOL.industrial[0] },
+  land: { blurb: "Plots for commercial development", count: 1290, image: IMAGE_POOL.land[0] },
+  coworking: { blurb: "Managed offices & flexible seats", count: 970, image: IMAGE_POOL.coworking[0] },
+  showroom: { blurb: "Auto, lifestyle & brand flagships", count: 540, image: IMAGE_POOL.retail[1] },
+  hospitality: { blurb: "Hotels, resorts & serviced stays", count: 410, image: IMAGE_POOL.hospitality[0] },
+}
+
+/** Bento order: one hero tile, one wide tile, six standard tiles. */
+const LAYOUT: { c: Category; size: "hero" | "wide" | "tile" }[] = [
+  { c: "office", size: "hero" },
+  { c: "retail", size: "wide" },
+  { c: "warehouse", size: "tile" },
+  { c: "coworking", size: "tile" },
+  { c: "industrial", size: "tile" },
+  { c: "land", size: "tile" },
+  { c: "showroom", size: "tile" },
+  { c: "hospitality", size: "tile" },
+]
+
+const TOP_SEARCHES = ["HITEC City", "Outer Ring Road", "BKC", "Cyber City"]
+
+export function CategoryShowcase() {
+  return (
+    <div className="grid auto-rows-[11rem] grid-cols-2 gap-3 sm:auto-rows-[12rem] sm:gap-4 lg:grid-cols-4 lg:auto-rows-[13.5rem]">
+      {LAYOUT.map(({ c, size }) => {
+        const meta = META[c]
+        const Icon = CATEGORY_ICONS[c]
+        const hero = size === "hero"
+        return (
+          <Link
+            key={c}
+            href={`/search?type=${c}`}
+            className={cn(
+              "group relative isolate flex flex-col justify-between overflow-hidden rounded-3xl p-4 text-white shadow-sm ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-navy/20 sm:p-5",
+              hero && "col-span-2 row-span-2",
+              size === "wide" && "col-span-2"
+            )}
+          >
+            <PropertyImage
+              src={meta.image}
+              alt=""
+              className="absolute inset-0 -z-10 size-full transition-transform duration-700 ease-out group-hover:scale-110"
+            />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-t from-navy via-navy/55 to-navy/5 transition-opacity duration-300 group-hover:opacity-95" />
+            <div className="absolute inset-x-0 bottom-0 -z-10 h-1 origin-left scale-x-0 bg-brand transition-transform duration-500 group-hover:scale-x-100" />
+
+            <div className="flex items-start justify-between">
+              <span
+                className={cn(
+                  "flex items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-md transition-colors duration-300 group-hover:bg-brand group-hover:ring-brand",
+                  hero ? "size-14" : "size-11"
+                )}
+              >
+                <Icon className={hero ? "size-7" : "size-5"} />
+              </span>
+              <span className="flex size-9 items-center justify-center rounded-full bg-white text-navy opacity-0 shadow-lg transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100 sm:-translate-x-2">
+                <ArrowUpRightIcon className="size-4.5" />
+              </span>
+            </div>
+
+            <div>
+              {hero && (
+                <span className="mb-3 inline-flex items-center rounded-full bg-brand px-2.5 py-1 text-[0.65rem] font-bold tracking-wider uppercase">
+                  Most searched
+                </span>
+              )}
+              <h3 className={cn("leading-tight font-bold", hero ? "text-2xl sm:text-3xl" : "text-base sm:text-lg")}>
+                {CATEGORY_LABELS[c]}
+              </h3>
+              <p
+                className={cn(
+                  "mt-1 text-white/75",
+                  hero ? "max-w-sm text-sm sm:text-base" : "hidden truncate text-xs sm:block sm:text-sm"
+                )}
+              >
+                {meta.blurb}
+              </p>
+              <p className={cn("flex items-center gap-2 font-semibold", hero ? "mt-4 text-sm" : "mt-2 text-xs")}>
+                <span className="size-1.5 rounded-full bg-brand" />
+                {meta.count.toLocaleString("en-IN")}+ properties
+              </p>
+              {hero && (
+                <div className="mt-4 hidden flex-wrap gap-2 sm:flex">
+                  {TOP_SEARCHES.map((t) => (
+                    <span key={t} className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium ring-1 ring-white/20 backdrop-blur">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Link>
+        )
+      })}
+    </div>
+  )
+}
