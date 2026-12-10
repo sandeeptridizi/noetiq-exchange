@@ -1,0 +1,1673 @@
+// use prisma-8
+
+// =============================================================================
+// NOETIQ Exchange – Commercial Real Estate Marketplace
+// Data contract for: Public Website, Seller Panel, Buyer Panel, Super Admin Panel
+//
+// Account model: every role has its own table – SuperAdmin, Admin, Seller,
+// Buyer – each with its own credentials. Cross-role records (sessions, OTPs,
+// notifications, audit/actor columns) identify their account with an
+// (AccountType, id) pair.
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// Mixins
+// -----------------------------------------------------------------------------
+model mixin Timestamps {
+  createdAt DateTime           @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt
+}
+
+model mixin SoftDelete {
+  deletedAt DateTime?
+}
+
+model mixin LoginMeta {
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+}
+
+model mixin Seo {
+  metaTitle       String?
+  metaDescription String?
+}
+
+model mixin UtmTracking {
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmTerm     String?
+  utmContent  String?
+}
+
+model mixin GeoPoint {
+  latitude  Decimal(precision: 9, scale: 6)?
+  longitude Decimal(precision: 9, scale: 6)?
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+// Which account table an (accountType, accountId) pair points at.
+enum AccountType {
+  @@type("pg/text@1")
+  SUPER_ADMIN = "super_admin"
+  ADMIN = "admin"
+  SELLER = "seller"
+  BUYER = "buyer"
+}
+
+enum AccountStatus {
+  @@type("pg/text@1")
+  PENDING_VERIFICATION = "pending_verification"
+  ACTIVE = "active"
+  SUSPENDED = "suspended"
+  BLOCKED = "blocked"
+  DEACTIVATED = "deactivated"
+}
+
+enum SellerType {
+  @@type("pg/text@1")
+  OWNER = "owner"
+  DEVELOPER = "developer"
+  BROKER = "broker"
+}
+
+enum BuyerType {
+  @@type("pg/text@1")
+  INDIVIDUAL = "individual"
+  INVESTOR = "investor"
+  CORPORATE = "corporate"
+}
+
+enum OtpChannel {
+  @@type("pg/text@1")
+  SMS = "sms"
+  EMAIL = "email"
+  WHATSAPP = "whatsapp"
+}
+
+enum OtpPurpose {
+  @@type("pg/text@1")
+  REGISTER = "register"
+  LOGIN = "login"
+  VERIFY_PHONE = "verify_phone"
+  VERIFY_EMAIL = "verify_email"
+  RESET_PASSWORD = "reset_password"
+}
+
+enum VerificationStatus {
+  @@type("pg/text@1")
+  PENDING = "pending"
+  VERIFIED = "verified"
+  REJECTED = "rejected"
+}
+
+enum TransactionType {
+  @@type("pg/text@1")
+  SALE = "sale"
+  LEASE = "lease"
+  RENT = "rent"
+}
+
+enum ListingStatus {
+  @@type("pg/text@1")
+  DRAFT = "draft"
+  PENDING_APPROVAL = "pending_approval"
+  PUBLISHED = "published"
+  REJECTED = "rejected"
+  DEACTIVATED = "deactivated"
+  EXPIRED = "expired"
+}
+
+enum AvailabilityStatus {
+  @@type("pg/text@1")
+  AVAILABLE = "available"
+  SOLD = "sold"
+  LEASED = "leased"
+  RENTED = "rented"
+  UNAVAILABLE = "unavailable"
+}
+
+enum ListingAction {
+  @@type("pg/text@1")
+  CREATED = "created"
+  SUBMITTED = "submitted"
+  APPROVED = "approved"
+  REJECTED = "rejected"
+  PUBLISHED = "published"
+  DEACTIVATED = "deactivated"
+  REACTIVATED = "reactivated"
+  RENEWED = "renewed"
+  EXPIRED = "expired"
+  MARKED_SOLD = "marked_sold"
+  UPDATED = "updated"
+}
+
+enum PricingBasis {
+  @@type("pg/text@1")
+  TOTAL = "total"
+  PER_SQFT = "per_sqft"
+  PER_MONTH = "per_month"
+  PER_YEAR = "per_year"
+}
+
+enum AreaUnit {
+  @@type("pg/text@1")
+  SQFT = "sqft"
+  SQM = "sqm"
+  SQYD = "sqyd"
+  ACRE = "acre"
+  HECTARE = "hectare"
+}
+
+enum FurnishingStatus {
+  @@type("pg/text@1")
+  BARE_SHELL = "bare_shell"
+  WARM_SHELL = "warm_shell"
+  UNFURNISHED = "unfurnished"
+  SEMI_FURNISHED = "semi_furnished"
+  FULLY_FURNISHED = "fully_furnished"
+  PLUG_AND_PLAY = "plug_and_play"
+}
+
+enum PossessionStatus {
+  @@type("pg/text@1")
+  READY_TO_MOVE = "ready_to_move"
+  UNDER_CONSTRUCTION = "under_construction"
+}
+
+enum OwnershipType {
+  @@type("pg/text@1")
+  FREEHOLD = "freehold"
+  LEASEHOLD = "leasehold"
+  POWER_OF_ATTORNEY = "power_of_attorney"
+  COOPERATIVE = "cooperative"
+}
+
+enum ProjectStage {
+  @@type("pg/text@1")
+  UPCOMING = "upcoming"
+  NEW_LAUNCH = "new_launch"
+  UNDER_CONSTRUCTION = "under_construction"
+  READY_TO_MOVE = "ready_to_move"
+  COMPLETED = "completed"
+}
+
+enum InventoryStatus {
+  @@type("pg/text@1")
+  AVAILABLE = "available"
+  BLOCKED = "blocked"
+  BOOKED = "booked"
+  SOLD = "sold"
+  LEASED = "leased"
+}
+
+enum MediaType {
+  @@type("pg/text@1")
+  IMAGE = "image"
+  VIDEO = "video"
+  BROCHURE = "brochure"
+  FLOOR_PLAN = "floor_plan"
+  DOCUMENT = "document"
+}
+
+enum AttributeDataType {
+  @@type("pg/text@1")
+  TEXT = "text"
+  NUMBER = "number"
+  BOOLEAN = "boolean"
+  SELECT = "select"
+  MULTI_SELECT = "multi_select"
+  DATE = "date"
+}
+
+enum AlertFrequency {
+  @@type("pg/text@1")
+  INSTANT = "instant"
+  DAILY = "daily"
+  WEEKLY = "weekly"
+  NEVER = "never"
+}
+
+enum EnquiryType {
+  @@type("pg/text@1")
+  GENERAL = "general"
+  PRICE = "price"
+  CALLBACK = "callback"
+  SITE_VISIT = "site_visit"
+  BROCHURE_REQUEST = "brochure_request"
+}
+
+enum LeadSource {
+  @@type("pg/text@1")
+  WEBSITE = "website"
+  PROPERTY_PAGE = "property_page"
+  PROJECT_PAGE = "project_page"
+  SELLER_PAGE = "seller_page"
+  ADVERTISEMENT = "advertisement"
+  WHATSAPP = "whatsapp"
+  PHONE = "phone"
+  EMAIL = "email"
+  SOCIAL_MEDIA = "social_media"
+  REFERRAL = "referral"
+  MANUAL = "manual"
+  OTHER = "other"
+}
+
+enum LeadStatus {
+  @@type("pg/text@1")
+  NEW = "new"
+  CONTACTED = "contacted"
+  QUALIFIED = "qualified"
+  SITE_VISIT_SCHEDULED = "site_visit_scheduled"
+  SITE_VISIT_DONE = "site_visit_done"
+  NEGOTIATION = "negotiation"
+  CONVERTED = "converted"
+  LOST = "lost"
+  CLOSED = "closed"
+}
+
+enum LeadPriority {
+  @@type("pg/text@1")
+  LOW = "low"
+  MEDIUM = "medium"
+  HIGH = "high"
+  HOT = "hot"
+}
+
+enum LeadActivityType {
+  @@type("pg/text@1")
+  NOTE = "note"
+  CALL = "call"
+  EMAIL = "email"
+  SMS = "sms"
+  WHATSAPP = "whatsapp"
+  MEETING = "meeting"
+  STATUS_CHANGE = "status_change"
+  ASSIGNMENT = "assignment"
+  SITE_VISIT = "site_visit"
+  FOLLOW_UP = "follow_up"
+}
+
+enum FollowUpStatus {
+  @@type("pg/text@1")
+  PENDING = "pending"
+  COMPLETED = "completed"
+  MISSED = "missed"
+  CANCELLED = "cancelled"
+}
+
+enum SiteVisitStatus {
+  @@type("pg/text@1")
+  REQUESTED = "requested"
+  CONFIRMED = "confirmed"
+  RESCHEDULED = "rescheduled"
+  COMPLETED = "completed"
+  CANCELLED = "cancelled"
+  NO_SHOW = "no_show"
+}
+
+enum PlanType {
+  @@type("pg/text@1")
+  SUBSCRIPTION = "subscription"
+  LISTING_PACKAGE = "listing_package"
+  PROMOTION = "promotion"
+}
+
+enum BillingCycle {
+  @@type("pg/text@1")
+  ONE_TIME = "one_time"
+  MONTHLY = "monthly"
+  QUARTERLY = "quarterly"
+  HALF_YEARLY = "half_yearly"
+  YEARLY = "yearly"
+}
+
+enum SubscriptionStatus {
+  @@type("pg/text@1")
+  PENDING = "pending"
+  ACTIVE = "active"
+  EXPIRED = "expired"
+  CANCELLED = "cancelled"
+}
+
+enum PromotionType {
+  @@type("pg/text@1")
+  FEATURED = "featured"
+  PREMIUM = "premium"
+  SPOTLIGHT = "spotlight"
+}
+
+enum DiscountType {
+  @@type("pg/text@1")
+  PERCENTAGE = "percentage"
+  FLAT = "flat"
+}
+
+enum PaymentPurpose {
+  @@type("pg/text@1")
+  SUBSCRIPTION = "subscription"
+  LISTING_PACKAGE = "listing_package"
+  LISTING_PROMOTION = "listing_promotion"
+  ADVERTISEMENT = "advertisement"
+}
+
+enum PaymentStatus {
+  @@type("pg/text@1")
+  CREATED = "created"
+  PENDING = "pending"
+  CAPTURED = "captured"
+  FAILED = "failed"
+  REFUNDED = "refunded"
+  PARTIALLY_REFUNDED = "partially_refunded"
+}
+
+enum InvoiceStatus {
+  @@type("pg/text@1")
+  DRAFT = "draft"
+  ISSUED = "issued"
+  PAID = "paid"
+  CANCELLED = "cancelled"
+}
+
+enum AdPlacement {
+  @@type("pg/text@1")
+  HOME_HERO = "home_hero"
+  HOME_BANNER = "home_banner"
+  SEARCH_TOP = "search_top"
+  SEARCH_SIDEBAR = "search_sidebar"
+  SEARCH_INLINE = "search_inline"
+  PROPERTY_DETAIL = "property_detail"
+  PROJECT_DETAIL = "project_detail"
+  BLOG = "blog"
+  FOOTER = "footer"
+}
+
+enum CampaignStatus {
+  @@type("pg/text@1")
+  DRAFT = "draft"
+  SCHEDULED = "scheduled"
+  ACTIVE = "active"
+  PAUSED = "paused"
+  COMPLETED = "completed"
+  CANCELLED = "cancelled"
+}
+
+enum AdEventType {
+  @@type("pg/text@1")
+  IMPRESSION = "impression"
+  CLICK = "click"
+}
+
+enum ListingEventType {
+  @@type("pg/text@1")
+  VIEW = "view"
+  CONTACT_VIEW = "contact_view"
+  SHORTLIST = "shortlist"
+  SHARE = "share"
+  ENQUIRY = "enquiry"
+  BROCHURE_DOWNLOAD = "brochure_download"
+}
+
+enum ContentStatus {
+  @@type("pg/text@1")
+  DRAFT = "draft"
+  PUBLISHED = "published"
+  ARCHIVED = "archived"
+}
+
+enum ContactMessageType {
+  @@type("pg/text@1")
+  GENERAL = "general"
+  ADVERTISE = "advertise"
+  SUPPORT = "support"
+  PARTNERSHIP = "partnership"
+  FEEDBACK = "feedback"
+}
+
+enum ContactMessageStatus {
+  @@type("pg/text@1")
+  NEW = "new"
+  IN_PROGRESS = "in_progress"
+  RESOLVED = "resolved"
+  SPAM = "spam"
+}
+
+enum NotificationChannel {
+  @@type("pg/text@1")
+  IN_APP = "in_app"
+  EMAIL = "email"
+  SMS = "sms"
+  WHATSAPP = "whatsapp"
+}
+
+enum NotificationStatus {
+  @@type("pg/text@1")
+  PENDING = "pending"
+  SENT = "sent"
+  FAILED = "failed"
+  READ = "read"
+}
+
+// -----------------------------------------------------------------------------
+// A. Accounts – one table per role
+// -----------------------------------------------------------------------------
+
+// Platform owners: full access to the Super Admin panel, manage Admins.
+model SuperAdmin {
+  id            Uuid          @id @onCreate(uuid(7))
+  email         String        @unique
+  phone         String?       @unique
+  passwordHash  String
+  name          String
+  avatarUrl     String?
+  status        AccountStatus @default(ACTIVE)
+  +LoginMeta
+  +SoftDelete
+  +Timestamps
+
+  createdAdmins Admin[]
+}
+
+// Platform staff: access to the Super Admin panel limited by their AdminRole.
+model Admin {
+  id                    Uuid          @id @onCreate(uuid(7))
+  email                 String        @unique
+  phone                 String?       @unique
+  passwordHash          String
+  name                  String
+  avatarUrl             String?
+  designation           String?
+  roleId                Uuid?
+  status                AccountStatus @default(ACTIVE)
+  createdBySuperAdminId Uuid?
+  +LoginMeta
+  +SoftDelete
+  +Timestamps
+
+  role                  AdminRole?    @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  createdBy             SuperAdmin?   @relation(fields: [createdBySuperAdminId], references: [id], onDelete: SetNull)
+  assignedLeads         Lead[]
+
+  @@index([status])
+}
+
+// Named permission sets for Admins (Super Admins implicitly have all).
+model AdminRole {
+  id          Uuid     @id @onCreate(uuid(7))
+  name        String   @unique
+  description String?
+  permissions String[]
+  isSystem    Boolean  @default(false)
+  +Timestamps
+
+  admins      Admin[]
+}
+
+// Owners, developers and brokers. Holds both the login and the public
+// company profile (developer/broker pages are served by `slug`).
+model Seller {
+  id                 Uuid               @id @onCreate(uuid(7))
+  email              String?            @unique
+  phone              String             @unique
+  passwordHash       String?
+  name               String
+  avatarUrl          String?
+  status             AccountStatus      @default(ACTIVE)
+  sellerType         SellerType
+  companyName        String?
+  slug               String             @unique
+  logoUrl            String?
+  coverImageUrl      String?
+  about              String?
+  website            String?
+  contactEmail       String?
+  contactPhone       String?
+  reraNumber         String?
+  gstNumber          String?
+  panNumber          String?
+  yearEstablished    Int?
+  addressLine        String?
+  cityId             Uuid?
+  pincode            String?
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  verifiedByType     AccountType?
+  verifiedById       Uuid?
+  rejectionReason    String?
+  isFeatured         Boolean            @default(false)
+  +Seo
+  +LoginMeta
+  +SoftDelete
+  +Timestamps
+
+  city               City?              @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  documents          SellerDocument[]
+  properties         Property[]
+  projects           Project[]
+  subscriptions      Subscription[]
+  leads              Lead[]
+  enquiries          Enquiry[]
+  siteVisits         SiteVisit[]
+  payments           Payment[]
+  invoices           Invoice[]
+  couponRedemptions  CouponRedemption[]
+  adCampaigns        AdCampaign[]
+
+  @@index([sellerType, verificationStatus])
+  @@index([status])
+}
+
+// KYC / verification documents (private storage; `storageKey` is not public).
+model SellerDocument {
+  id                 Uuid               @id @onCreate(uuid(7))
+  sellerId           Uuid
+  documentType       String
+  fileName           String
+  storageKey         String
+  mimeType           String?
+  verificationStatus VerificationStatus @default(PENDING)
+  reviewedByType     AccountType?
+  reviewedById       Uuid?
+  reviewedAt         DateTime?
+  remarks            String?
+  +Timestamps
+
+  seller             Seller             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+}
+
+// Buyers and investors.
+model Buyer {
+  id                   Uuid                              @id @onCreate(uuid(7))
+  email                String?                           @unique
+  phone                String                            @unique
+  passwordHash         String?
+  name                 String?
+  avatarUrl            String?
+  status               AccountStatus                     @default(ACTIVE)
+  buyerType            BuyerType                         @default(INDIVIDUAL)
+  companyName          String?
+  designation          String?
+  budgetMin            Decimal(precision: 15, scale: 2)?
+  budgetMax            Decimal(precision: 15, scale: 2)?
+  preferredTransaction TransactionType?
+  preferences          Json(storage: jsonb)?
+  +LoginMeta
+  +SoftDelete
+  +Timestamps
+
+  shortlists           Shortlist[]
+  comparisons          PropertyComparison[]
+  savedSearches        SavedSearch[]
+  enquiries            Enquiry[]
+  leads                Lead[]
+  siteVisits           SiteVisit[]
+  listingEvents        ListingEvent[]
+
+  @@index([status])
+}
+
+// -----------------------------------------------------------------------------
+// Authentication (shared by all account tables)
+// -----------------------------------------------------------------------------
+model Session {
+  id               Uuid        @id @onCreate(uuid(7))
+  accountType      AccountType
+  accountId        Uuid
+  refreshTokenHash String      @unique
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime    @default(now()) @onCreate(now())
+
+  @@index([accountType, accountId])
+}
+
+// `identifier` is the phone number or email the code was sent to.
+model OtpCode {
+  id          Uuid        @id @onCreate(uuid(7))
+  accountType AccountType
+  identifier  String
+  channel     OtpChannel
+  purpose     OtpPurpose
+  codeHash    String
+  attempts    Int         @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime    @default(now()) @onCreate(now())
+
+  @@index([accountType, identifier, purpose, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Taxonomy: categories, attributes, amenities
+// -----------------------------------------------------------------------------
+model PropertyCategory {
+  id          Uuid                @id @onCreate(uuid(7))
+  parentId    Uuid?
+  name        String
+  slug        String              @unique
+  description String?
+  iconUrl     String?
+  sortOrder   Int                 @default(0)
+  isActive    Boolean             @default(true)
+  +Seo
+  +Timestamps
+
+  parent      PropertyCategory?   @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    PropertyCategory[]  @relation("CategoryTree")
+  attributes  CategoryAttribute[]
+  properties  Property[]          @relation("PropertyCategory")
+  projects    Project[]
+}
+
+// Category-specific specification fields (drives dynamic forms & filters).
+model CategoryAttribute {
+  id           Uuid              @id @onCreate(uuid(7))
+  categoryId   Uuid
+  key          String
+  label        String
+  dataType     AttributeDataType
+  unit         String?
+  options      String[]
+  isRequired   Boolean           @default(false)
+  isFilterable Boolean           @default(false)
+  sortOrder    Int               @default(0)
+  +Timestamps
+
+  category     PropertyCategory  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, key])
+}
+
+model Amenity {
+  id         Uuid              @id @onCreate(uuid(7))
+  name       String
+  slug       String            @unique
+  iconUrl    String?
+  group      String?
+  isActive   Boolean           @default(true)
+  sortOrder  Int               @default(0)
+
+  properties PropertyAmenity[]
+  projects   ProjectAmenity[]
+}
+
+model PropertyAmenity {
+  propertyId Uuid
+  amenityId  Uuid
+
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity    Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, amenityId])
+}
+
+model ProjectAmenity {
+  projectId Uuid
+  amenityId Uuid
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  amenity   Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, amenityId])
+}
+
+// -----------------------------------------------------------------------------
+// Locations: state → city → locality
+// -----------------------------------------------------------------------------
+model State {
+  id       Uuid    @id @onCreate(uuid(7))
+  name     String  @unique
+  slug     String  @unique
+  code     String?
+  isActive Boolean @default(true)
+
+  cities   City[]
+}
+
+model City {
+  id         Uuid       @id @onCreate(uuid(7))
+  stateId    Uuid
+  name       String
+  slug       String     @unique
+  imageUrl   String?
+  isActive   Boolean    @default(true)
+  isFeatured Boolean    @default(false)
+  sortOrder  Int        @default(0)
+  +GeoPoint
+  +Seo
+  +Timestamps
+
+  state      State      @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  localities Locality[]
+  properties Property[]
+  projects   Project[]
+  sellers    Seller[]
+
+  @@unique([stateId, name])
+}
+
+model Locality {
+  id         Uuid       @id @onCreate(uuid(7))
+  cityId     Uuid
+  name       String
+  slug       String
+  pincode    String?
+  isActive   Boolean    @default(true)
+  +GeoPoint
+  +Timestamps
+
+  city       City       @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  properties Property[]
+  projects   Project[]
+
+  @@unique([cityId, slug])
+}
+
+// -----------------------------------------------------------------------------
+// B. Property Management System
+// -----------------------------------------------------------------------------
+model Property {
+  id                      Uuid                              @id @onCreate(uuid(7))
+  listingCode             String                            @unique
+  sellerId                Uuid
+  projectId               Uuid?
+  categoryId              Uuid
+  subCategoryId           Uuid?
+  title                   String
+  slug                    String                            @unique
+  description             String?
+  transactionType         TransactionType
+  status                  ListingStatus                     @default(DRAFT)
+  availability            AvailabilityStatus                @default(AVAILABLE)
+
+  // Pricing & commercial terms
+  price                   Decimal(precision: 15, scale: 2)?
+  pricingBasis            PricingBasis                      @default(TOTAL)
+  currency                String(storage: char, length: 3)  @default("INR")
+  isPriceNegotiable       Boolean                           @default(false)
+  showPrice               Boolean                           @default(true)
+  maintenanceCharges      Decimal(precision: 12, scale: 2)?
+  securityDeposit         Decimal(precision: 15, scale: 2)?
+  leaseTenureMonths       Int?
+  lockInPeriodMonths      Int?
+  rentEscalationPercent   Decimal(precision: 5, scale: 2)?
+  isPreLeased             Boolean                           @default(false)
+  currentTenant           String?
+  expectedRentalYield     Decimal(precision: 5, scale: 2)?
+  isInvestmentOpportunity Boolean                           @default(false)
+  expectedRoi             Decimal(precision: 5, scale: 2)?
+
+  // Area & specifications
+  carpetArea              Decimal(precision: 12, scale: 2)?
+  builtUpArea             Decimal(precision: 12, scale: 2)?
+  superBuiltUpArea        Decimal(precision: 12, scale: 2)?
+  plotArea                Decimal(precision: 12, scale: 2)?
+  areaUnit                AreaUnit                          @default(SQFT)
+  floorNumber             Int?
+  totalFloors             Int?
+  propertyAgeYears        Int?
+  furnishing              FurnishingStatus?
+  possessionStatus        PossessionStatus?
+  possessionDate          Date?
+  ownershipType           OwnershipType?
+  parkingSpaces           Int?
+  reraNumber              String?
+  specifications          Json(storage: jsonb)?
+
+  // Location
+  cityId                  Uuid
+  localityId              Uuid?
+  addressLine             String?
+  landmark                String?
+  pincode                 String?
+  +GeoPoint
+
+  // Promotion flags (denormalised from ListingPromotion for fast search)
+  isFeatured              Boolean                           @default(false)
+  featuredUntil           DateTime?
+  isPremium               Boolean                           @default(false)
+  premiumUntil            DateTime?
+
+  // Verification & approval workflow (approver is a SuperAdmin or Admin)
+  verificationStatus      VerificationStatus                @default(PENDING)
+  submittedAt             DateTime?
+  approvedAt              DateTime?
+  approvedByType          AccountType?
+  approvedById            Uuid?
+  rejectionReason         String?
+
+  // Validity & renewal
+  publishedAt             DateTime?
+  expiresAt               DateTime?
+  renewedAt               DateTime?
+  deactivatedAt           DateTime?
+  closedAt                DateTime?
+
+  // Denormalised performance counters
+  viewCount               Int                               @default(0)
+  enquiryCount            Int                               @default(0)
+  shortlistCount          Int                               @default(0)
+
+  +Seo
+  +SoftDelete
+  +Timestamps
+
+  seller                  Seller                            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  project                 Project?                          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  category                PropertyCategory                  @relation("PropertyCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  subCategory             PropertyCategory?                 @relation("PropertySubCategory", fields: [subCategoryId], references: [id], onDelete: SetNull)
+  city                    City                              @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  locality                Locality?                         @relation(fields: [localityId], references: [id], onDelete: SetNull)
+  media                   PropertyMedia[]
+  amenities               PropertyAmenity[]
+  statusLogs              ListingStatusLog[]
+  shortlists              Shortlist[]
+  comparisons             PropertyComparisonItem[]
+  enquiries               Enquiry[]
+  leads                   Lead[]
+  siteVisits              SiteVisit[]
+  promotions              ListingPromotion[]
+  inventoryUnit           InventoryUnit[]
+  events                  ListingEvent[]
+  dailyStats              ListingDailyStat[]
+
+  @@index([status, transactionType, cityId])
+  @@index([status, categoryId])
+  @@index([status, isFeatured])
+  @@index([sellerId, status])
+  @@index([expiresAt])
+  @@fullTextIndex([title, description], name: "property_search")
+}
+
+model PropertyMedia {
+  id         Uuid                @id @onCreate(uuid(7))
+  propertyId Uuid
+  type       MediaType
+  url        String
+  storageKey String?
+  mimeType   String?
+  sizeBytes  BigInt(as: number)?
+  caption    String?
+  sortOrder  Int                 @default(0)
+  isCover    Boolean             @default(false)
+  isPrivate  Boolean             @default(false)
+  createdAt  DateTime            @default(now()) @onCreate(now())
+
+  property   Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, type, sortOrder])
+}
+
+// Audit trail of listing lifecycle: submission, approval/rejection, renewal, sold…
+// The actor is a Seller (submit/renew/mark sold) or a SuperAdmin/Admin (moderation).
+model ListingStatusLog {
+  id         Uuid           @id @onCreate(uuid(7))
+  propertyId Uuid
+  actorType  AccountType?
+  actorId    Uuid?
+  action     ListingAction
+  fromStatus ListingStatus?
+  toStatus   ListingStatus?
+  reason     String?
+  createdAt  DateTime       @default(now()) @onCreate(now())
+
+  property   Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Projects & inventory (developers)
+// -----------------------------------------------------------------------------
+model Project {
+  id                 Uuid                              @id @onCreate(uuid(7))
+  sellerId           Uuid
+  categoryId         Uuid?
+  name               String
+  slug               String                            @unique
+  description        String?
+  stage              ProjectStage
+  status             ListingStatus                     @default(DRAFT)
+  reraNumber         String?
+  cityId             Uuid
+  localityId         Uuid?
+  addressLine        String?
+  pincode            String?
+  totalLandArea      Decimal(precision: 12, scale: 2)?
+  areaUnit           AreaUnit                          @default(SQFT)
+  totalTowers        Int?
+  totalUnits         Int?
+  priceFrom          Decimal(precision: 15, scale: 2)?
+  priceTo            Decimal(precision: 15, scale: 2)?
+  launchDate         Date?
+  possessionDate     Date?
+  isFeatured         Boolean                           @default(false)
+  verificationStatus VerificationStatus                @default(PENDING)
+  approvedAt         DateTime?
+  approvedByType     AccountType?
+  approvedById       Uuid?
+  rejectionReason    String?
+  publishedAt        DateTime?
+  viewCount          Int                               @default(0)
+  enquiryCount       Int                               @default(0)
+  +GeoPoint
+  +Seo
+  +SoftDelete
+  +Timestamps
+
+  seller             Seller                            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  category           PropertyCategory?                 @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  city               City                              @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  locality           Locality?                         @relation(fields: [localityId], references: [id], onDelete: SetNull)
+  properties         Property[]
+  media              ProjectMedia[]
+  amenities          ProjectAmenity[]
+  inventory          InventoryUnit[]
+  enquiries          Enquiry[]
+  leads              Lead[]
+  siteVisits         SiteVisit[]
+  events             ListingEvent[]
+
+  @@index([status, cityId])
+  @@index([sellerId, status])
+  @@fullTextIndex([name, description], name: "project_search")
+}
+
+model ProjectMedia {
+  id         Uuid                @id @onCreate(uuid(7))
+  projectId  Uuid
+  type       MediaType
+  url        String
+  storageKey String?
+  mimeType   String?
+  sizeBytes  BigInt(as: number)?
+  caption    String?
+  sortOrder  Int                 @default(0)
+  isCover    Boolean             @default(false)
+  isPrivate  Boolean             @default(false)
+  createdAt  DateTime            @default(now()) @onCreate(now())
+
+  project    Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, type, sortOrder])
+}
+
+model InventoryUnit {
+  id         Uuid                              @id @onCreate(uuid(7))
+  projectId  Uuid
+  propertyId Uuid?
+  unitNumber String
+  tower      String?
+  floor      Int?
+  unitType   String?
+  area       Decimal(precision: 12, scale: 2)?
+  areaUnit   AreaUnit                          @default(SQFT)
+  price      Decimal(precision: 15, scale: 2)?
+  status     InventoryStatus                   @default(AVAILABLE)
+  remarks    String?
+  +Timestamps
+
+  project    Project                           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  property   Property?                         @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@unique([projectId, unitNumber])
+  @@index([projectId, status])
+}
+
+// -----------------------------------------------------------------------------
+// C. Buyer functionalities: shortlist, comparison, saved searches
+// -----------------------------------------------------------------------------
+model Shortlist {
+  id         Uuid     @id @onCreate(uuid(7))
+  buyerId    Uuid
+  propertyId Uuid
+  note       String?
+  createdAt  DateTime @default(now()) @onCreate(now())
+
+  buyer      Buyer    @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([buyerId, propertyId])
+}
+
+model PropertyComparison {
+  id      Uuid                     @id @onCreate(uuid(7))
+  buyerId Uuid
+  name    String?
+  +Timestamps
+
+  buyer   Buyer                    @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  items   PropertyComparisonItem[]
+}
+
+model PropertyComparisonItem {
+  comparisonId Uuid
+  propertyId   Uuid
+  position     Int                @default(0)
+
+  comparison   PropertyComparison @relation(fields: [comparisonId], references: [id], onDelete: Cascade)
+  property     Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([comparisonId, propertyId])
+}
+
+model SavedSearch {
+  id             Uuid                 @id @onCreate(uuid(7))
+  buyerId        Uuid
+  name           String
+  filters        Json(storage: jsonb)
+  alertFrequency AlertFrequency       @default(DAILY)
+  alertChannels  String[]
+  lastAlertedAt  DateTime?
+  +Timestamps
+
+  buyer          Buyer                @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+}
+
+// -----------------------------------------------------------------------------
+// E. CRM & Lead Management
+// -----------------------------------------------------------------------------
+
+// Raw enquiry as submitted from the website / buyer panel (guest or logged-in
+// buyer). Every enquiry is automatically attached to (or creates) a Lead.
+model Enquiry {
+  id         Uuid        @id @onCreate(uuid(7))
+  leadId     Uuid
+  sellerId   Uuid?
+  propertyId Uuid?
+  projectId  Uuid?
+  buyerId    Uuid?
+  type       EnquiryType @default(GENERAL)
+  source     LeadSource  @default(WEBSITE)
+  name       String
+  email      String?
+  phone      String
+  message    String?
+  pageUrl    String?
+  referrer   String?
+  ipAddress  String?
+  userAgent  String?
+  +UtmTracking
+  createdAt  DateTime    @default(now()) @onCreate(now())
+
+  lead       Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  seller     Seller?     @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  property   Property?   @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  project    Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  buyer      Buyer?      @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+
+  @@index([sellerId, createdAt])
+  @@index([buyerId, createdAt])
+}
+
+model Lead {
+  id              Uuid                              @id @onCreate(uuid(7))
+  leadCode        String                            @unique
+  sellerId        Uuid?
+  propertyId      Uuid?
+  projectId       Uuid?
+  buyerId         Uuid?
+  assignedAdminId Uuid?
+  name            String
+  email           String?
+  phone           String
+  source          LeadSource
+  status          LeadStatus                        @default(NEW)
+  priority        LeadPriority                      @default(MEDIUM)
+  budget          Decimal(precision: 15, scale: 2)?
+  requirement     String?
+  assignedAt      DateTime?
+  lastContactedAt DateTime?
+  nextFollowUpAt  DateTime?
+  convertedAt     DateTime?
+  lostReason      String?
+  +UtmTracking
+  +SoftDelete
+  +Timestamps
+
+  seller          Seller?                           @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  property        Property?                         @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  project         Project?                          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  buyer           Buyer?                            @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+  assignedAdmin   Admin?                            @relation(fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  enquiries       Enquiry[]
+  activities      LeadActivity[]
+  followUps       FollowUp[]
+  siteVisits      SiteVisit[]
+
+  @@index([sellerId, status])
+  @@index([assignedAdminId, status])
+  @@index([status, createdAt])
+  @@index([phone])
+  @@index([nextFollowUpAt])
+}
+
+// Communication & enquiry history: notes, calls, status changes, assignments…
+// The actor is the Seller working the lead or a SuperAdmin/Admin.
+model LeadActivity {
+  id        Uuid                  @id @onCreate(uuid(7))
+  leadId    Uuid
+  actorType AccountType?
+  actorId   Uuid?
+  type      LeadActivityType
+  content   String?
+  metadata  Json(storage: jsonb)?
+  createdAt DateTime              @default(now()) @onCreate(now())
+
+  lead      Lead                  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+}
+
+// Follow-up reminders, owned by a Seller or an Admin.
+model FollowUp {
+  id             Uuid           @id @onCreate(uuid(7))
+  leadId         Uuid
+  assigneeType   AccountType
+  assigneeId     Uuid
+  dueAt          DateTime
+  note           String?
+  status         FollowUpStatus @default(PENDING)
+  completedAt    DateTime?
+  reminderSentAt DateTime?
+  +Timestamps
+
+  lead           Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([status, dueAt])
+  @@index([assigneeType, assigneeId, status, dueAt])
+}
+
+model SiteVisit {
+  id              Uuid            @id @onCreate(uuid(7))
+  leadId          Uuid?
+  sellerId        Uuid
+  buyerId         Uuid?
+  propertyId      Uuid?
+  projectId       Uuid?
+  contactName     String
+  contactPhone    String
+  preferredAt     DateTime
+  scheduledAt     DateTime?
+  status          SiteVisitStatus @default(REQUESTED)
+  buyerNote       String?
+  sellerNote      String?
+  feedback        String?
+  rating          Int?
+  completedAt     DateTime?
+  cancelledReason String?
+  +Timestamps
+
+  lead            Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  seller          Seller          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  buyer           Buyer?          @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+  property        Property?       @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  project         Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([sellerId, status, scheduledAt])
+  @@index([buyerId, status])
+}
+
+// -----------------------------------------------------------------------------
+// F. Subscriptions, packages, promotions, payments (Razorpay), invoices, coupons
+// -----------------------------------------------------------------------------
+model Plan {
+  id                   Uuid                             @id @onCreate(uuid(7))
+  name                 String
+  slug                 String                           @unique
+  type                 PlanType
+  sellerType           SellerType?
+  description          String?
+  price                Decimal(precision: 12, scale: 2)
+  currency             String(storage: char, length: 3) @default("INR")
+  taxPercent           Decimal(precision: 5, scale: 2)  @default(18)
+  billingCycle         BillingCycle
+  durationDays         Int
+  listingLimit         Int?
+  projectLimit         Int?
+  featuredListingLimit Int                              @default(0)
+  premiumListingLimit  Int                              @default(0)
+  listingValidityDays  Int?
+  promotionType        PromotionType?
+  features             String[]
+  isActive             Boolean                          @default(true)
+  isPopular            Boolean                          @default(false)
+  sortOrder            Int                              @default(0)
+  +Timestamps
+
+  subscriptions        Subscription[]
+  payments             Payment[]
+}
+
+model Subscription {
+  id           Uuid               @id @onCreate(uuid(7))
+  sellerId     Uuid
+  planId       Uuid
+  status       SubscriptionStatus @default(PENDING)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  autoRenew    Boolean            @default(false)
+  listingsUsed Int                @default(0)
+  projectsUsed Int                @default(0)
+  featuredUsed Int                @default(0)
+  premiumUsed  Int                @default(0)
+  cancelledAt  DateTime?
+  +Timestamps
+
+  seller       Seller             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  plan         Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments     Payment[]
+  promotions   ListingPromotion[]
+
+  @@index([sellerId, status])
+  @@index([status, endsAt])
+}
+
+// Featured / premium boosts applied to a listing for a time window.
+model ListingPromotion {
+  id             Uuid          @id @onCreate(uuid(7))
+  propertyId     Uuid
+  subscriptionId Uuid?
+  paymentId      Uuid?
+  type           PromotionType
+  startsAt       DateTime
+  endsAt         DateTime
+  isActive       Boolean       @default(true)
+  createdAt      DateTime      @default(now()) @onCreate(now())
+
+  property       Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  payment        Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([type, isActive, endsAt])
+}
+
+model Coupon {
+  id                Uuid                              @id @onCreate(uuid(7))
+  code              String                            @unique
+  description       String?
+  discountType      DiscountType
+  discountValue     Decimal(precision: 12, scale: 2)
+  maxDiscountAmount Decimal(precision: 12, scale: 2)?
+  minOrderAmount    Decimal(precision: 12, scale: 2)?
+  validFrom         DateTime
+  validUntil        DateTime?
+  usageLimit        Int?
+  perSellerLimit    Int?
+  usedCount         Int                               @default(0)
+  isActive          Boolean                           @default(true)
+  +Timestamps
+
+  redemptions       CouponRedemption[]
+  payments          Payment[]
+}
+
+model CouponRedemption {
+  id             Uuid                             @id @onCreate(uuid(7))
+  couponId       Uuid
+  sellerId       Uuid
+  paymentId      Uuid                             @unique
+  discountAmount Decimal(precision: 12, scale: 2)
+  createdAt      DateTime                         @default(now()) @onCreate(now())
+
+  coupon         Coupon                           @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  seller         Seller                           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  payment        Payment                          @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, sellerId])
+}
+
+// Payer is a Seller (subscriptions, packages, promotions, ads). Payments from
+// external advertisers have no seller; their billing details live on Invoice.
+model Payment {
+  id                Uuid                              @id @onCreate(uuid(7))
+  sellerId          Uuid?
+  purpose           PaymentPurpose
+  planId            Uuid?
+  subscriptionId    Uuid?
+  propertyId        Uuid?
+  campaignId        Uuid?
+  couponId          Uuid?
+  amount            Decimal(precision: 12, scale: 2)
+  discountAmount    Decimal(precision: 12, scale: 2)  @default(0)
+  taxAmount         Decimal(precision: 12, scale: 2)  @default(0)
+  totalAmount       Decimal(precision: 12, scale: 2)
+  currency          String(storage: char, length: 3)  @default("INR")
+  status            PaymentStatus                     @default(CREATED)
+  razorpayOrderId   String?                           @unique
+  razorpayPaymentId String?                           @unique
+  razorpaySignature String?
+  method            String?
+  failureReason     String?
+  refundedAmount    Decimal(precision: 12, scale: 2)?
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  metadata          Json(storage: jsonb)?
+  +Timestamps
+
+  seller            Seller?                           @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  plan              Plan?                             @relation(fields: [planId], references: [id], onDelete: SetNull)
+  subscription      Subscription?                     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  campaign          AdCampaign?                       @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  coupon            Coupon?                           @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  invoice           Invoice?
+  redemption        CouponRedemption?
+  promotions        ListingPromotion[]
+
+  @@index([sellerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Invoice {
+  id             Uuid                             @id @onCreate(uuid(7))
+  invoiceNumber  String                           @unique
+  paymentId      Uuid                             @unique
+  sellerId       Uuid?
+  status         InvoiceStatus                    @default(ISSUED)
+  billingName    String
+  billingEmail   String?
+  billingPhone   String?
+  billingAddress String?
+  gstin          String?
+  placeOfSupply  String?
+  subtotal       Decimal(precision: 12, scale: 2)
+  discount       Decimal(precision: 12, scale: 2) @default(0)
+  cgst           Decimal(precision: 12, scale: 2) @default(0)
+  sgst           Decimal(precision: 12, scale: 2) @default(0)
+  igst           Decimal(precision: 12, scale: 2) @default(0)
+  total          Decimal(precision: 12, scale: 2)
+  currency       String(storage: char, length: 3) @default("INR")
+  pdfUrl         String?
+  issuedAt       DateTime                         @default(now())
+  +Timestamps
+
+  payment        Payment                          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  seller         Seller?                          @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  items          InvoiceItem[]
+
+  @@index([sellerId, issuedAt])
+}
+
+model InvoiceItem {
+  id          Uuid                             @id @onCreate(uuid(7))
+  invoiceId   Uuid
+  description String
+  hsnSac      String?
+  quantity    Int                              @default(1)
+  unitPrice   Decimal(precision: 12, scale: 2)
+  amount      Decimal(precision: 12, scale: 2)
+
+  invoice     Invoice                          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+// Idempotent store of Razorpay webhook deliveries.
+model PaymentWebhookEvent {
+  id          Uuid                 @id @onCreate(uuid(7))
+  provider    String               @default("razorpay")
+  eventId     String               @unique
+  eventType   String
+  payload     Json(storage: jsonb)
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime             @default(now()) @onCreate(now())
+}
+
+// -----------------------------------------------------------------------------
+// G. Advertisement Management
+// -----------------------------------------------------------------------------
+model AdSlot {
+  id             Uuid                              @id @onCreate(uuid(7))
+  code           String                            @unique
+  name           String
+  placement      AdPlacement
+  description    String?
+  width          Int?
+  height         Int?
+  maxActiveAds   Int                               @default(1)
+  pricePerDay    Decimal(precision: 12, scale: 2)?
+  isActive       Boolean                           @default(true)
+  +Timestamps
+
+  advertisements Advertisement[]
+}
+
+// Advertiser is a Seller, or an external company described by the advertiser* fields.
+model AdCampaign {
+  id              Uuid                              @id @onCreate(uuid(7))
+  name            String
+  sellerId        Uuid?
+  advertiserName  String?
+  advertiserEmail String?
+  advertiserPhone String?
+  status          CampaignStatus                    @default(DRAFT)
+  startsAt        DateTime
+  endsAt          DateTime
+  budget          Decimal(precision: 12, scale: 2)?
+  priority        Int                               @default(0)
+  cityId          Uuid?
+  categoryId      Uuid?
+  notes           String?
+  +Timestamps
+
+  seller          Seller?                           @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  advertisements  Advertisement[]
+  payments        Payment[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([cityId, categoryId])
+}
+
+model Advertisement {
+  id             Uuid       @id @onCreate(uuid(7))
+  campaignId     Uuid
+  slotId         Uuid
+  title          String
+  imageUrl       String
+  mobileImageUrl String?
+  targetUrl      String?
+  altText        String?
+  propertyId     Uuid?
+  projectId      Uuid?
+  sortOrder      Int        @default(0)
+  isActive       Boolean    @default(true)
+  impressions    Int        @default(0)
+  clicks         Int        @default(0)
+  +Timestamps
+
+  campaign       AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  slot           AdSlot     @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  events         AdEvent[]
+
+  @@index([slotId, isActive])
+}
+
+model AdEvent {
+  id              Uuid          @id @onCreate(uuid(7))
+  advertisementId Uuid
+  type            AdEventType
+  viewerType      AccountType?
+  viewerId        Uuid?
+  sessionId       String?
+  pageUrl         String?
+  ipHash          String?
+  createdAt       DateTime      @default(now()) @onCreate(now())
+
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+
+  @@index([advertisementId, type, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Listing analytics (performance statistics for sellers & admin reports)
+// -----------------------------------------------------------------------------
+model ListingEvent {
+  id         Uuid             @id @onCreate(uuid(7))
+  propertyId Uuid?
+  projectId  Uuid?
+  buyerId    Uuid?
+  type       ListingEventType
+  sessionId  String?
+  referrer   String?
+  ipHash     String?
+  userAgent  String?
+  +UtmTracking
+  createdAt  DateTime         @default(now()) @onCreate(now())
+
+  property   Property?        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  project    Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  buyer      Buyer?           @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId, type, createdAt])
+  @@index([projectId, type, createdAt])
+}
+
+// Daily roll-up of ListingEvent for dashboards.
+model ListingDailyStat {
+  id                Uuid     @id @onCreate(uuid(7))
+  propertyId        Uuid
+  date              Date
+  views             Int      @default(0)
+  contactViews      Int      @default(0)
+  shortlists        Int      @default(0)
+  shares            Int      @default(0)
+  enquiries         Int      @default(0)
+  brochureDownloads Int      @default(0)
+
+  property          Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, date])
+}
+
+// -----------------------------------------------------------------------------
+// Website content: blogs, CMS pages, settings, contact messages
+// -----------------------------------------------------------------------------
+model BlogCategory {
+  id        Uuid       @id @onCreate(uuid(7))
+  name      String
+  slug      String     @unique
+  sortOrder Int        @default(0)
+  isActive  Boolean    @default(true)
+
+  posts     BlogPost[]
+}
+
+// Written by a SuperAdmin or Admin; `authorName` is the byline shown publicly.
+model BlogPost {
+  id            Uuid          @id @onCreate(uuid(7))
+  authorType    AccountType?
+  authorId      Uuid?
+  authorName    String?
+  categoryId    Uuid?
+  title         String
+  slug          String        @unique
+  excerpt       String?
+  content       String
+  coverImageUrl String?
+  tags          String[]
+  status        ContentStatus @default(DRAFT)
+  publishedAt   DateTime?
+  viewCount     Int           @default(0)
+  +Seo
+  +Timestamps
+
+  category      BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@fullTextIndex([title, content], name: "blog_search")
+}
+
+// About, contact, terms, privacy, refund and other static pages.
+model CmsPage {
+  id            Uuid          @id @onCreate(uuid(7))
+  slug          String        @unique
+  title         String
+  content       String
+  status        ContentStatus @default(DRAFT)
+  updatedByType AccountType?
+  updatedById   Uuid?
+  +Seo
+  +Timestamps
+}
+
+model SiteSetting {
+  key       String               @id
+  value     Json(storage: jsonb)
+  updatedAt temporal.UpdatedAt
+}
+
+model ContactMessage {
+  id            Uuid                 @id @onCreate(uuid(7))
+  type          ContactMessageType   @default(GENERAL)
+  name          String
+  email         String?
+  phone         String?
+  company       String?
+  subject       String?
+  message       String
+  status        ContactMessageStatus @default(NEW)
+  handledByType AccountType?
+  handledById   Uuid?
+  +UtmTracking
+  +Timestamps
+
+  @@index([type, status])
+}
+
+// -----------------------------------------------------------------------------
+// Notifications
+// -----------------------------------------------------------------------------
+model NotificationTemplate {
+  id       Uuid                @id @onCreate(uuid(7))
+  key      String
+  channel  NotificationChannel
+  subject  String?
+  body     String
+  isActive Boolean             @default(true)
+  +Timestamps
+
+  @@unique([key, channel])
+}
+
+model Notification {
+  id            Uuid                  @id @onCreate(uuid(7))
+  recipientType AccountType
+  recipientId   Uuid
+  key           String
+  channel       NotificationChannel
+  title         String
+  body          String?
+  data          Json(storage: jsonb)?
+  status        NotificationStatus    @default(PENDING)
+  sentAt        DateTime?
+  readAt        DateTime?
+  error         String?
+  createdAt     DateTime              @default(now()) @onCreate(now())
+
+  @@index([recipientType, recipientId, channel, readAt], name: "notification_inbox")
+  @@index([status, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Platform audit trail (activity reports)
+// -----------------------------------------------------------------------------
+model AuditLog {
+  id         Uuid                  @id @onCreate(uuid(7))
+  actorType  AccountType?
+  actorId    Uuid?
+  action     String
+  entityType String
+  entityId   String?
+  changes    Json(storage: jsonb)?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime              @default(now()) @onCreate(now())
+
+  @@index([entityType, entityId])
+  @@index([actorType, actorId, createdAt])
+}
