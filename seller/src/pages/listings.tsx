@@ -1,0 +1,609 @@
+import { useMemo, useState } from "react"
+import { Link, useNavigate, useSearchParams } from "react-router"
+import {
+  AlertCircleIcon,
+  BadgeCheckIcon,
+  Building2Icon,
+  CalendarClockIcon,
+  CopyIcon,
+  EyeIcon,
+  HeartIcon,
+  ImageIcon,
+  LayoutGridIcon,
+  ListIcon,
+  MapPinIcon,
+  MessageSquareIcon,
+  PauseCircleIcon,
+  PencilIcon,
+  PhoneIcon,
+  PlayCircleIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  RocketIcon,
+  SearchIcon,
+  SparklesIcon,
+  TagIcon,
+  Trash2Icon,
+} from "lucide-react"
+
+import { ActionMenu } from "@/components/action-menu"
+import { Modal } from "@/components/modal"
+import {
+  btn,
+  Card,
+  EmptyState,
+  ListingStatusBadge,
+  PageHeader,
+  Progress,
+  PropertyImage,
+  Tabs,
+} from "@/components/shared"
+import { toast } from "@/components/ui/toast"
+import {
+  CATEGORY_LABELS,
+  daysUntil,
+  formatArea,
+  formatDate,
+  formatNumber,
+  formatPrice,
+  formatRupees,
+  pricePerSqft,
+  PROMOTION_LABELS,
+  TRANSACTION_BADGE,
+} from "@/lib/format"
+import { listingScore, scoreTone } from "@/lib/listing-score"
+import { BOOST_PACKS } from "@/lib/mock-data"
+import { activeListingCount, currentPlan, seller, useSeller } from "@/lib/store"
+import type { Availability, Category, Listing, ListingStatus, PromotionType, Transaction } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+type TabKey = "all" | ListingStatus
+const TABS: { value: TabKey; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "published", label: "Live" },
+  { value: "pending_approval", label: "Under review" },
+  { value: "draft", label: "Drafts" },
+  { value: "rejected", label: "Rejected" },
+  { value: "expired", label: "Expired" },
+  { value: "deactivated", label: "Deactivated" },
+]
+
+type SortKey = "updated" | "views" | "enquiries" | "price"
+
+export function ListingsPage() {
+  const s = useSeller()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const tab = (params.get("status") as TabKey) || "all"
+  const [q, setQ] = useState("")
+  const [category, setCategory] = useState<Category | "">("")
+  const [transaction, setTransaction] = useState<Transaction | "">("")
+  const [sort, setSort] = useState<SortKey>("updated")
+  const [view, setView] = useState<"list" | "grid">("list")
+  const [boost, setBoost] = useState<Listing | null>(null)
+  const [closeOut, setCloseOut] = useState<Listing | null>(null)
+  const [remove, setRemove] = useState<Listing | null>(null)
+
+  const plan = currentPlan(s)
+  const used = activeListingCount(s)
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: s.listings.length }
+    for (const l of s.listings) c[l.status] = (c[l.status] ?? 0) + 1
+    return c
+  }, [s.listings])
+
+  const rows = useMemo(() => {
+    const term = q.trim().toLowerCase()
+    return s.listings
+      .filter((l) => tab === "all" || l.status === tab)
+      .filter((l) => !category || l.category === category)
+      .filter((l) => !transaction || l.transaction === transaction)
+      .filter((l) => !term || [l.title, l.id, l.locality, l.city].some((v) => v.toLowerCase().includes(term)))
+      .sort((a, b) => {
+        if (sort === "views") return b.stats.views - a.stats.views
+        if (sort === "enquiries") return b.stats.enquiries - a.stats.enquiries
+        if (sort === "price") return b.price - a.price
+        return b.updatedAt.localeCompare(a.updatedAt)
+      })
+  }, [s.listings, tab, category, transaction, q, sort])
+
+  function act(l: Listing, kind: "activate" | "deactivate" | "renew" | "duplicate" | "submit") {
+    if (kind === "deactivate") {
+      seller.setListingStatus(l.id, "deactivated")
+      toast.add({ title: "Listing deactivated", description: "It's hidden from buyers. Reactivate any time.", type: "info" })
+    } else if (kind === "activate" || kind === "renew") {
+      if (used >= plan.listings && l.status !== "published") {
+        toast.add({ title: "Plan limit reached", description: `Your ${plan.name} plan allows ${plan.listings} active listings. Upgrade to add more.`, type: "warning" })
+        return navigate("/subscription")
+      }
+      seller.renewListing(l.id)
+      toast.add({ title: kind === "renew" ? "Listing renewed" : "Listing is live again", description: `Active for ${plan.validityDays} days.`, type: "success" })
+    } else if (kind === "duplicate") {
+      const copy = seller.saveListing(
+        { ...l, id: `NX-${10500 + s.listings.length}`, title: `${l.title} (copy)`, promotion: undefined, availability: "available", stats: { views: 0, contactViews: 0, enquiries: 0, shortlists: 0 } },
+        false
+      )
+      toast.add({ title: "Draft copy created", type: "success" })
+      navigate(`/listings/${copy.id}/edit`)
+    } else if (kind === "submit") {
+      seller.saveListing(l, true)
+      toast.add({ title: "Submitted for review", description: "We'll verify it within 24 hours.", type: "success" })
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="My listings"
+        description={
+          <>
+            {used} of {plan.listings} active listing slots used on the {plan.name} plan.{" "}
+            <Link to="/subscription" className="font-semibold text-primary hover:underline dark:text-foreground">
+              Need more?
+            </Link>
+          </>
+        }
+        actions={
+          <Link to="/listings/new" className={btn.brand}>
+            <PlusIcon /> Post property
+          </Link>
+        }
+      />
+
+      <Card className="overflow-visible">
+        <div className="px-4 pt-3 sm:px-5">
+          <Tabs
+            value={tab}
+            onChange={(v) => setParams(v === "all" ? {} : { status: v })}
+            items={TABS.map((t) => ({ ...t, count: counts[t.value] ?? 0 }))}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-3 sm:px-5">
+          <div className="relative min-w-56 flex-1">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, ID or locality" className="field pl-9" aria-label="Search listings" />
+          </div>
+          <select value={category} onChange={(e) => setCategory(e.target.value as Category | "")} className="field w-auto" aria-label="Property type">
+            <option value="">All property types</option>
+            {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <select value={transaction} onChange={(e) => setTransaction(e.target.value as Transaction | "")} className="field w-auto" aria-label="Listed for">
+            <option value="">Sale, lease & rent</option>
+            <option value="sale">For sale</option>
+            <option value="lease">For lease</option>
+            <option value="rent">For rent</option>
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="field w-auto" aria-label="Sort by">
+            <option value="updated">Recently updated</option>
+            <option value="enquiries">Most enquiries</option>
+            <option value="views">Most views</option>
+            <option value="price">Highest price</option>
+          </select>
+          <div className="ml-auto hidden rounded-lg border bg-card p-0.5 sm:flex">
+            {(["list", "grid"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                aria-label={`${v} view`}
+                aria-pressed={view === v}
+                className={cn("rounded-md p-1.5", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                {v === "list" ? <ListIcon className="size-4" /> : <LayoutGridIcon className="size-4" />}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="p-5">
+            <EmptyState
+              icon={Building2Icon}
+              title={s.listings.length ? "No listings match these filters" : "You haven't posted a property yet"}
+              body={s.listings.length ? "Try a different status tab or clear the search." : "Post your first property free. Listings with 5+ photos get 3× more enquiries."}
+              action={
+                <Link to="/listings/new" className={btn.brand}>
+                  <PlusIcon /> Post property
+                </Link>
+              }
+            />
+          </div>
+        ) : view === "list" ? (
+          <ul className="divide-y">
+            {rows.map((l) => (
+              <ListingRow key={l.id} l={l} onAct={act} onBoost={setBoost} onCloseOut={setCloseOut} onRemove={setRemove} />
+            ))}
+          </ul>
+        ) : (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+            {rows.map((l) => (
+              <ListingTile key={l.id} l={l} onBoost={setBoost} />
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <BoostDialog listing={boost} onClose={() => setBoost(null)} />
+      <CloseOutDialog listing={closeOut} onClose={() => setCloseOut(null)} />
+      <Modal
+        open={!!remove}
+        onClose={() => setRemove(null)}
+        title="Delete this listing?"
+        description={remove ? `“${remove.title}” and its stats will be permanently removed. Leads already received stay in your inbox.` : undefined}
+        footer={
+          <>
+            <button type="button" className={btn.outline} onClick={() => setRemove(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={btn.danger}
+              onClick={() => {
+                seller.deleteListing(remove!.id)
+                toast.add({ title: "Listing deleted", type: "info" })
+                setRemove(null)
+              }}
+            >
+              <Trash2Icon /> Delete permanently
+            </button>
+          </>
+        }
+      />
+    </>
+  )
+}
+
+function ListingRow({
+  l,
+  onAct,
+  onBoost,
+  onCloseOut,
+  onRemove,
+}: {
+  l: Listing
+  onAct: (l: Listing, kind: "activate" | "deactivate" | "renew" | "duplicate" | "submit") => void
+  onBoost: (l: Listing) => void
+  onCloseOut: (l: Listing) => void
+  onRemove: (l: Listing) => void
+}) {
+  const navigate = useNavigate()
+  const score = listingScore(l)
+  const tone = scoreTone(score)
+  const expiresIn = l.expiresAt ? daysUntil(l.expiresAt) : undefined
+  const live = l.status === "published"
+
+  return (
+    <li className="p-4 sm:p-5">
+      <div className="flex flex-col gap-4 md:flex-row">
+        <Link to={`/listings/${l.id}/edit`} className="relative block shrink-0 overflow-hidden rounded-lg md:w-52">
+          <PropertyImage src={l.images[0]} alt={l.title} className="aspect-[16/10] w-full" />
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.7rem] font-medium text-white">
+            <ImageIcon className="size-3" /> {l.images.length}
+          </span>
+          {l.promotion && daysUntil(l.promotion.until) > 0 && (
+            <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[0.65rem] font-bold text-white uppercase">
+              <SparklesIcon className="size-3" /> {PROMOTION_LABELS[l.promotion.type]}
+            </span>
+          )}
+        </Link>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <ListingStatusBadge status={l.status} />
+            <span className="rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">{TRANSACTION_BADGE[l.transaction]}</span>
+            {l.availability !== "available" && (
+              <span className="rounded-full bg-navy px-2 py-0.5 text-xs font-semibold text-white capitalize">{l.availability}</span>
+            )}
+            {l.preLeased && <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">Pre-leased</span>}
+            <span className="ml-auto text-xs text-muted-foreground">ID {l.id}</span>
+          </div>
+          <Link to={`/listings/${l.id}/edit`} className="mt-2 block truncate text-base font-bold hover:text-primary dark:hover:text-foreground/80">
+            {l.title || "Untitled listing"}
+          </Link>
+          <p className="mt-0.5 flex items-center gap-1 truncate text-sm text-muted-foreground">
+            <MapPinIcon className="size-3.5 shrink-0" />
+            {[l.locality, l.city].filter(Boolean).join(", ")} · {CATEGORY_LABELS[l.category]} · {formatArea(l.areaSqft)}
+          </p>
+          <p className="mt-1.5 font-heading text-lg font-bold">
+            {formatPrice(l)}{" "}
+            <span className="text-xs font-normal text-muted-foreground">{pricePerSqft(l.price, l.areaSqft, l.transaction)}</span>
+          </p>
+
+          {l.status === "rejected" && l.rejectionReason && (
+            <div className="mt-3 flex gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm">
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <p>
+                <span className="font-semibold text-destructive">Reason: </span>
+                {l.rejectionReason}
+              </p>
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            {[
+              { icon: EyeIcon, label: "Views", v: l.stats.views },
+              { icon: PhoneIcon, label: "Contact views", v: l.stats.contactViews },
+              { icon: MessageSquareIcon, label: "Enquiries", v: l.stats.enquiries },
+              { icon: HeartIcon, label: "Shortlists", v: l.stats.shortlists },
+            ].map((m) => (
+              <span key={m.label} className="flex items-center gap-1.5 text-muted-foreground" title={m.label}>
+                <m.icon className="size-4" />
+                <span className="font-semibold text-foreground tabular-nums">{formatNumber(m.v)}</span>
+                <span className="hidden lg:inline">{m.label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-col gap-3 md:w-56 md:border-l md:pl-5">
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Listing quality</span>
+              <span className={cn("font-bold", tone.className)}>
+                {score}% · {tone.label}
+              </span>
+            </div>
+            <Progress value={score} tone={tone.tone} className="mt-1.5 h-1.5" />
+          </div>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <CalendarClockIcon className="size-3.5" />
+            {live && expiresIn !== undefined ? (
+              <span className={cn(expiresIn <= 7 && "font-semibold text-brand")}>Expires {formatDate(l.expiresAt!)} ({expiresIn}d)</span>
+            ) : l.status === "expired" ? (
+              <span className="font-semibold text-brand">Expired {formatDate(l.expiresAt!)}</span>
+            ) : (
+              <span>Updated {formatDate(l.updatedAt)}</span>
+            )}
+          </p>
+          <div className="mt-auto flex items-center gap-2">
+            {l.status === "draft" || l.status === "rejected" ? (
+              <Link to={`/listings/${l.id}/edit`} className={cn(btn.primary, btn.sm, "flex-1")}>
+                <PencilIcon /> {l.status === "draft" ? "Complete" : "Fix & resubmit"}
+              </Link>
+            ) : l.status === "expired" ? (
+              <button type="button" onClick={() => onAct(l, "renew")} className={cn(btn.brand, btn.sm, "flex-1")}>
+                <RefreshCwIcon /> Renew
+              </button>
+            ) : l.status === "deactivated" ? (
+              <button type="button" onClick={() => onAct(l, "activate")} className={cn(btn.outline, btn.sm, "flex-1")}>
+                <PlayCircleIcon /> Reactivate
+              </button>
+            ) : (
+              <>
+                <Link to={`/listings/${l.id}/edit`} className={cn(btn.outline, btn.sm, "flex-1")}>
+                  <PencilIcon /> Edit
+                </Link>
+                {live && (
+                  <button type="button" onClick={() => onBoost(l)} className={cn(btn.brand, btn.sm, "flex-1")}>
+                    <RocketIcon /> Boost
+                  </button>
+                )}
+              </>
+            )}
+            <ActionMenu
+              actions={[
+                { label: "Edit details", icon: PencilIcon, onSelect: () => navigate(`/listings/${l.id}/edit`) },
+                { label: "View performance", icon: EyeIcon, onSelect: () => navigate(`/analytics?listing=${l.id}`) },
+                { label: "Duplicate as draft", icon: CopyIcon, onSelect: () => onAct(l, "duplicate") },
+                "separator",
+                ...(live
+                  ? [
+                      { label: "Mark as sold / leased", icon: TagIcon, onSelect: () => onCloseOut(l) },
+                      { label: "Renew now", icon: RefreshCwIcon, onSelect: () => onAct(l, "renew") },
+                      { label: "Deactivate", icon: PauseCircleIcon, onSelect: () => onAct(l, "deactivate") },
+                    ]
+                  : []),
+                ...(l.status === "draft" ? [{ label: "Submit for review", icon: BadgeCheckIcon, onSelect: () => onAct(l, "submit") }] : []),
+                "separator",
+                { label: "Delete listing", icon: Trash2Icon, danger: true, onSelect: () => onRemove(l) },
+              ]}
+            />
+          </div>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function ListingTile({ l, onBoost }: { l: Listing; onBoost: (l: Listing) => void }) {
+  return (
+    <div className="flex flex-col overflow-hidden rounded-xl border bg-card">
+      <Link to={`/listings/${l.id}/edit`} className="relative">
+        <PropertyImage src={l.images[0]} alt={l.title} className="aspect-[16/10] w-full" />
+        <ListingStatusBadge status={l.status} className="absolute top-2 left-2 shadow-sm" />
+      </Link>
+      <div className="flex flex-1 flex-col p-4">
+        <p className="truncate font-semibold">{l.title || "Untitled listing"}</p>
+        <p className="truncate text-sm text-muted-foreground">
+          {l.locality} · {formatArea(l.areaSqft)}
+        </p>
+        <p className="mt-1 font-heading font-bold">{formatPrice(l)}</p>
+        <div className="mt-3 flex gap-4 border-t pt-3 text-xs text-muted-foreground">
+          <span>
+            <b className="text-foreground">{formatNumber(l.stats.views)}</b> views
+          </span>
+          <span>
+            <b className="text-foreground">{l.stats.enquiries}</b> enquiries
+          </span>
+          <span className="ml-auto">{listingScore(l)}% quality</span>
+        </div>
+        <div className="mt-3 flex gap-2">
+          <Link to={`/listings/${l.id}/edit`} className={cn(btn.outline, btn.sm, "flex-1")}>
+            Edit
+          </Link>
+          {l.status === "published" && (
+            <button type="button" onClick={() => onBoost(l)} className={cn(btn.brand, btn.sm, "flex-1")}>
+              Boost
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function BoostDialog({ listing, onClose }: { listing: Listing | null; onClose: () => void }) {
+  const s = useSeller()
+  const navigate = useNavigate()
+  const [type, setType] = useState<PromotionType>("featured")
+  const plan = currentPlan(s)
+  const credits = Math.max(0, plan.featuredCredits - s.subscription.featuredUsed)
+  const pack = BOOST_PACKS.find((b) => b.type === type)!
+  const canUseCredit = type === "featured" && credits > 0
+
+  return (
+    <Modal
+      open={!!listing}
+      onClose={onClose}
+      title="Boost this listing"
+      description={listing?.title}
+      className="sm:max-w-2xl"
+      footer={
+        <>
+          <button type="button" className={btn.outline} onClick={onClose}>
+            Cancel
+          </button>
+          {canUseCredit ? (
+            <button
+              type="button"
+              className={btn.brand}
+              onClick={() => {
+                seller.promoteListing(listing!.id, "featured", pack.days, true)
+                toast.add({ title: "Listing is now Featured", description: `Boost active for ${pack.days} days. ${credits - 1} credits left.`, type: "success" })
+                onClose()
+              }}
+            >
+              <RocketIcon /> Use 1 credit ({credits} left)
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={btn.brand}
+              onClick={() => {
+                onClose()
+                navigate(`/subscription?tab=boosts&listing=${listing!.id}&boost=${type}`)
+              }}
+            >
+              Pay {formatRupees(pack.price)} + GST
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Boost type">
+        {BOOST_PACKS.map((b) => (
+          <button
+            key={b.type}
+            type="button"
+            role="radio"
+            aria-checked={type === b.type}
+            onClick={() => setType(b.type)}
+            className={cn(
+              "flex flex-col rounded-xl border-2 p-4 text-left transition",
+              type === b.type ? "border-brand bg-brand-soft/50" : "hover:border-foreground/25"
+            )}
+          >
+            <span className="flex items-center justify-between">
+              <span className="font-bold">{b.name}</span>
+              {b.type === "premium" && <span className="rounded bg-brand px-1.5 text-[0.6rem] font-bold text-white uppercase">Popular</span>}
+            </span>
+            <span className="mt-1 font-heading text-xl font-bold">{formatRupees(b.price)}</span>
+            <span className="text-xs text-muted-foreground">{b.days} days · {b.reach}</span>
+            <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+              {b.perks.map((p) => (
+                <li key={p} className="flex gap-1.5">
+                  <BadgeCheckIcon className="mt-0.5 size-3.5 shrink-0 text-success" />
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </button>
+        ))}
+      </div>
+      <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+        Your {plan.name} plan includes {plan.featuredCredits} Featured credits a month. {credits} remaining.
+      </p>
+    </Modal>
+  )
+}
+
+function CloseOutDialog({ listing, onClose }: { listing: Listing | null; onClose: () => void }) {
+  const s = useSeller()
+  const [value, setValue] = useState<Availability>("sold")
+  const [via, setVia] = useState("noetiq")
+  const [leadId, setLeadId] = useState("")
+  const options: { v: Availability; label: string }[] = listing?.transaction === "sale"
+    ? [{ v: "sold", label: "Sold" }, { v: "unavailable", label: "No longer available" }]
+    : [{ v: listing?.transaction === "rent" ? "rented" : "leased", label: listing?.transaction === "rent" ? "Rented out" : "Leased out" }, { v: "unavailable", label: "No longer available" }]
+  const leads = s.leads.filter((l) => l.listingId === listing?.id)
+
+  return (
+    <Modal
+      open={!!listing}
+      onClose={onClose}
+      title="Close this listing"
+      description="Buyers will no longer see it. Your stats are kept for reports."
+      footer={
+        <>
+          <button type="button" className={btn.outline} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={btn.primary}
+            onClick={() => {
+              const chosen = options.some((o) => o.v === value) ? value : options[0].v
+              seller.setAvailability(listing!.id, chosen)
+              if (leadId) seller.updateLead(leadId, { status: "converted" }, { type: "note", text: `Deal closed on ${listing!.id}` })
+              toast.add({ title: "Listing closed", description: via === "noetiq" ? "Congratulations on the deal!" : undefined, type: "success" })
+              onClose()
+            }}
+          >
+            Confirm
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <fieldset>
+          <legend className="text-sm font-medium">Status</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {options.map((o) => (
+              <label key={o.v} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm", value === o.v && "border-primary bg-primary/5")}>
+                <input type="radio" name="avail" checked={value === o.v} onChange={() => setValue(o.v)} className="accent-[var(--primary)]" />
+                {o.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="text-sm font-medium">Closed through</legend>
+          <select value={via} onChange={(e) => setVia(e.target.value)} className="field mt-2">
+            <option value="noetiq">A buyer from NOETIQ Exchange</option>
+            <option value="other-portal">Another portal</option>
+            <option value="offline">Offline / direct</option>
+          </select>
+        </fieldset>
+        {via === "noetiq" && leads.length > 0 && (
+          <fieldset>
+            <legend className="text-sm font-medium">Which lead? (optional)</legend>
+            <select value={leadId} onChange={(e) => setLeadId(e.target.value)} className="field mt-2">
+              <option value="">Select lead</option>
+              {leads.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name} · {l.id}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">The lead is marked Converted and counted in your conversion report.</p>
+          </fieldset>
+        )}
+      </div>
+    </Modal>
+  )
+}
