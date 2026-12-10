@@ -347,7 +347,8 @@ enum DiscountType {
   FLAT = "flat"
 }
 
-enum PaymentPurpose {
+// What an order line buys. Drives fulfilment once the order is paid.
+enum OrderItemType {
   @@type("pg/text@1")
   SUBSCRIPTION = "subscription"
   LISTING_PACKAGE = "listing_package"
@@ -355,14 +356,56 @@ enum PaymentPurpose {
   ADVERTISEMENT = "advertisement"
 }
 
+// Lifecycle of a checkout (one Razorpay order).
+enum OrderStatus {
+  @@type("pg/text@1")
+  CREATED = "created"
+  ATTEMPTED = "attempted"
+  PAID = "paid"
+  FAILED = "failed"
+  CANCELLED = "cancelled"
+  EXPIRED = "expired"
+  PARTIALLY_REFUNDED = "partially_refunded"
+  REFUNDED = "refunded"
+}
+
+enum OrderItemFulfilmentStatus {
+  @@type("pg/text@1")
+  PENDING = "pending"
+  FULFILLED = "fulfilled"
+  FAILED = "failed"
+  REVOKED = "revoked"
+}
+
+enum PaymentProvider {
+  @@type("pg/text@1")
+  RAZORPAY = "razorpay"
+  MANUAL = "manual"
+}
+
+// Lifecycle of a single payment attempt (mirrors Razorpay payment states).
 enum PaymentStatus {
   @@type("pg/text@1")
   CREATED = "created"
-  PENDING = "pending"
+  AUTHORIZED = "authorized"
   CAPTURED = "captured"
   FAILED = "failed"
-  REFUNDED = "refunded"
   PARTIALLY_REFUNDED = "partially_refunded"
+  REFUNDED = "refunded"
+}
+
+enum RefundStatus {
+  @@type("pg/text@1")
+  PENDING = "pending"
+  PROCESSED = "processed"
+  FAILED = "failed"
+}
+
+// A credit note reverses (part of) an invoice when an order is refunded.
+enum InvoiceType {
+  @@type("pg/text@1")
+  INVOICE = "invoice"
+  CREDIT_NOTE = "credit_note"
 }
 
 enum InvoiceStatus {
@@ -552,7 +595,7 @@ model Seller {
   leads              Lead[]
   enquiries          Enquiry[]
   siteVisits         SiteVisit[]
-  payments           Payment[]
+  orders             Order[]
   invoices           Invoice[]
   couponRedemptions  CouponRedemption[]
   adCampaigns        AdCampaign[]
@@ -873,6 +916,7 @@ model Property {
   leads                   Lead[]
   siteVisits              SiteVisit[]
   promotions              ListingPromotion[]
+  orderItems              OrderItem[]
   inventoryUnit           InventoryUnit[]
   events                  ListingEvent[]
   dailyStats              ListingDailyStat[]
@@ -1215,7 +1259,17 @@ model SiteVisit {
 }
 
 // -----------------------------------------------------------------------------
-// F. Subscriptions, packages, promotions, payments (Razorpay), invoices, coupons
+// F. Subscriptions, packages, promotions, orders & payments (Razorpay),
+//    refunds, invoices / credit notes, coupons
+//
+// Money flow:
+//   Order (one checkout = one Razorpay order)
+//     ├─ OrderItem[]   what was bought, priced and taxed at checkout time; once
+//     │                the order is paid each item is fulfilled into a
+//     │                Subscription / ListingPromotion / AdCampaign activation
+//     ├─ Payment[]     one row per payment attempt (failed retries included)
+//     │    └─ Refund[] one row per Razorpay refund (partial refunds allowed)
+//     └─ Invoice[]     the tax invoice, plus a credit note per refund
 // -----------------------------------------------------------------------------
 model Plan {
   id                   Uuid                             @id @onCreate(uuid(7))
@@ -1227,6 +1281,7 @@ model Plan {
   price                Decimal(precision: 12, scale: 2)
   currency             String(storage: char, length: 3) @default("INR")
   taxPercent           Decimal(precision: 5, scale: 2)  @default(18)
+  hsnSac               String?
   billingCycle         BillingCycle
   durationDays         Int
   listingLimit         Int?
@@ -1236,45 +1291,66 @@ model Plan {
   listingValidityDays  Int?
   promotionType        PromotionType?
   features             String[]
+  // Set when the plan is sold as a Razorpay recurring subscription (autopay).
+  razorpayPlanId       String?                          @unique
   isActive             Boolean                          @default(true)
   isPopular            Boolean                          @default(false)
   sortOrder            Int                              @default(0)
   +Timestamps
 
   subscriptions        Subscription[]
-  payments             Payment[]
+  orderItems           OrderItem[]
+  couponPlans          CouponPlan[]
 }
 
+// One row per term. A renewal is a new row pointing at the term it renews.
+// Entitlements are copied from the Plan at purchase so later plan edits do not
+// change what an existing subscriber paid for.
 model Subscription {
-  id           Uuid               @id @onCreate(uuid(7))
-  sellerId     Uuid
-  planId       Uuid
-  status       SubscriptionStatus @default(PENDING)
-  startsAt     DateTime?
-  endsAt       DateTime?
-  autoRenew    Boolean            @default(false)
-  listingsUsed Int                @default(0)
-  projectsUsed Int                @default(0)
-  featuredUsed Int                @default(0)
-  premiumUsed  Int                @default(0)
-  cancelledAt  DateTime?
+  id                     Uuid               @id @onCreate(uuid(7))
+  sellerId               Uuid
+  planId                 Uuid
+  orderItemId            Uuid?              @unique
+  renewedFromId          Uuid?              @unique
+  status                 SubscriptionStatus @default(PENDING)
+  startsAt               DateTime?
+  endsAt                 DateTime?
+  autoRenew              Boolean            @default(false)
+  razorpaySubscriptionId String?            @unique
+
+  // Entitlement snapshot (from Plan at purchase time)
+  listingLimit           Int?
+  projectLimit           Int?
+  featuredListingLimit   Int                @default(0)
+  premiumListingLimit    Int                @default(0)
+  listingValidityDays    Int?
+
+  // Usage counters – increment with a conditional UPDATE (… WHERE used < limit)
+  listingsUsed           Int                @default(0)
+  projectsUsed           Int                @default(0)
+  featuredUsed           Int                @default(0)
+  premiumUsed            Int                @default(0)
+  cancelledAt            DateTime?
   +Timestamps
 
-  seller       Seller             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  plan         Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
-  payments     Payment[]
-  promotions   ListingPromotion[]
+  seller                 Seller             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  plan                   Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  orderItem              OrderItem?         @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  renewedFrom            Subscription?      @relation("SubscriptionRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewal                Subscription?      @relation("SubscriptionRenewal")
+  promotions             ListingPromotion[]
 
   @@index([sellerId, status])
   @@index([status, endsAt])
 }
 
-// Featured / premium boosts applied to a listing for a time window.
+// Featured / premium boosts applied to a listing for a time window. Comes from
+// a subscription allowance or a paid order line.
 model ListingPromotion {
   id             Uuid          @id @onCreate(uuid(7))
   propertyId     Uuid
   subscriptionId Uuid?
-  paymentId      Uuid?
+  orderItemId    Uuid?
   type           PromotionType
   startsAt       DateTime
   endsAt         DateTime
@@ -1283,139 +1359,315 @@ model ListingPromotion {
 
   property       Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
-  payment        Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  orderItem      OrderItem?    @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
 
   @@index([type, isActive, endsAt])
+  @@index([propertyId])
 }
 
+// Empty applicableItemTypes = any item type; no CouponPlan rows = any plan.
 model Coupon {
-  id                Uuid                              @id @onCreate(uuid(7))
-  code              String                            @unique
-  description       String?
-  discountType      DiscountType
-  discountValue     Decimal(precision: 12, scale: 2)
-  maxDiscountAmount Decimal(precision: 12, scale: 2)?
-  minOrderAmount    Decimal(precision: 12, scale: 2)?
-  validFrom         DateTime
-  validUntil        DateTime?
-  usageLimit        Int?
-  perSellerLimit    Int?
-  usedCount         Int                               @default(0)
-  isActive          Boolean                           @default(true)
+  id                  Uuid                              @id @onCreate(uuid(7))
+  code                String                            @unique
+  description         String?
+  discountType        DiscountType
+  discountValue       Decimal(precision: 12, scale: 2)
+  maxDiscountAmount   Decimal(precision: 12, scale: 2)?
+  minOrderAmount      Decimal(precision: 12, scale: 2)?
+  applicableItemTypes OrderItemType[]
+  validFrom           DateTime
+  validUntil          DateTime?
+  usageLimit          Int?
+  perSellerLimit      Int?
+  // Increment with a conditional UPDATE (… WHERE usageLimit IS NULL OR usedCount < usageLimit)
+  usedCount           Int                               @default(0)
+  isActive            Boolean                           @default(true)
   +Timestamps
 
-  redemptions       CouponRedemption[]
-  payments          Payment[]
+  plans               CouponPlan[]
+  redemptions         CouponRedemption[]
+  orders              Order[]
 }
 
+model CouponPlan {
+  couponId Uuid
+  planId   Uuid
+
+  coupon   Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  plan     Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@id([couponId, planId])
+  @@index([planId])
+}
+
+// Written when the order is paid; removed again if the order is never paid.
 model CouponRedemption {
   id             Uuid                             @id @onCreate(uuid(7))
   couponId       Uuid
   sellerId       Uuid
-  paymentId      Uuid                             @unique
+  orderId        Uuid                             @unique
   discountAmount Decimal(precision: 12, scale: 2)
   createdAt      DateTime                         @default(now()) @onCreate(now())
 
   coupon         Coupon                           @relation(fields: [couponId], references: [id], onDelete: Restrict)
   seller         Seller                           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  payment        Payment                          @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  order          Order                            @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([couponId, sellerId])
 }
 
-// Payer is a Seller (subscriptions, packages, promotions, ads). Payments from
-// external advertisers have no seller; their billing details live on Invoice.
-model Payment {
-  id                Uuid                              @id @onCreate(uuid(7))
-  sellerId          Uuid?
-  purpose           PaymentPurpose
-  planId            Uuid?
-  subscriptionId    Uuid?
-  propertyId        Uuid?
-  campaignId        Uuid?
-  couponId          Uuid?
-  amount            Decimal(precision: 12, scale: 2)
-  discountAmount    Decimal(precision: 12, scale: 2)  @default(0)
-  taxAmount         Decimal(precision: 12, scale: 2)  @default(0)
-  totalAmount       Decimal(precision: 12, scale: 2)
-  currency          String(storage: char, length: 3)  @default("INR")
-  status            PaymentStatus                     @default(CREATED)
-  razorpayOrderId   String?                           @unique
-  razorpayPaymentId String?                           @unique
-  razorpaySignature String?
-  method            String?
-  failureReason     String?
-  refundedAmount    Decimal(precision: 12, scale: 2)?
-  paidAt            DateTime?
-  refundedAt        DateTime?
-  metadata          Json(storage: jsonb)?
+// A checkout. Payer is a Seller, or – for an external advertiser, or an order an
+// admin raises by hand – the payer* fields. Amounts are the sum of the items.
+model Order {
+  id              Uuid                              @id @onCreate(uuid(7))
+  orderNumber     String                            @unique
+  sellerId        Uuid?
+  payerName       String?
+  payerEmail      String?
+  payerPhone      String?
+  couponId        Uuid?
+  status          OrderStatus                       @default(CREATED)
+  provider        PaymentProvider                   @default(RAZORPAY)
+  subtotal        Decimal(precision: 12, scale: 2)
+  discountAmount  Decimal(precision: 12, scale: 2)  @default(0)
+  taxAmount       Decimal(precision: 12, scale: 2)  @default(0)
+  totalAmount     Decimal(precision: 12, scale: 2)
+  amountPaid      Decimal(precision: 12, scale: 2)  @default(0)
+  amountRefunded  Decimal(precision: 12, scale: 2)  @default(0)
+  currency        String(storage: char, length: 3)  @default("INR")
+  razorpayOrderId String?                           @unique
+  notes           String?
+  expiresAt       DateTime?
+  paidAt          DateTime?
+  cancelledAt     DateTime?
+  createdByType   AccountType?
+  createdById     Uuid?
+  metadata        Json(storage: jsonb)?
   +Timestamps
 
-  seller            Seller?                           @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  plan              Plan?                             @relation(fields: [planId], references: [id], onDelete: SetNull)
-  subscription      Subscription?                     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
-  campaign          AdCampaign?                       @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  coupon            Coupon?                           @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  invoice           Invoice?
-  redemption        CouponRedemption?
-  promotions        ListingPromotion[]
+  seller          Seller?                           @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  coupon          Coupon?                           @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+  payments        Payment[]
+  refunds         Refund[]
+  invoices        Invoice[]
+  redemption      CouponRedemption?
+  webhookEvents   PaymentWebhookEvent[]
 
   @@index([sellerId, createdAt])
   @@index([status, createdAt])
+  @@check(expression: sql`"totalAmount" >= 0 AND "amountPaid" >= 0 AND "amountRefunded" >= 0 AND "amountRefunded" <= "amountPaid"`, name: "order_amounts_valid")
 }
 
-model Invoice {
-  id             Uuid                             @id @onCreate(uuid(7))
-  invoiceNumber  String                           @unique
-  paymentId      Uuid                             @unique
-  sellerId       Uuid?
-  status         InvoiceStatus                    @default(ISSUED)
-  billingName    String
-  billingEmail   String?
-  billingPhone   String?
-  billingAddress String?
-  gstin          String?
-  placeOfSupply  String?
-  subtotal       Decimal(precision: 12, scale: 2)
-  discount       Decimal(precision: 12, scale: 2) @default(0)
-  cgst           Decimal(precision: 12, scale: 2) @default(0)
-  sgst           Decimal(precision: 12, scale: 2) @default(0)
-  igst           Decimal(precision: 12, scale: 2) @default(0)
-  total          Decimal(precision: 12, scale: 2)
-  currency       String(storage: char, length: 3) @default("INR")
-  pdfUrl         String?
-  issuedAt       DateTime                         @default(now())
+// One line of an order, with its price, discount and tax fixed at checkout.
+// Source: planId (subscription / package / promotion plan), propertyId (the
+// listing a promotion applies to), campaignId (the ad campaign paid for).
+model OrderItem {
+  id               Uuid                              @id @onCreate(uuid(7))
+  orderId          Uuid
+  type             OrderItemType
+  description      String
+  planId           Uuid?
+  propertyId       Uuid?
+  campaignId       Uuid?
+  promotionType    PromotionType?
+  durationDays     Int?
+  quantity         Int                               @default(1)
+  unitPrice        Decimal(precision: 12, scale: 2)
+  discountAmount   Decimal(precision: 12, scale: 2)  @default(0)
+  taxPercent       Decimal(precision: 5, scale: 2)   @default(0)
+  taxAmount        Decimal(precision: 12, scale: 2)  @default(0)
+  totalAmount      Decimal(precision: 12, scale: 2)
+  hsnSac           String?
+  fulfilmentStatus OrderItemFulfilmentStatus         @default(PENDING)
+  fulfilledAt      DateTime?
+  metadata         Json(storage: jsonb)?
+  createdAt        DateTime                          @default(now()) @onCreate(now())
+
+  order            Order                             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  plan             Plan?                             @relation(fields: [planId], references: [id], onDelete: Restrict)
+  property         Property?                         @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  campaign         AdCampaign?                       @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  subscription     Subscription?
+  promotions       ListingPromotion[]
+  invoiceItems     InvoiceItem[]
+
+  @@index([orderId])
+  @@index([planId])
+  @@index([campaignId])
+  @@index([fulfilmentStatus])
+  @@check(expression: sql`"quantity" > 0 AND "unitPrice" >= 0 AND "totalAmount" >= 0`, name: "order_item_amounts_valid")
+}
+
+// One payment attempt against an order. A Razorpay order can see several
+// attempts (e.g. a failed card, then a successful UPI payment). Manual
+// payments (bank transfer / cheque) are recorded by an admin.
+model Payment {
+  id                Uuid                              @id @onCreate(uuid(7))
+  orderId           Uuid
+  provider          PaymentProvider                   @default(RAZORPAY)
+  status            PaymentStatus                     @default(CREATED)
+  amount            Decimal(precision: 12, scale: 2)
+  currency          String(storage: char, length: 3)  @default("INR")
+  razorpayPaymentId String?                           @unique
+  razorpaySignature String?
+  method            String?
+  bank              String?
+  wallet            String?
+  vpa               String?
+  cardNetwork       String?
+  cardLast4         String?
+  // Gateway charges, for settlement reconciliation
+  fee               Decimal(precision: 12, scale: 2)?
+  feeTax            Decimal(precision: 12, scale: 2)?
+  // UTR / cheque number for manual payments
+  manualReference   String?
+  recordedByType    AccountType?
+  recordedById      Uuid?
+  errorCode         String?
+  errorDescription  String?
+  refundedAmount    Decimal(precision: 12, scale: 2)  @default(0)
+  authorizedAt      DateTime?
+  capturedAt        DateTime?
+  failedAt          DateTime?
+  metadata          Json(storage: jsonb)?
   +Timestamps
 
-  payment        Payment                          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  seller         Seller?                          @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  items          InvoiceItem[]
+  order             Order                             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds           Refund[]
+  webhookEvents     PaymentWebhookEvent[]
 
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@check(expression: sql`"amount" > 0 AND "refundedAmount" >= 0 AND "refundedAmount" <= "amount"`, name: "payment_amounts_valid")
+}
+
+// One Razorpay refund (or manual refund) against a captured payment.
+model Refund {
+  id               Uuid                             @id @onCreate(uuid(7))
+  orderId          Uuid
+  paymentId        Uuid
+  razorpayRefundId String?                          @unique
+  amount           Decimal(precision: 12, scale: 2)
+  currency         String(storage: char, length: 3) @default("INR")
+  status           RefundStatus                     @default(PENDING)
+  reason           String?
+  initiatedByType  AccountType?
+  initiatedById    Uuid?
+  failureReason    String?
+  processedAt      DateTime?
+  metadata         Json(storage: jsonb)?
+  +Timestamps
+
+  order            Order                            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment          Payment                          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  creditNote       Invoice?
+  webhookEvents    PaymentWebhookEvent[]
+
+  @@index([orderId])
+  @@index([paymentId])
+  @@index([status, createdAt])
+  @@check(expression: sql`"amount" > 0`, name: "refund_amount_positive")
+}
+
+// Tax invoice (one per paid order) or credit note (one per refund). Numbers
+// are gapless per (type, financialYear), allocated from InvoiceSequence in the
+// same transaction. Billing and tax details are a snapshot at issue time.
+model Invoice {
+  id                Uuid                             @id @onCreate(uuid(7))
+  type              InvoiceType                      @default(INVOICE)
+  invoiceNumber     String                           @unique
+  financialYear     String
+  sequenceNo        Int
+  orderId           Uuid
+  sellerId          Uuid?
+  originalInvoiceId Uuid?
+  refundId          Uuid?                            @unique
+  status            InvoiceStatus                    @default(ISSUED)
+  billingName       String
+  billingEmail      String?
+  billingPhone      String?
+  billingAddress    String?
+  gstin             String?
+  placeOfSupply     String?
+  subtotal          Decimal(precision: 12, scale: 2)
+  discount          Decimal(precision: 12, scale: 2) @default(0)
+  cgst              Decimal(precision: 12, scale: 2) @default(0)
+  sgst              Decimal(precision: 12, scale: 2) @default(0)
+  igst              Decimal(precision: 12, scale: 2) @default(0)
+  total             Decimal(precision: 12, scale: 2)
+  currency          String(storage: char, length: 3) @default("INR")
+  pdfUrl            String?
+  issuedAt          DateTime                         @default(now())
+  +Timestamps
+
+  order             Order                            @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  seller            Seller?                          @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  originalInvoice   Invoice?                         @relation("CreditNotes", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  creditNotes       Invoice[]                        @relation("CreditNotes")
+  refund            Refund?                          @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  items             InvoiceItem[]
+
+  @@unique([type, financialYear, sequenceNo])
+  @@index([orderId])
   @@index([sellerId, issuedAt])
+  @@index([orderId], unique: true, where: sql`"type" = 'invoice'`, name: "invoice_one_per_order")
+  @@check(expression: sql`("type" = 'invoice' AND "originalInvoiceId" IS NULL) OR ("type" = 'credit_note' AND "originalInvoiceId" IS NOT NULL)`, name: "invoice_credit_note_has_original")
 }
 
 model InvoiceItem {
   id          Uuid                             @id @onCreate(uuid(7))
   invoiceId   Uuid
+  orderItemId Uuid?
   description String
   hsnSac      String?
   quantity    Int                              @default(1)
   unitPrice   Decimal(precision: 12, scale: 2)
+  discount    Decimal(precision: 12, scale: 2) @default(0)
+  taxPercent  Decimal(precision: 5, scale: 2)  @default(0)
+  taxAmount   Decimal(precision: 12, scale: 2) @default(0)
   amount      Decimal(precision: 12, scale: 2)
 
   invoice     Invoice                          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem?                       @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
 }
 
-// Idempotent store of Razorpay webhook deliveries.
+// Gapless counter per document type and Indian financial year ("2026-27").
+// Allocate with UPDATE … SET lastNumber = lastNumber + 1 RETURNING lastNumber
+// inside the transaction that inserts the Invoice.
+model InvoiceSequence {
+  id            Uuid        @id @onCreate(uuid(7))
+  type          InvoiceType
+  financialYear String
+  prefix        String
+  lastNumber    Int         @default(0)
+  +Timestamps
+
+  @@unique([type, financialYear])
+}
+
+// Idempotent store of Razorpay webhook deliveries, linked to what they touched.
 model PaymentWebhookEvent {
   id          Uuid                 @id @onCreate(uuid(7))
   provider    String               @default("razorpay")
   eventId     String               @unique
   eventType   String
+  orderId     Uuid?
+  paymentId   Uuid?
+  refundId    Uuid?
   payload     Json(storage: jsonb)
   processedAt DateTime?
   error       String?
   createdAt   DateTime             @default(now()) @onCreate(now())
+
+  order       Order?               @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  payment     Payment?             @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  refund      Refund?              @relation(fields: [refundId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+  @@index([orderId])
 }
 
 // -----------------------------------------------------------------------------
@@ -1457,7 +1709,7 @@ model AdCampaign {
 
   seller          Seller?                           @relation(fields: [sellerId], references: [id], onDelete: SetNull)
   advertisements  Advertisement[]
-  payments        Payment[]
+  orderItems      OrderItem[]
 
   @@index([status, startsAt, endsAt])
   @@index([cityId, categoryId])
