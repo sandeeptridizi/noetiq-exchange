@@ -47,12 +47,12 @@ export default async function HomePage() {
         </div>
 
         <div className="container-page pt-14 pb-20 sm:pt-20 lg:pt-24 lg:pb-28">
-          <div className="mx-auto max-w-3xl text-center">
+          <div className="mx-auto max-w-6xl text-center">
             <h1 className="text-4xl leading-[1.1] font-extrabold text-balance text-white sm:text-5xl lg:text-6xl">
-              The right commercial space,{" "}
-              <span className="text-brand">without the runaround.</span>
+              <span className="lg:whitespace-nowrap">The right commercial space,</span>{" "}
+              <span className="block text-brand lg:whitespace-nowrap">without the runaround.</span>
             </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-base text-pretty text-white/75 sm:text-lg">
+            <p className="mx-auto mt-5 text-base text-pretty text-white/75 sm:text-lg xl:whitespace-nowrap">
               Offices, retail, warehouses, land and pre-leased investments across India.
               Search, shortlist, compare and book site visits in one place.
             </p>
