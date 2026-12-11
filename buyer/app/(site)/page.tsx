@@ -1,17 +1,17 @@
 import Link from "next/link"
 import {
-  ArrowRightIcon,
-  BadgeCheckIcon,
-  BellRingIcon,
-  BuildingIcon,
-  CalendarCheckIcon,
-  GitCompareArrowsIcon,
-  HandshakeIcon,
-  LockIcon,
-  SearchIcon,
-  TrendingUpIcon,
-  UsersIcon,
-} from "lucide-react"
+  TbArrowRight,
+  TbRosetteDiscountCheck,
+  TbBellRinging,
+  TbBuilding,
+  TbCalendarCheck,
+  TbGitCompare,
+  TbHeartHandshake,
+  TbLock,
+  TbSearch,
+  TbTrendingUp,
+  TbUsers,
+} from "react-icons/tb"
 
 import { PropertyCard } from "@/components/property/property-card"
 import { PropertyImage } from "@/components/property/property-image"
@@ -137,7 +137,7 @@ export default async function HomePage() {
                     <div className="rounded-xl bg-success/15 p-3">
                       <dt className="text-[0.7rem] text-white/60">Rental yield</dt>
                       <dd className="flex items-center gap-1 text-lg font-bold text-success">
-                        <TrendingUpIcon className="size-4" /> {p.preLeased!.roi}%
+                        <TbTrendingUp className="size-4" /> {p.preLeased!.roi}%
                       </dd>
                     </div>
                     <div className="rounded-xl bg-white/5 p-3">
@@ -147,7 +147,7 @@ export default async function HomePage() {
                     <div className="rounded-xl bg-white/5 p-3">
                       <dt className="text-[0.7rem] text-white/60">Lock-in</dt>
                       <dd className="flex items-center gap-1 text-lg font-bold">
-                        <LockIcon className="size-3.5" /> {p.preLeased!.lockInYears} yrs
+                        <TbLock className="size-3.5" /> {p.preLeased!.lockInYears} yrs
                       </dd>
                     </div>
                   </dl>
@@ -190,7 +190,7 @@ export default async function HomePage() {
                   <span className="text-white/70">/sq.ft/mo</span>
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-success/90 px-2 py-0.5 text-xs font-semibold">
-                  <TrendingUpIcon className="size-3" /> {l.growth}% YoY
+                  <TbTrendingUp className="size-3" /> {l.growth}% YoY
                 </span>
               </div>
             </Link>
@@ -224,8 +224,8 @@ export default async function HomePage() {
               </div>
               <div className="p-5">
                 <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                  <BuildingIcon className="size-3.5" /> {p.developer}
-                  <BadgeCheckIcon className="size-3.5 text-success" />
+                  <TbBuilding className="size-3.5" /> {p.developer}
+                  <TbRosetteDiscountCheck className="size-3.5 text-success" />
                 </p>
                 <h3 className="mt-1 text-lg font-bold">{p.name}</h3>
                 <p className="text-sm text-muted-foreground">{p.locality}</p>
@@ -234,7 +234,7 @@ export default async function HomePage() {
                   <span className="text-sm text-muted-foreground">
                     Starting <span className="text-base font-bold text-foreground">{formatINR(p.priceFrom)}</span>
                   </span>
-                  <ArrowRightIcon className="size-4 text-primary transition-transform group-hover:translate-x-1 dark:text-foreground" />
+                  <TbArrowRight className="size-4 text-primary transition-transform group-hover:translate-x-1 dark:text-foreground" />
                 </div>
               </div>
             </Link>
@@ -265,10 +265,10 @@ export default async function HomePage() {
         />
         <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { icon: SearchIcon, title: "Search & filter", body: "Filter by type, budget, area, furnishing, possession and who posted it." },
-            { icon: GitCompareArrowsIcon, title: "Shortlist & compare", body: "Save favourites and compare up to four properties side by side." },
-            { icon: CalendarCheckIcon, title: "Enquire & visit", body: "Message sellers directly and book in-person or video site visits." },
-            { icon: HandshakeIcon, title: "Close with confidence", body: "Track every enquiry and visit from your buyer dashboard." },
+            { icon: TbSearch, title: "Search & filter", body: "Filter by type, budget, area, furnishing, possession and who posted it." },
+            { icon: TbGitCompare, title: "Shortlist & compare", body: "Save favourites and compare up to four properties side by side." },
+            { icon: TbCalendarCheck, title: "Enquire & visit", body: "Message sellers directly and book in-person or video site visits." },
+            { icon: TbHeartHandshake, title: "Close with confidence", body: "Track every enquiry and visit from your buyer dashboard." },
           ].map((s, i) => (
             <li key={s.title} className="relative rounded-2xl border bg-card p-6">
               <span className="absolute top-5 right-5 font-heading text-4xl font-extrabold text-muted/80 dark:text-muted">
@@ -289,7 +289,7 @@ export default async function HomePage() {
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="relative overflow-hidden rounded-3xl bg-primary p-8 text-primary-foreground sm:p-10">
             <div className="absolute -right-10 -bottom-10 size-48 rounded-full bg-white/10" />
-            <BellRingIcon className="size-8 text-brand" />
+            <TbBellRinging className="size-8 text-brand" />
             <h3 className="mt-4 text-2xl font-bold">Never miss the right property</h3>
             <p className="mt-2 max-w-md text-primary-foreground/75">
               Create a free buyer account to save searches, get instant alerts for new matches
@@ -299,11 +299,11 @@ export default async function HomePage() {
               href="/register"
               className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 font-semibold text-brand-foreground hover:bg-brand/90"
             >
-              Create free account <ArrowRightIcon className="size-4" />
+              Create free account <TbArrowRight className="size-4" />
             </Link>
           </div>
           <div className="relative overflow-hidden rounded-3xl border bg-brand-soft p-8 sm:p-10">
-            <UsersIcon className="size-8 text-brand" />
+            <TbUsers className="size-8 text-brand" />
             <h3 className="mt-4 text-2xl font-bold">Own or broker commercial property?</h3>
             <p className="mt-2 max-w-md text-muted-foreground">
               List with NOETIQ Exchange and reach thousands of verified corporate occupiers and
@@ -313,7 +313,7 @@ export default async function HomePage() {
               href={process.env.NEXT_PUBLIC_SELLER_URL ?? "http://localhost:5173"}
               className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-foreground px-6 font-semibold text-background hover:bg-foreground/90"
             >
-              Post your property free <ArrowRightIcon className="size-4" />
+              Post your property free <TbArrowRight className="size-4" />
             </a>
           </div>
         </div>

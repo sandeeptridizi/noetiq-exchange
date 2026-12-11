@@ -3,15 +3,15 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  BellIcon,
-  CalendarCheckIcon,
-  CheckCheckIcon,
-  InfoIcon,
-  MessageSquareTextIcon,
-  SparklesIcon,
-  TrendingDownIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbBell,
+  TbCalendarCheck,
+  TbChecks,
+  TbInfoCircle,
+  TbMessageDots,
+  TbSparkles,
+  TbTrendingDown,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { timeAgo } from "@/lib/format"
@@ -19,12 +19,12 @@ import { buyer, useBuyer } from "@/lib/store"
 import type { NotificationKind } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const KIND: Record<NotificationKind, { icon: LucideIcon; tone: string; label: string }> = {
-  match: { icon: SparklesIcon, tone: "bg-brand-soft text-brand", label: "New matches" },
-  price: { icon: TrendingDownIcon, tone: "bg-success-soft text-success", label: "Price alerts" },
-  enquiry: { icon: MessageSquareTextIcon, tone: "bg-primary/8 text-primary dark:text-foreground", label: "Enquiries" },
-  visit: { icon: CalendarCheckIcon, tone: "bg-warning-soft text-warning", label: "Site visits" },
-  system: { icon: InfoIcon, tone: "bg-muted text-muted-foreground", label: "Account" },
+const KIND: Record<NotificationKind, { icon: IconType; tone: string; label: string }> = {
+  match: { icon: TbSparkles, tone: "bg-brand-soft text-brand", label: "New matches" },
+  price: { icon: TbTrendingDown, tone: "bg-success-soft text-success", label: "Price alerts" },
+  enquiry: { icon: TbMessageDots, tone: "bg-primary/8 text-primary dark:text-foreground", label: "Enquiries" },
+  visit: { icon: TbCalendarCheck, tone: "bg-warning-soft text-warning", label: "Site visits" },
+  system: { icon: TbInfoCircle, tone: "bg-muted text-muted-foreground", label: "Account" },
 }
 
 export default function NotificationsPage() {
@@ -42,13 +42,13 @@ export default function NotificationsPage() {
         action={
           unread > 0 && (
             <button type="button" onClick={() => buyer.markAllRead()} className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-muted">
-              <CheckCheckIcon className="size-4" /> Mark all as read
+              <TbChecks className="size-4" /> Mark all as read
             </button>
           )
         }
       />
       {notifications.length === 0 ? (
-        <EmptyState icon={BellIcon} title="No notifications" body="Alerts about new matches, price drops, enquiry replies and visits will appear here." />
+        <EmptyState icon={TbBell} title="No notifications" body="Alerts about new matches, price drops, enquiry replies and visits will appear here." />
       ) : (
         <>
           <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto">

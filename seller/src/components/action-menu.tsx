@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { MoreHorizontalIcon, type LucideIcon } from "lucide-react"
+import { TbDots } from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { btn } from "@/components/shared"
 import { cn } from "@/lib/utils"
@@ -24,7 +25,7 @@ export function useDismiss<T extends HTMLElement>(open: boolean, close: () => vo
 }
 
 export type MenuAction =
-  | { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean; disabled?: boolean }
+  | { label: string; icon?: IconType; onSelect: () => void; danger?: boolean; disabled?: boolean }
   | "separator"
 
 export function ActionMenu({
@@ -50,7 +51,7 @@ export function ActionMenu({
         onClick={() => setOpen((o) => !o)}
         className={trigger ? undefined : cn(btn.icon, "size-8")}
       >
-        {trigger ?? <MoreHorizontalIcon />}
+        {trigger ?? <TbDots />}
       </button>
       {open && (
         <div

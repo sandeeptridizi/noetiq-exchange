@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { CheckIcon, GitCompareArrowsIcon, MinusIcon, PlusIcon, TrophyIcon, XIcon } from "lucide-react"
+import { TbCheck, TbGitCompare, TbMinus, TbPlus, TbTrophy, TbX } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
 import { getPropertySync } from "@/lib/api"
@@ -62,7 +62,7 @@ const ROWS: { group: string; rows: Row[] }[] = [
       {
         label: "Verified",
         value: (p) =>
-          p.verified ? <CheckIcon className="mx-auto size-4 text-success" /> : <MinusIcon className="mx-auto size-4 text-muted-foreground" />,
+          p.verified ? <TbCheck className="mx-auto size-4 text-success" /> : <TbMinus className="mx-auto size-4 text-muted-foreground" />,
       },
     ],
   },
@@ -77,7 +77,7 @@ export default function ComparePage() {
     return (
       <div className="container-page flex flex-col items-center py-24 text-center">
         <span className="flex size-16 items-center justify-center rounded-2xl bg-primary/8 text-primary dark:text-foreground">
-          <GitCompareArrowsIcon className="size-8" />
+          <TbGitCompare className="size-8" />
         </span>
         <h1 className="mt-5 text-2xl font-bold">Compare properties side by side</h1>
         <p className="mt-2 max-w-md text-muted-foreground">
@@ -109,7 +109,7 @@ export default function ComparePage() {
           <p className="mt-1 text-muted-foreground">
             {items.length} of {MAX_COMPARE} selected ·{" "}
             <span className="inline-flex items-center gap-1">
-              <TrophyIcon className="size-3.5 text-brand" /> marks the best value in a row
+              <TbTrophy className="size-3.5 text-brand" /> marks the best value in a row
             </span>
           </p>
         </div>
@@ -131,7 +131,7 @@ export default function ComparePage() {
                   onClick={() => buyer.toggleCompare(p.id)}
                   className="absolute top-6 right-6 z-10 flex size-7 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
                 >
-                  <XIcon className="size-4" />
+                  <TbX className="size-4" />
                 </button>
                 <PropertyImage src={p.images[0]} alt={p.title} className="aspect-[4/3] w-full rounded-xl" />
                 <Link href={`/property/${p.id}`} className="mt-3 line-clamp-2 block font-semibold hover:text-primary">
@@ -152,7 +152,7 @@ export default function ComparePage() {
                   href="/search"
                   className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary"
                 >
-                  <PlusIcon className="size-6" /> Add a property
+                  <TbPlus className="size-6" /> Add a property
                 </Link>
               </div>
             )}
@@ -169,7 +169,7 @@ export default function ComparePage() {
                     {items.map((p) => (
                       <div key={p.id} className={cn("flex items-center justify-center gap-1.5 border-l p-4 text-center font-semibold", best.has(p.id) && "bg-success-soft text-success")}>
                         {row.value(p)}
-                        {best.has(p.id) && <TrophyIcon className="size-3.5 text-brand" />}
+                        {best.has(p.id) && <TbTrophy className="size-3.5 text-brand" />}
                       </div>
                     ))}
                     {items.length < MAX_COMPARE && <div className="border-l" />}
@@ -186,9 +186,9 @@ export default function ComparePage() {
               {items.map((p) => (
                 <div key={p.id} className="flex items-center justify-center border-l p-3">
                   {p.amenities.includes(a) ? (
-                    <CheckIcon className="size-4 text-success" />
+                    <TbCheck className="size-4 text-success" />
                   ) : (
-                    <MinusIcon className="size-4 text-muted-foreground/50" />
+                    <TbMinus className="size-4 text-muted-foreground/50" />
                   )}
                 </div>
               ))}

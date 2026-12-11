@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import {
-  AlarmClockIcon,
-  CalendarIcon,
-  DownloadIcon,
-  MailIcon,
-  MessageCircleIcon,
-  NotebookPenIcon,
-  PhoneCallIcon,
-  PhoneIcon,
-  UserCheckIcon,
-} from "lucide-react"
+  TbAlarm,
+  TbCalendar,
+  TbDownload,
+  TbMail,
+  TbMessageCircle,
+  TbNotebook,
+  TbPhoneCall,
+  TbPhone,
+  TbUserCheck,
+} from "react-icons/tb"
 
 import { LeadBadge, PriorityBadge, VisitBadge } from "@/components/badges"
 import { Drawer } from "@/components/modal"
@@ -120,7 +120,7 @@ export function LeadsPage() {
               ])
             }
           >
-            <DownloadIcon />
+            <TbDownload />
             Export
           </button>
         }
@@ -180,7 +180,7 @@ export function LeadsPage() {
                 sel.clear()
               }}
             >
-              <UserCheckIcon />
+              <TbUserCheck />
               Assign
             </button>
           </BulkBar>
@@ -278,7 +278,7 @@ function FollowUps({ onOpen }: { onOpen: (id: string) => void }) {
     { label: "Today", rows: rows.filter((l) => new Date(l.nextFollowUpAt!) >= new Date() && new Date(l.nextFollowUpAt!).toDateString() === new Date().toDateString()), tone: "text-brand" },
     { label: "Upcoming", rows: rows.filter((l) => new Date(l.nextFollowUpAt!) >= new Date() && new Date(l.nextFollowUpAt!).toDateString() !== new Date().toDateString()), tone: "text-foreground" },
   ]
-  if (!rows.length) return <EmptyState icon={AlarmClockIcon} title="No follow-ups scheduled" body="Set a follow-up from any lead to see it here." />
+  if (!rows.length) return <EmptyState icon={TbAlarm} title="No follow-ups scheduled" body="Set a follow-up from any lead to see it here." />
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       {groups.map((g) => (
@@ -338,7 +338,7 @@ function Visits({ onOpen }: { onOpen: (id: string) => void }) {
           <tr key={v.id} className="cursor-pointer hover:bg-muted/40" onClick={() => onOpen(v.leadId)}>
             <td className="whitespace-nowrap">
               <p className="flex items-center gap-1.5 font-medium">
-                <CalendarIcon className="size-3.5 text-muted-foreground" />
+                <TbCalendar className="size-3.5 text-muted-foreground" />
                 {formatDateTime(v.scheduledAt)}
               </p>
               <p className="font-mono text-xs text-muted-foreground">{v.id}</p>
@@ -375,15 +375,15 @@ function Visits({ onOpen }: { onOpen: (id: string) => void }) {
   )
 }
 
-const ACTIVITY_ICON: Record<LeadActivity["type"], typeof PhoneIcon> = {
-  note: NotebookPenIcon,
-  call: PhoneCallIcon,
-  email: MailIcon,
-  whatsapp: MessageCircleIcon,
-  status_change: UserCheckIcon,
-  assignment: UserCheckIcon,
-  site_visit: CalendarIcon,
-  follow_up: AlarmClockIcon,
+const ACTIVITY_ICON: Record<LeadActivity["type"], typeof TbPhone> = {
+  note: TbNotebook,
+  call: TbPhoneCall,
+  email: TbMail,
+  whatsapp: TbMessageCircle,
+  status_change: TbUserCheck,
+  assignment: TbUserCheck,
+  site_visit: TbCalendar,
+  follow_up: TbAlarm,
 }
 
 function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
@@ -408,15 +408,15 @@ function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
       footer={
         <>
           <a href={`tel:+91${l.phone}`} className={cn(btn.primary, "flex-1")}>
-            <PhoneIcon />
+            <TbPhone />
             Call
           </a>
           <a href={`https://wa.me/91${l.phone}`} target="_blank" rel="noreferrer" className={cn(btn.outline, "flex-1")}>
-            <MessageCircleIcon />
+            <TbMessageCircle />
             WhatsApp
           </a>
           <a href={`mailto:${l.email}`} className={cn(btn.outline, "flex-1")}>
-            <MailIcon />
+            <TbMail />
             Email
           </a>
         </>
@@ -505,7 +505,7 @@ function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
                 toast.add({ title: "Follow-up scheduled", type: "success", timeout: 1600 })
               }}
             >
-              <AlarmClockIcon />
+              <TbAlarm />
               Set
             </button>
           </div>

@@ -6,6 +6,9 @@ import App from "./App.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { seller } from "@/lib/store"
+
+void seller.boot()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

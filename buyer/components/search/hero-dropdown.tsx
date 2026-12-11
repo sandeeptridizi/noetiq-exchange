@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { TbChevronDown } from "react-icons/tb"
 
 import { cn } from "@/lib/utils"
 
@@ -73,7 +73,7 @@ export function HeroDropdown({
           </span>
           <span className="block truncate text-sm font-semibold">{value}</span>
         </span>
-        <ChevronDownIcon
+        <TbChevronDown
           className={cn(
             "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
             open && "rotate-180 text-foreground"

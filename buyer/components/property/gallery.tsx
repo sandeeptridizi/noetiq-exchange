@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, GridIcon } from "lucide-react"
+import { TbChevronLeft, TbChevronRight, TbLayoutGrid } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -61,7 +61,7 @@ export function Gallery({
           onClick={() => show(0)}
           className="absolute bottom-4 left-4 z-10 inline-flex h-9 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-foreground shadow-lg backdrop-blur hover:bg-white dark:bg-black/70 dark:text-white"
         >
-          <GridIcon className="size-4" /> View all {images.length} photos
+          <TbLayoutGrid className="size-4" /> View all {images.length} photos
         </button>
       </div>
 
@@ -87,7 +87,7 @@ export function Gallery({
                   onClick={() => step(-1)}
                   className="absolute top-1/2 left-3 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
                 >
-                  <ChevronLeftIcon className="size-5" />
+                  <TbChevronLeft className="size-5" />
                 </button>
                 <button
                   type="button"
@@ -95,7 +95,7 @@ export function Gallery({
                   onClick={() => step(1)}
                   className="absolute top-1/2 right-3 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
                 >
-                  <ChevronRightIcon className="size-5" />
+                  <TbChevronRight className="size-5" />
                 </button>
               </>
             )}

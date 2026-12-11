@@ -1,5 +1,15 @@
 import { useState, type ReactNode } from "react"
-import { BarChart3Icon, CheckCircle2Icon, CircleDashedIcon, CreditCardIcon, DownloadIcon, MailIcon, MessageCircleIcon, SaveIcon, SmartphoneIcon } from "lucide-react"
+import {
+  TbChartBar,
+  TbCircleCheck,
+  TbCircleDashed,
+  TbCreditCard,
+  TbDownload,
+  TbMail,
+  TbMessageCircle,
+  TbDeviceFloppy,
+  TbDeviceMobile,
+} from "react-icons/tb"
 
 import { btn, Card, CardHeader, Field, FilterSelect, PageHeader, Pagination, SearchInput, Table, TableEmpty, Tabs, Toggle, Toolbar, usePaged } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
@@ -37,7 +47,7 @@ export function SettingsPage() {
                 </button>
               )}
               <button type="button" className={btn.primary} disabled={!dirty} onClick={save}>
-                <SaveIcon />
+                <TbDeviceFloppy />
                 Save changes
               </button>
             </>
@@ -127,7 +137,7 @@ export function SettingsPage() {
 
       {tab === "integrations" && (
         <div className="grid gap-6 xl:grid-cols-2">
-          <Integration icon={CreditCardIcon} title="Razorpay" description="Payment gateway for plans, boosts and ads." connected={!!i.razorpayKeyId}>
+          <Integration icon={TbCreditCard} title="Razorpay" description="Payment gateway for plans, boosts and ads." connected={!!i.razorpayKeyId}>
             <Field label="Key ID" htmlFor="rz-key">
               <input id="rz-key" className="field font-mono text-xs" value={i.razorpayKeyId} onChange={(e) => setI({ razorpayKeyId: e.target.value })} />
             </Field>
@@ -141,7 +151,7 @@ export function SettingsPage() {
               </select>
             </Field>
           </Integration>
-          <Integration icon={SmartphoneIcon} title="SMS & OTP" description="Login OTPs and lead alerts." connected={!!i.smsProvider}>
+          <Integration icon={TbDeviceMobile} title="SMS & OTP" description="Login OTPs and lead alerts." connected={!!i.smsProvider}>
             <Field label="Provider" htmlFor="sms-prov">
               <select id="sms-prov" className="field" value={i.smsProvider} onChange={(e) => setI({ smsProvider: e.target.value })}>
                 {["MSG91", "Twilio", "Gupshup", "Kaleyra"].map((p) => (
@@ -153,15 +163,15 @@ export function SettingsPage() {
               <input id="sms-sender" maxLength={6} className="field font-mono uppercase" value={i.smsSenderId} onChange={(e) => setI({ smsSenderId: e.target.value.toUpperCase() })} />
             </Field>
           </Integration>
-          <Integration icon={MessageCircleIcon} title="WhatsApp Business API" description="Lead alerts and visit reminders, subject to Meta approval." connected={i.whatsappEnabled}>
+          <Integration icon={TbMessageCircle} title="WhatsApp Business API" description="Lead alerts and visit reminders, subject to Meta approval." connected={i.whatsappEnabled}>
             <Toggle checked={i.whatsappEnabled} onChange={(v) => setI({ whatsappEnabled: v })} label="Enable WhatsApp notifications" description="Requires an approved WhatsApp Business number and templates." />
           </Integration>
-          <Integration icon={MailIcon} title="Email" description="Transactional email delivery." connected={!!i.emailFrom}>
+          <Integration icon={TbMail} title="Email" description="Transactional email delivery." connected={!!i.emailFrom}>
             <Field label="From address" htmlFor="em-from">
               <input id="em-from" className="field" value={i.emailFrom} onChange={(e) => setI({ emailFrom: e.target.value })} />
             </Field>
           </Integration>
-          <Integration icon={BarChart3Icon} title="Analytics & tracking" description="Google Analytics 4, Tag Manager, Meta Pixel and Search Console." connected={!!i.ga4Id && !!i.gtmId} className="xl:col-span-2">
+          <Integration icon={TbChartBar} title="Analytics & tracking" description="Google Analytics 4, Tag Manager, Meta Pixel and Search Console." connected={!!i.ga4Id && !!i.gtmId} className="xl:col-span-2">
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="GA4 measurement ID" htmlFor="an-ga4">
                 <input id="an-ga4" className="field font-mono text-xs" value={i.ga4Id} onChange={(e) => setI({ ga4Id: e.target.value })} placeholder="G-XXXXXXX" />
@@ -183,7 +193,7 @@ export function SettingsPage() {
   )
 }
 
-function Integration({ icon: Icon, title, description, connected, children, className }: { icon: typeof MailIcon; title: string; description: string; connected: boolean; children: ReactNode; className?: string }) {
+function Integration({ icon: Icon, title, description, connected, children, className }: { icon: typeof TbMail; title: string; description: string; connected: boolean; children: ReactNode; className?: string }) {
   return (
     <Card className={className}>
       <div className="flex items-start gap-3 border-b px-5 py-4">
@@ -195,7 +205,7 @@ function Integration({ icon: Icon, title, description, connected, children, clas
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
         <span className={cn("inline-flex items-center gap-1 text-xs font-semibold", connected ? "text-success" : "text-muted-foreground")}>
-          {connected ? <CheckCircle2Icon className="size-3.5" /> : <CircleDashedIcon className="size-3.5" />}
+          {connected ? <TbCircleCheck className="size-3.5" /> : <TbCircleDashed className="size-3.5" />}
           {connected ? "Connected" : "Not set up"}
         </span>
       </div>
@@ -222,7 +232,7 @@ function AuditLog() {
           className={cn(btn.outline, "ml-auto")}
           onClick={() => downloadCsv("audit-log.csv", [["Time", "Staff", "Action", "Record", "Module"], ...rows.map((a) => [formatDateTime(a.at), a.actor, a.action, a.target, a.module])])}
         >
-          <DownloadIcon />
+          <TbDownload />
           Export
         </button>
       </Toolbar>

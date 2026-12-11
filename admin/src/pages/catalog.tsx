@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CornerDownRightIcon, MapPinIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon, XIcon } from "lucide-react"
+import { TbCornerDownRight, TbMapPin, TbPencil, TbPlus, TbStar, TbTrash, TbX } from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { Modal } from "@/components/modal"
@@ -29,7 +29,7 @@ export function CategoriesPage() {
         description="Property types, their sub-types and the specification fields sellers fill in."
         actions={
           <button type="button" className={btn.primary} onClick={() => setEditing(blank())}>
-            <PlusIcon />
+            <TbPlus />
             Add category
           </button>
         }
@@ -51,7 +51,7 @@ export function CategoriesPage() {
             <tr key={c.id} className={cn(!c.active && "opacity-60")}>
               <td className="min-w-60">
                 <div className={cn("flex items-start gap-2", c.parentId && "pl-6")}>
-                  {c.parentId && <CornerDownRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                  {c.parentId && <TbCornerDownRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
                   <div>
                     <p className="font-semibold">{c.name}</p>
                     <p className="text-xs text-muted-foreground">/{c.slug}</p>
@@ -75,10 +75,10 @@ export function CategoriesPage() {
               <td>
                 <ActionMenu
                   actions={[
-                    { label: "Edit", icon: PencilIcon, onSelect: () => setEditing(c) },
+                    { label: "Edit", icon: TbPencil, onSelect: () => setEditing(c) },
                     {
                       label: "Delete",
-                      icon: Trash2Icon,
+                      icon: TbTrash,
                       danger: true,
                       disabled: listingCount(c.id) > 0,
                       onSelect: () => {
@@ -110,7 +110,7 @@ export function CategoriesPage() {
           >
             <input value={amenity} onChange={(e) => setAmenity(e.target.value)} placeholder="Add an amenity, e.g. Solar power" className="field max-w-sm" aria-label="New amenity" />
             <button type="submit" className={btn.outline} disabled={!amenity.trim()}>
-              <PlusIcon />
+              <TbPlus />
               Add
             </button>
           </form>
@@ -121,7 +121,7 @@ export function CategoriesPage() {
                   {a.name}
                 </button>
                 <button type="button" onClick={() => admin.deleteAmenity(a.id)} className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-destructive" aria-label={`Remove ${a.name}`}>
-                  <XIcon className="size-3" />
+                  <TbX className="size-3" />
                 </button>
               </span>
             ))}
@@ -218,7 +218,7 @@ function CategoryModal({ value, onClose }: { value: Category; onClose: () => voi
               <span key={a} className="inline-flex items-center gap-1 rounded-md bg-muted py-0.5 pr-1 pl-2 text-xs font-medium">
                 {a}
                 <button type="button" aria-label={`Remove ${a}`} onClick={() => setF({ ...f, attributes: f.attributes.filter((x) => x !== a) })} className="rounded p-0.5 hover:bg-background">
-                  <XIcon className="size-3" />
+                  <TbX className="size-3" />
                 </button>
               </span>
             ))}
@@ -248,7 +248,7 @@ export function LocationsPage() {
         description="Where sellers can list and buyers can search. Popular ones appear on the homepage."
         actions={
           <button type="button" className={btn.primary} onClick={() => setCityModal({ id: uid("city"), name: "", state: "", active: true, popular: false, localities: [] })}>
-            <PlusIcon />
+            <TbPlus />
             Add city
           </button>
         }
@@ -264,11 +264,11 @@ export function LocationsPage() {
                   onClick={() => setCityId(c.id)}
                   className={cn("flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-muted/50", c.id === city?.id && "bg-primary/6")}
                 >
-                  <MapPinIcon className={cn("size-4 shrink-0", c.active ? "text-primary dark:text-foreground" : "text-muted-foreground")} />
+                  <TbMapPin className={cn("size-4 shrink-0", c.active ? "text-primary dark:text-foreground" : "text-muted-foreground")} />
                   <span className="min-w-0 flex-1">
                     <span className={cn("flex items-center gap-1.5 font-semibold", !c.active && "text-muted-foreground")}>
                       {c.name}
-                      {c.popular && <StarIcon className="size-3 fill-brand text-brand" aria-label="Popular" />}
+                      {c.popular && <TbStar className="size-3 fill-brand text-brand" aria-label="Popular" />}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {c.state} · {c.localities.length} localities · {listingsIn(c.name)} listings
@@ -289,11 +289,11 @@ export function LocationsPage() {
               action={
                 <div className="flex items-center gap-2">
                   <button type="button" className={cn(btn.outline, btn.sm)} onClick={() => setCityModal(city)}>
-                    <PencilIcon />
+                    <TbPencil />
                     Edit city
                   </button>
                   <button type="button" className={cn(btn.primary, btn.sm)} onClick={() => setLocModal({ id: uid("loc"), name: "", pincode: "", active: true, popular: false })}>
-                    <PlusIcon />
+                    <TbPlus />
                     Locality
                   </button>
                 </div>
@@ -336,8 +336,8 @@ export function LocationsPage() {
                   <td>
                     <ActionMenu
                       actions={[
-                        { label: "Edit", icon: PencilIcon, onSelect: () => setLocModal(l) },
-                        { label: "Delete", icon: Trash2Icon, danger: true, disabled: listingsIn(city.name, l.name) > 0, onSelect: () => admin.deleteLocality(city.id, l.id) },
+                        { label: "Edit", icon: TbPencil, onSelect: () => setLocModal(l) },
+                        { label: "Delete", icon: TbTrash, danger: true, disabled: listingsIn(city.name, l.name) > 0, onSelect: () => admin.deleteLocality(city.id, l.id) },
                       ]}
                     />
                   </td>

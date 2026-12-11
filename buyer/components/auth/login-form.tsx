@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { EyeIcon, EyeOffIcon } from "lucide-react"
+import { TbEye, TbEyeOff } from "react-icons/tb"
 
 import { isValidPhone, OtpStep } from "@/components/auth/otp-step"
 import { Button } from "@/components/ui/button"
@@ -132,7 +132,7 @@ export function LoginForm({ next }: { next: string }) {
             <div className="relative">
               <Input id="password" type={showPw ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError("") }} className="h-11 pr-11" />
               <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw((s) => !s)} className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground">
-                {showPw ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+                {showPw ? <TbEyeOff className="size-4" /> : <TbEye className="size-4" />}
               </button>
             </div>
           </div>

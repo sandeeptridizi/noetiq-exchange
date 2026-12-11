@@ -1,27 +1,28 @@
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useSearchParams } from "react-router"
 import {
-  BadgeCheckIcon,
-  BuildingIcon,
-  CheckCircle2Icon,
-  ClockIcon,
-  FileTextIcon,
-  GlobeIcon,
-  LaptopIcon,
-  MailIcon,
-  MapPinIcon,
-  PhoneIcon,
-  ShieldAlertIcon,
-  ShieldCheckIcon,
-  SmartphoneIcon,
-  UploadIcon,
-  XCircleIcon,
-} from "lucide-react"
+  TbRosetteDiscountCheck,
+  TbBuilding,
+  TbCircleCheck,
+  TbClock,
+  TbFileText,
+  TbWorld,
+  TbDeviceLaptop,
+  TbMail,
+  TbMapPin,
+  TbPhone,
+  TbShieldExclamation,
+  TbShieldCheck,
+  TbDeviceMobile,
+  TbUpload,
+  TbCircleX,
+} from "react-icons/tb"
 
 import { btn, Card, CardHeader, Chip, Field, PageHeader, Tabs, Toggle } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { CATEGORY_LABELS, CITIES, formatDate, initials, maskPhone, SELLER_TYPE_LABELS } from "@/lib/format"
-import { seller, useSeller } from "@/lib/store"
+import { CATEGORY_LABELS, formatDate, initials, maskPhone, SELLER_TYPE_LABELS } from "@/lib/format"
+import { ApiError, errorMessage, seller, useSeller, type Session } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { Category, KycDocument, SellerProfile, VerificationStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -36,11 +37,11 @@ const DOCS: { kind: KycDocument["kind"]; label: string; hint: string; for: Selle
   { kind: "company_reg", label: "Company registration", hint: "Certificate of incorporation or partnership deed", for: ["developer"] },
 ]
 
-const DOC_STATUS: Record<VerificationStatus, { label: string; className: string; icon: typeof ClockIcon }> = {
-  not_submitted: { label: "Not uploaded", className: "bg-muted text-muted-foreground", icon: UploadIcon },
-  pending: { label: "Under review", className: "bg-warning-soft text-warning", icon: ClockIcon },
-  verified: { label: "Verified", className: "bg-success-soft text-success", icon: CheckCircle2Icon },
-  rejected: { label: "Rejected", className: "bg-destructive/10 text-destructive", icon: XCircleIcon },
+const DOC_STATUS: Record<VerificationStatus, { label: string; className: string; icon: typeof TbClock }> = {
+  not_submitted: { label: "Not uploaded", className: "bg-muted text-muted-foreground", icon: TbUpload },
+  pending: { label: "Under review", className: "bg-warning-soft text-warning", icon: TbClock },
+  verified: { label: "Verified", className: "bg-success-soft text-success", icon: TbCircleCheck },
+  rejected: { label: "Rejected", className: "bg-destructive/10 text-destructive", icon: TbCircleX },
 }
 
 export function ProfilePage() {
@@ -82,7 +83,7 @@ export function ProfilePage() {
               </span>
               <p className="mt-3 flex items-center gap-1.5 font-heading text-lg font-bold">
                 {user.company || user.name}
-                {user.verification === "verified" && <BadgeCheckIcon className="size-5 text-info" aria-label="Verified seller" />}
+                {user.verification === "verified" && <TbRosetteDiscountCheck className="size-5 text-info" aria-label="Verified seller" />}
               </p>
               <p className="text-sm text-muted-foreground">
                 {SELLER_TYPE_LABELS[user.sellerType]} · {user.city}
@@ -129,17 +130,25 @@ function PersonalTab({ user }: { user: SellerProfile }) {
   const init = { name: user.name, email: user.email, designation: user.designation ?? "", city: user.city }
   const [f, setF] = useState(init)
   const [err, setErr] = useState<Record<string, string>>({})
+  const { meta } = useSeller()
   const dirty = JSON.stringify(f) !== JSON.stringify(init)
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     const er: Record<string, string> = {}
     if (f.name.trim().length < 2) er.name = "Enter your full name."
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) er.email = "Enter a valid email."
     setErr(er)
     if (Object.keys(er).length) return
-    seller.updateProfile({ ...f, designation: f.designation || undefined })
-    toast.add({ title: "Profile updated", type: "success" })
+    const next = { ...f, name: f.name.trim(), email: f.email.trim().toLowerCase(), designation: f.designation.trim() }
+    try {
+      await seller.updateProfile({ ...next, designation: next.designation || undefined })
+      setF(next)
+      toast.add({ title: "Profile updated", type: "success" })
+    } catch (error) {
+      if (error instanceof ApiError && error.fields) setErr(error.fields)
+      toastError(error)
+    }
   }
 
   return (
@@ -157,7 +166,7 @@ function PersonalTab({ user }: { user: SellerProfile }) {
             <div className="relative">
               <input id="pphone" value={maskPhone(user.phone)} disabled className="field pr-24" />
               <span className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1 text-xs font-semibold text-success">
-                <CheckCircle2Icon className="size-3.5" /> Verified
+                <TbCircleCheck className="size-3.5" /> Verified
               </span>
             </div>
           </Field>
@@ -166,8 +175,8 @@ function PersonalTab({ user }: { user: SellerProfile }) {
           </Field>
           <Field label="City" htmlFor="pcity">
             <select id="pcity" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} className="field">
-              {CITIES.map((c) => (
-                <option key={c}>{c}</option>
+              {meta.cities.map((c) => (
+                <option key={c.name}>{c.name}</option>
               ))}
             </select>
           </Field>
@@ -196,10 +205,11 @@ function CompanyTab({ user }: { user: SellerProfile }) {
   }
   const [f, setF] = useState(init)
   const [err, setErr] = useState<Record<string, string>>({})
+  const { meta } = useSeller()
   const dirty = JSON.stringify(f) !== JSON.stringify(init)
   const business = user.sellerType !== "owner"
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     const er: Record<string, string> = {}
     if (f.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(f.gstin)) er.gstin = "GSTIN should be 15 characters, e.g. 36AAKCM4821R1Z5."
@@ -208,16 +218,23 @@ function CompanyTab({ user }: { user: SellerProfile }) {
     if (business && !f.company.trim()) er.company = "Enter your company name."
     setErr(er)
     if (Object.keys(er).length) return
-    seller.updateProfile({
-      ...f,
-      company: f.company || undefined,
-      website: f.website || undefined,
-      gstin: f.gstin || undefined,
-      pan: f.pan || undefined,
-      reraId: f.reraId || undefined,
-      yearsInBusiness: Number(f.yearsInBusiness) || undefined,
-    })
-    toast.add({ title: "Company details saved", type: "success" })
+    try {
+      await seller.updateProfile({
+        ...f,
+        company: f.company || undefined,
+        website: f.website || undefined,
+        about: f.about || undefined,
+        address: f.address || undefined,
+        gstin: f.gstin || undefined,
+        pan: f.pan || undefined,
+        reraId: f.reraId || undefined,
+        yearsInBusiness: Number(f.yearsInBusiness) || undefined,
+      })
+      toast.add({ title: "Company details saved", type: "success" })
+    } catch (error) {
+      if (error instanceof ApiError && error.fields) setErr(error.fields)
+      toastError(error)
+    }
   }
 
   const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
@@ -234,7 +251,7 @@ function CompanyTab({ user }: { user: SellerProfile }) {
               </Field>
               <Field label="Website" htmlFor="cweb" error={err.website}>
                 <div className="relative">
-                  <GlobeIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <TbWorld className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                   <input id="cweb" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} className="field pl-9" placeholder="https://" />
                 </div>
               </Field>
@@ -245,7 +262,7 @@ function CompanyTab({ user }: { user: SellerProfile }) {
           </Field>
           <Field label="Office address" htmlFor="caddr" className="sm:col-span-2">
             <div className="relative">
-              <MapPinIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <TbMapPin className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <input id="caddr" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} className="field pl-9" />
             </div>
           </Field>
@@ -270,7 +287,7 @@ function CompanyTab({ user }: { user: SellerProfile }) {
           <div className="sm:col-span-2">
             <p className="text-sm font-medium">Cities you operate in</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {CITIES.map((c) => (
+              {meta.cities.map(({ name: c }) => (
                 <Chip key={c} selected={f.operatingCities.includes(c)} onClick={() => setF({ ...f, operatingCities: toggle(f.operatingCities, c) })}>
                   {c}
                 </Chip>
@@ -301,10 +318,10 @@ function VerificationTab({ user }: { user: SellerProfile }) {
   const done = docs.filter((d) => user.documents.find((x) => x.kind === d.kind && x.status === "verified")).length
 
   const banner = {
-    verified: { icon: ShieldCheckIcon, title: "You're a Verified Seller", body: "The blue badge appears on all your listings and your seller page.", className: "border-success/30 bg-success-soft text-success" },
-    pending: { icon: ClockIcon, title: "Verification in progress", body: "Our team reviews documents within 1 working day.", className: "border-warning/30 bg-warning-soft text-warning" },
-    not_submitted: { icon: ShieldAlertIcon, title: "Not verified yet", body: "Upload the documents below to get the Verified Seller badge and up to 2× more enquiries.", className: "border-brand/30 bg-brand-soft text-brand" },
-    rejected: { icon: XCircleIcon, title: "Verification needs attention", body: "One or more documents were rejected. Re-upload them below.", className: "border-destructive/30 bg-destructive/5 text-destructive" },
+    verified: { icon: TbShieldCheck, title: "You're a Verified Seller", body: "The blue badge appears on all your listings and your seller page.", className: "border-success/30 bg-success-soft text-success" },
+    pending: { icon: TbClock, title: "Verification in progress", body: "Our team reviews documents within 1 working day.", className: "border-warning/30 bg-warning-soft text-warning" },
+    not_submitted: { icon: TbShieldExclamation, title: "Not verified yet", body: "Upload the documents below to get the Verified Seller badge and up to 2× more enquiries.", className: "border-brand/30 bg-brand-soft text-brand" },
+    rejected: { icon: TbCircleX, title: "Verification needs attention", body: "One or more documents were rejected. Re-upload them below.", className: "border-destructive/30 bg-destructive/5 text-destructive" },
   }[user.verification]
 
   return (
@@ -329,7 +346,7 @@ function VerificationTab({ user }: { user: SellerProfile }) {
             return (
               <li key={d.kind} className="flex flex-wrap items-center gap-4 px-5 py-4">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                  <FileTextIcon className="size-5 text-muted-foreground" />
+                  <TbFileText className="size-5 text-muted-foreground" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{d.label}</p>
@@ -348,7 +365,7 @@ function VerificationTab({ user }: { user: SellerProfile }) {
                     }}
                     className={cn(btn.outline, btn.sm)}
                   >
-                    <UploadIcon /> {doc?.fileName ? "Replace" : "Upload"}
+                    <TbUpload /> {doc?.fileName ? "Replace" : "Upload"}
                   </button>
                 )}
               </li>
@@ -358,19 +375,24 @@ function VerificationTab({ user }: { user: SellerProfile }) {
         <input
           ref={input}
           type="file"
-          accept=".pdf,image/*"
+          accept=".pdf,image/png,image/jpeg,image/webp"
           hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0]
+          onChange={async (e) => {
+            const input = e.target
+            const file = input.files?.[0]
             if (file && target) {
               if (file.size > 10 * 1024 * 1024) {
                 toast.add({ title: "File is over 10 MB", type: "error" })
               } else {
-                seller.uploadDocument(target, file.name)
-                toast.add({ title: "Document uploaded", description: "We'll review it within 1 working day.", type: "success" })
+                try {
+                  await seller.uploadDocument(target, file)
+                  toast.add({ title: "Document uploaded", description: "We'll review it within 1 working day.", type: "success" })
+                } catch (error) {
+                  toastError(error)
+                }
               }
             }
-            e.target.value = ""
+            input.value = ""
           }}
         />
       </Card>
@@ -381,20 +403,42 @@ function VerificationTab({ user }: { user: SellerProfile }) {
 function SettingsTab({ user }: { user: SellerProfile }) {
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" })
   const [pwErr, setPwErr] = useState("")
+  const [saving, setSaving] = useState(false)
+  const save = (patch: Partial<SellerProfile>) => void seller.updateProfile(patch).catch(toastError)
+
+  async function changePassword(e: FormEvent) {
+    e.preventDefault()
+    if (user.hasPassword && !pw.current) return setPwErr("Enter your current password.")
+    if (pw.next.length < 8 || !/\d/.test(pw.next) || !/[A-Za-z]/.test(pw.next)) return setPwErr("Use at least 8 characters with letters and numbers.")
+    if (pw.next !== pw.confirm) return setPwErr("New passwords don't match.")
+    setSaving(true)
+    try {
+      await seller.changePassword(user.hasPassword ? pw.current : undefined, pw.next)
+      // Reloads hasPassword.
+      await seller.updateProfile({})
+      setPw({ current: "", next: "", confirm: "" })
+      setPwErr("")
+      toast.add({ title: "Password saved", description: "Other devices have been signed out.", type: "success" })
+    } catch (error) {
+      setPwErr(errorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader title="Lead alerts" description="How we tell you about new enquiries and site visit requests" />
         <div className="space-y-5 p-5">
-          <Toggle checked={user.notifySms} onChange={(v) => seller.updateProfile({ notifySms: v })} label={<span className="flex items-center gap-2"><SmartphoneIcon className="size-4 text-muted-foreground" /> SMS</span>} description={`To ${maskPhone(user.phone)}`} />
-          <Toggle checked={user.notifyWhatsapp} onChange={(v) => seller.updateProfile({ notifyWhatsapp: v })} label={<span className="flex items-center gap-2"><PhoneIcon className="size-4 text-muted-foreground" /> WhatsApp</span>} description="Buyer details and a one-tap reply link" />
-          <Toggle checked={user.notifyEmail} onChange={(v) => seller.updateProfile({ notifyEmail: v })} label={<span className="flex items-center gap-2"><MailIcon className="size-4 text-muted-foreground" /> Email</span>} description={`To ${user.email}`} />
+          <Toggle checked={user.notifySms} onChange={(v) => save({ notifySms: v })} label={<span className="flex items-center gap-2"><TbDeviceMobile className="size-4 text-muted-foreground" /> SMS</span>} description={`To ${maskPhone(user.phone)}`} />
+          <Toggle checked={user.notifyWhatsapp} onChange={(v) => save({ notifyWhatsapp: v })} label={<span className="flex items-center gap-2"><TbPhone className="size-4 text-muted-foreground" /> WhatsApp</span>} description="Buyer details and a one-tap reply link" />
+          <Toggle checked={user.notifyEmail} onChange={(v) => save({ notifyEmail: v })} label={<span className="flex items-center gap-2"><TbMail className="size-4 text-muted-foreground" /> Email</span>} description={`To ${user.email}`} />
           <div className="border-t pt-5">
             <p className="text-sm font-medium">Email summary</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {(["instant", "daily", "off"] as const).map((d) => (
-                <Chip key={d} selected={user.leadDigest === d} onClick={() => seller.updateProfile({ leadDigest: d })}>
+                <Chip key={d} selected={user.leadDigest === d} onClick={() => save({ leadDigest: d })}>
                   {{ instant: "Every lead", daily: "Daily digest", off: "Off" }[d]}
                 </Chip>
               ))}
@@ -404,25 +448,14 @@ function SettingsTab({ user }: { user: SellerProfile }) {
       </Card>
 
       <Card>
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!pw.current) return setPwErr("Enter your current password.")
-            if (pw.next.length < 8 || !/\d/.test(pw.next) || !/[A-Za-z]/.test(pw.next)) return setPwErr("Use at least 8 characters with letters and numbers.")
-            if (pw.next !== pw.confirm) return setPwErr("New passwords don't match.")
-            setPw({ current: "", next: "", confirm: "" })
-            setPwErr("")
-            toast.add({ title: "Password changed", description: "Other devices have been signed out.", type: "success" })
-          }}
-        >
-          <CardHeader title="Password" description="You can always log in with mobile OTP as well" />
+        <form noValidate onSubmit={changePassword}>
+          <CardHeader title="Password" description={user.hasPassword ? "You can always log in with mobile OTP as well" : "Set a password to also log in with your email"} />
           <div className="grid gap-4 p-5 sm:grid-cols-3">
             {([
               ["current", "Current password", "current-password"],
               ["next", "New password", "new-password"],
               ["confirm", "Confirm new password", "new-password"],
-            ] as const).map(([k, label, ac]) => (
+            ] as const).filter(([k]) => k !== "current" || user.hasPassword).map(([k, label, ac]) => (
               <Field key={k} label={label} htmlFor={`pw-${k}`}>
                 <input id={`pw-${k}`} type="password" autoComplete={ac} value={pw[k]} onChange={(e) => { setPw({ ...pw, [k]: e.target.value }); setPwErr("") }} className="field" />
               </Field>
@@ -430,41 +463,18 @@ function SettingsTab({ user }: { user: SellerProfile }) {
             {pwErr && <p className="text-sm font-medium text-destructive sm:col-span-3">{pwErr}</p>}
           </div>
           <div className="flex justify-end border-t bg-muted/30 px-5 py-4">
-            <button type="submit" className={btn.primary}>
-              Update password
+            <button type="submit" disabled={saving} className={btn.primary}>
+              {user.hasPassword ? "Update password" : "Set password"}
             </button>
           </div>
         </form>
       </Card>
 
-      <Card>
-        <CardHeader title="Active sessions" />
-        <ul className="divide-y">
-          {[
-            { icon: LaptopIcon, name: "Chrome on Windows", meta: "Hyderabad · this device", current: true },
-            { icon: SmartphoneIcon, name: "NOETIQ app on Android", meta: "Hyderabad · 2 hours ago", current: false },
-          ].map((d) => (
-            <li key={d.name} className="flex items-center gap-3 px-5 py-3.5">
-              <d.icon className="size-5 text-muted-foreground" />
-              <span className="flex-1">
-                <span className="block text-sm font-medium">{d.name}</span>
-                <span className="text-xs text-muted-foreground">{d.meta}</span>
-              </span>
-              {d.current ? (
-                <span className="text-xs font-semibold text-success">Active now</span>
-              ) : (
-                <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => toast.add({ title: "Device signed out", type: "info" })}>
-                  Sign out
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <SessionsCard />
 
       <Card className="border-destructive/30">
         <div className="flex flex-wrap items-center gap-4 p-5">
-          <BuildingIcon className="size-5 text-destructive" />
+          <TbBuilding className="size-5 text-destructive" />
           <div className="flex-1">
             <p className="font-semibold">Deactivate seller account</p>
             <p className="text-sm text-muted-foreground">Hides all listings and stops new leads. You can reactivate within 90 days.</p>
@@ -475,5 +485,61 @@ function SettingsTab({ user }: { user: SellerProfile }) {
         </div>
       </Card>
     </div>
+  )
+}
+
+function deviceName(userAgent: string | null) {
+  const ua = userAgent ?? ""
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser"
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "unknown device"
+  return { label: `${browser} on ${os}`, mobile: /Android|iPhone|iPad/.test(ua) }
+}
+
+function SessionsCard() {
+  const [sessions, setSessions] = useState<Session[]>()
+
+  useEffect(() => {
+    seller.sessions().then(setSessions).catch(toastError)
+  }, [])
+
+  async function revoke(id: string) {
+    try {
+      await seller.revokeSession(id)
+      setSessions((list) => list?.filter((x) => x.id !== id))
+      toast.add({ title: "Device signed out", type: "info" })
+    } catch (error) {
+      toastError(error)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Active sessions" />
+      <ul className="divide-y">
+        {!sessions && <li className="px-5 py-3.5 text-sm text-muted-foreground">Loading…</li>}
+        {sessions?.map((d) => {
+          const device = deviceName(d.userAgent)
+          const Icon = device.mobile ? TbDeviceMobile : TbDeviceLaptop
+          return (
+            <li key={d.id} className="flex items-center gap-3 px-5 py-3.5">
+              <Icon className="size-5 text-muted-foreground" />
+              <span className="flex-1">
+                <span className="block text-sm font-medium">{device.label}</span>
+                <span className="text-xs text-muted-foreground">
+                  {d.current ? "This device" : `Signed in ${formatDate(d.createdAt)}`}
+                </span>
+              </span>
+              {d.current ? (
+                <span className="text-xs font-semibold text-success">Active now</span>
+              ) : (
+                <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => void revoke(d.id)}>
+                  Sign out
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }

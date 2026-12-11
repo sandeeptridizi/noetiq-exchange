@@ -1,5 +1,13 @@
 import { useState } from "react"
-import { BellIcon, ClockIcon, MailIcon, MessageCircleIcon, PencilIcon, SendIcon, SmartphoneIcon } from "lucide-react"
+import {
+  TbBell,
+  TbClock,
+  TbMail,
+  TbMessageCircle,
+  TbPencil,
+  TbSend,
+  TbDeviceMobile,
+} from "react-icons/tb"
 
 import { Modal } from "@/components/modal"
 import { btn, Card, CardHeader, Chip, Field, PageHeader, StatusPill, Switch, Table, TableEmpty, Tabs } from "@/components/shared"
@@ -10,7 +18,7 @@ import { admin, useAdmin } from "@/lib/store"
 import type { Audience, NotificationChannel, NotificationTemplate } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const CHANNEL_ICON: Record<NotificationChannel, typeof MailIcon> = { in_app: BellIcon, email: MailIcon, sms: SmartphoneIcon, whatsapp: MessageCircleIcon }
+const CHANNEL_ICON: Record<NotificationChannel, typeof TbMail> = { in_app: TbBell, email: TbMail, sms: TbDeviceMobile, whatsapp: TbMessageCircle }
 
 /** Estimated reach per audience, from platform totals. */
 function reach(a: Audience) {
@@ -106,7 +114,7 @@ export function NotificationsPage() {
                 <p className="mt-1 line-clamp-3 flex-1 text-sm whitespace-pre-line text-muted-foreground">{t.body}</p>
                 <div className="mt-3 border-t pt-3">
                   <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => setTpl(t)}>
-                    <PencilIcon />
+                    <TbPencil />
                     Edit template
                   </button>
                 </div>
@@ -164,10 +172,10 @@ function Composer() {
           <textarea id="bc-body" rows={4} className="field h-auto py-2" value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
         <div className="flex gap-2">
-          <Chip selected={when === "now"} onClick={() => setWhen("now")} icon={SendIcon}>
+          <Chip selected={when === "now"} onClick={() => setWhen("now")} icon={TbSend}>
             Send now
           </Chip>
-          <Chip selected={when === "later"} onClick={() => setWhen("later")} icon={ClockIcon}>
+          <Chip selected={when === "later"} onClick={() => setWhen("later")} icon={TbClock}>
             Schedule
           </Chip>
         </div>
@@ -177,7 +185,7 @@ function Composer() {
           <div className="rounded-lg border bg-muted/40 p-3">
             <p className="text-[0.65rem] font-bold tracking-wider text-muted-foreground uppercase">Preview</p>
             <div className="mt-2 flex gap-3 rounded-lg bg-card p-3 shadow-xs">
-              <BellIcon className="mt-0.5 size-4 shrink-0 text-brand" />
+              <TbBell className="mt-0.5 size-4 shrink-0 text-brand" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold">{title || "Title"}</p>
                 <p className="text-xs whitespace-pre-line text-muted-foreground">{body || "Message"}</p>
@@ -187,7 +195,7 @@ function Composer() {
         )}
 
         <button type="button" className={cn(btn.primary, "w-full")} disabled={!valid} onClick={() => setConfirm(true)}>
-          {when === "now" ? <SendIcon /> : <ClockIcon />}
+          {when === "now" ? <TbSend /> : <TbClock />}
           {when === "now" ? "Send broadcast" : "Schedule broadcast"}
         </button>
       </div>

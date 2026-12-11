@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { Share2Icon } from "lucide-react"
+import { TbShare } from "react-icons/tb"
 
 import { CompareToggle } from "@/components/property/property-actions"
 import { toast } from "@/components/ui/toast"
@@ -30,7 +30,7 @@ export function ShareButton({ title }: { title: string }) {
       }}
       className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium hover:bg-muted"
     >
-      <Share2Icon className="size-4" /> Share
+      <TbShare className="size-4" /> Share
     </button>
   )
 }

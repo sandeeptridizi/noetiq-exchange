@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { GitCompareArrowsIcon, HeartIcon } from "lucide-react"
+import { TbGitCompare, TbHeart } from "react-icons/tb"
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { PropertyCard } from "@/components/property/property-card"
@@ -36,14 +36,14 @@ export default function ShortlistPage() {
               }}
               className="inline-flex h-10 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-semibold hover:bg-muted"
             >
-              <GitCompareArrowsIcon className="size-4" /> Compare shortlist
+              <TbGitCompare className="size-4" /> Compare shortlist
             </button>
           )
         }
       />
       {items.length === 0 ? (
         <EmptyState
-          icon={HeartIcon}
+          icon={TbHeart}
           title="No shortlisted properties yet"
           body="Tap the heart on any listing to save it here and get alerted about price changes."
           action={<Link href="/search" className={ctaClass}>Explore properties</Link>}

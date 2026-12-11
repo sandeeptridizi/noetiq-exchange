@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { CalendarCheckIcon, ClockIcon, MapPinIcon, UsersIcon, VideoIcon } from "lucide-react"
+import { TbCalendarCheck, TbClock, TbMapPin, TbUsers, TbVideo } from "react-icons/tb"
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { StatusBadge } from "@/components/dashboard/status-badge"
@@ -26,7 +26,7 @@ export default function SiteVisitsPage() {
       <PageTitle title="Site visits" description="Visits you've requested, and their confirmation status." />
       {visits.length === 0 ? (
         <EmptyState
-          icon={CalendarCheckIcon}
+          icon={TbCalendarCheck}
           title="No site visits yet"
           body="Book an in-person or video tour from any property page. Sellers usually confirm within a few hours."
           action={<Link href="/search" className={ctaClass}>Find properties</Link>}
@@ -79,12 +79,12 @@ function VisitCard({ v, canCancel }: { v: SiteVisit; canCancel: boolean }) {
           <StatusBadge status={v.status} />
         </div>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <li className="flex items-center gap-1.5"><ClockIcon className="size-3.5" /> {v.slot}</li>
+          <li className="flex items-center gap-1.5"><TbClock className="size-3.5" /> {v.slot}</li>
           <li className="flex items-center gap-1.5">
-            {v.mode === "In person" ? <MapPinIcon className="size-3.5" /> : <VideoIcon className="size-3.5" />}
+            {v.mode === "In person" ? <TbMapPin className="size-3.5" /> : <TbVideo className="size-3.5" />}
             {v.mode === "In person" ? `${p.locality}, ${p.city}` : "Video tour (link sent on confirmation)"}
           </li>
-          <li className="flex items-center gap-1.5"><UsersIcon className="size-3.5" /> {v.attendees} {v.attendees === 1 ? "person" : "people"}</li>
+          <li className="flex items-center gap-1.5"><TbUsers className="size-3.5" /> {v.attendees} {v.attendees === 1 ? "person" : "people"}</li>
         </ul>
         {v.notes && <p className="mt-2 text-sm italic text-muted-foreground">“{v.notes}”</p>}
       </div>

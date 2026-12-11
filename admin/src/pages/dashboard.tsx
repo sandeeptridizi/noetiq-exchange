@@ -1,17 +1,17 @@
 import { useMemo } from "react"
 import { Link } from "react-router"
 import {
-  AlertTriangleIcon,
-  ArrowRightIcon,
-  BadgeCheckIcon,
-  Building2Icon,
-  ClockIcon,
-  CreditCardIcon,
-  IndianRupeeIcon,
-  MegaphoneIcon,
-  UserRoundIcon,
-  UsersIcon,
-} from "lucide-react"
+  TbAlertTriangle,
+  TbArrowRight,
+  TbRosetteDiscountCheck,
+  TbBuildings,
+  TbClock,
+  TbCreditCard,
+  TbCurrencyRupee,
+  TbSpeakerphone,
+  TbUserCircle,
+  TbUsers,
+} from "react-icons/tb"
 
 import { ListingBadge, PaymentBadge } from "@/components/badges"
 import { DonutChart, HBarChart, Legend, PALETTE, ShareList, TrendChart } from "@/components/charts"
@@ -66,12 +66,12 @@ export function DashboardPage() {
   const maxSource = sources[0]?.[1] ?? 1
 
   const queue = [
-    { label: "Listings awaiting approval", value: pending.length, to: "/listings", icon: Building2Icon, perm: "listings", urgent: pending.length > 5 },
-    { label: "Developer / broker KYC", value: kyc.length, to: "/verifications", icon: BadgeCheckIcon, perm: "users", urgent: false },
-    { label: "Reported listings", value: reported.length, to: "/listings?tab=reported", icon: AlertTriangleIcon, perm: "listings", urgent: reported.length > 0 },
-    { label: "Unassigned leads", value: unassigned.length, to: "/leads?assignee=unassigned", icon: UserRoundIcon, perm: "leads", urgent: unassigned.length > 10 },
-    { label: "Overdue follow-ups", value: overdue.length, to: "/leads?tab=followups", icon: ClockIcon, perm: "leads", urgent: overdue.length > 0 },
-    { label: "Failed payments", value: failed.length, to: "/payments?status=failed", icon: CreditCardIcon, perm: "billing", urgent: false },
+    { label: "Listings awaiting approval", value: pending.length, to: "/listings", icon: TbBuildings, perm: "listings", urgent: pending.length > 5 },
+    { label: "Developer / broker KYC", value: kyc.length, to: "/verifications", icon: TbRosetteDiscountCheck, perm: "users", urgent: false },
+    { label: "Reported listings", value: reported.length, to: "/listings?tab=reported", icon: TbAlertTriangle, perm: "listings", urgent: reported.length > 0 },
+    { label: "Unassigned leads", value: unassigned.length, to: "/leads?assignee=unassigned", icon: TbUserCircle, perm: "leads", urgent: unassigned.length > 10 },
+    { label: "Overdue follow-ups", value: overdue.length, to: "/leads?tab=followups", icon: TbClock, perm: "leads", urgent: overdue.length > 0 },
+    { label: "Failed payments", value: failed.length, to: "/payments?status=failed", icon: TbCreditCard, perm: "billing", urgent: false },
   ].filter((q) => perms.includes(q.perm as never))
 
   const hour = new Date().getHours()
@@ -92,10 +92,10 @@ export function DashboardPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Registered users" value={formatNumber(PLATFORM_TOTALS.sellers + PLATFORM_TOTALS.buyers)} icon={UsersIcon} delta={8.4} hint={`${formatNumber(PLATFORM_TOTALS.sellers)} sellers`} />
-        <StatCard label="Live listings" value={formatNumber(PLATFORM_TOTALS.listings)} icon={Building2Icon} tone="info" delta={5.1} hint={`${pending.length} pending review`} />
-        <StatCard label="Leads this month" value={formatNumber(leadsMtd + 1260)} icon={UserRoundIcon} tone="brand" delta={12.6} hint="vs last month" />
-        <StatCard label="Revenue (MTD)" value={formatINR(revenueMtd + 412000)} icon={IndianRupeeIcon} tone="success" delta={18.2} hint={`${activeSubs} active plans`} />
+        <StatCard label="Registered users" value={formatNumber(PLATFORM_TOTALS.sellers + PLATFORM_TOTALS.buyers)} icon={TbUsers} delta={8.4} hint={`${formatNumber(PLATFORM_TOTALS.sellers)} sellers`} />
+        <StatCard label="Live listings" value={formatNumber(PLATFORM_TOTALS.listings)} icon={TbBuildings} tone="info" delta={5.1} hint={`${pending.length} pending review`} />
+        <StatCard label="Leads this month" value={formatNumber(leadsMtd + 1260)} icon={TbUserCircle} tone="brand" delta={12.6} hint="vs last month" />
+        <StatCard label="Revenue (MTD)" value={formatINR(revenueMtd + 412000)} icon={TbCurrencyRupee} tone="success" delta={18.2} hint={`${activeSubs} active plans`} />
       </div>
 
       {queue.length > 0 && (
@@ -111,7 +111,7 @@ export function DashboardPage() {
                   <span className="block font-heading text-xl font-bold tabular-nums">{q.value}</span>
                   <span className="block truncate text-sm text-muted-foreground">{q.label}</span>
                 </span>
-                <ArrowRightIcon className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground" />
+                <TbArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground" />
               </Link>
             ))}
           </div>
@@ -286,7 +286,7 @@ export function DashboardPage() {
       {perms.includes("ads") && (
         <Card className="mt-6 flex flex-wrap items-center gap-4 p-5">
           <span className="flex size-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
-            <MegaphoneIcon className="size-5" />
+            <TbSpeakerphone className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{s.campaigns.filter((c) => c.status === "active").length} ad campaigns running</p>

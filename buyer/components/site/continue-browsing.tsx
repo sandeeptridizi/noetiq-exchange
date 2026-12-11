@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ClockIcon, HeartIcon, MapPinIcon } from "lucide-react"
+import { TbClock, TbHeart, TbMapPin } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
 import { getPropertySync } from "@/lib/api"
@@ -26,7 +26,7 @@ export function ContinueBrowsing() {
             href="/dashboard/shortlist"
             className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-sm font-medium hover:bg-muted"
           >
-            <HeartIcon className="size-4 fill-brand text-brand" />
+            <TbHeart className="size-4 fill-brand text-brand" />
             {shortlist.length} shortlisted
           </Link>
         )}
@@ -43,11 +43,11 @@ export function ContinueBrowsing() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{p.title}</p>
                 <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                  <MapPinIcon className="size-3" /> {p.locality}, {p.city}
+                  <TbMapPin className="size-3" /> {p.locality}, {p.city}
                 </p>
                 <p className="mt-0.5 flex items-center gap-1 text-sm font-bold text-primary dark:text-foreground">
                   {formatPrice(p)}
-                  <ClockIcon className="ml-1 size-3 text-muted-foreground" />
+                  <TbClock className="ml-1 size-3 text-muted-foreground" />
                   <span className="text-xs font-normal text-muted-foreground">viewed</span>
                 </p>
               </div>

@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowUpRightIcon } from "lucide-react"
+import { TbArrowUpRight } from "react-icons/tb"
 
 import { CATEGORY_ICONS } from "@/components/property/category-icon"
 import { PropertyImage } from "@/components/property/property-image"
@@ -69,7 +69,7 @@ export function CategoryShowcase() {
                 <Icon className={hero ? "size-7" : "size-5"} />
               </span>
               <span className="flex size-9 items-center justify-center rounded-full bg-white text-navy opacity-0 shadow-lg transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100 sm:-translate-x-2">
-                <ArrowUpRightIcon className="size-4.5" />
+                <TbArrowUpRight className="size-4.5" />
               </span>
             </div>
 

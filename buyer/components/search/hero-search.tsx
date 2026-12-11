@@ -3,14 +3,14 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  Building2Icon,
-  CheckIcon,
-  LayoutGridIcon,
-  LocateFixedIcon,
-  MapPinIcon,
-  SearchIcon,
-  WalletIcon,
-} from "lucide-react"
+  TbBuildings,
+  TbCheck,
+  TbLayoutGrid,
+  TbCurrentLocation,
+  TbMapPin,
+  TbSearch,
+  TbWallet,
+} from "react-icons/tb"
 
 import { CategoryIcon } from "@/components/property/category-icon"
 import { HeroDropdown } from "@/components/search/hero-dropdown"
@@ -144,7 +144,7 @@ export function HeroSearch() {
         className="flex flex-col gap-2 p-3 md:flex-row md:items-center md:gap-0 md:p-2"
       >
         <HeroDropdown
-          icon={category ? <CategoryIcon category={category} className="size-4" /> : <LayoutGridIcon className="size-4" />}
+          icon={category ? <CategoryIcon category={category} className="size-4" /> : <TbLayoutGrid className="size-4" />}
           label="Property type"
           value={category ? CATEGORY_LABELS[category] : "All commercial"}
           active={!!category}
@@ -168,13 +168,13 @@ export function HeroSearch() {
                 )}
               >
                 <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                  <LayoutGridIcon className="size-4.5" />
+                  <TbLayoutGrid className="size-4.5" />
                 </span>
                 <span className="flex-1">
                   <span className="block text-sm font-semibold">All commercial</span>
                   <span className="block text-xs text-muted-foreground">Every property type</span>
                 </span>
-                {!category && <CheckIcon className="size-4 text-primary dark:text-foreground" />}
+                {!category && <TbCheck className="size-4 text-primary dark:text-foreground" />}
               </button>
               <div className="grid grid-cols-2 gap-1">
                 {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => {
@@ -201,7 +201,7 @@ export function HeroSearch() {
                         <CategoryIcon category={c} className="size-4.5" />
                       </span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{CATEGORY_LABELS[c]}</span>
-                      {selected && <CheckIcon className="size-4 shrink-0 text-primary dark:text-foreground" />}
+                      {selected && <TbCheck className="size-4 shrink-0 text-primary dark:text-foreground" />}
                     </button>
                   )
                 })}
@@ -211,7 +211,7 @@ export function HeroSearch() {
         </HeroDropdown>
 
         <div className="relative flex flex-1 items-center gap-2 rounded-2xl bg-muted/60 px-3 md:rounded-none md:border-x md:bg-transparent md:px-4">
-          <SearchIcon className="size-4.5 shrink-0 text-muted-foreground" />
+          <TbSearch className="size-4.5 shrink-0 text-muted-foreground" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -227,7 +227,7 @@ export function HeroSearch() {
             onClick={() => go({ q: undefined, city })}
             className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-primary/8 text-primary hover:bg-primary/15 sm:flex dark:text-foreground"
           >
-            <LocateFixedIcon className="size-4.5" />
+            <TbCurrentLocation className="size-4.5" />
           </button>
 
           {focused && matches.length > 0 && (
@@ -241,7 +241,7 @@ export function HeroSearch() {
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted"
                   >
                     <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      {s.kind === "project" ? <Building2Icon className="size-4" /> : <MapPinIcon className="size-4" />}
+                      {s.kind === "project" ? <TbBuildings className="size-4" /> : <TbMapPin className="size-4" />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{s.label}</span>
@@ -258,7 +258,7 @@ export function HeroSearch() {
         </div>
 
         <HeroDropdown
-          icon={<WalletIcon className="size-4" />}
+          icon={<TbWallet className="size-4" />}
           label={tab === "lease" || tab === "rent" ? "Monthly budget" : "Budget"}
           value={BUDGETS[tab][budget]?.label ?? "Any budget"}
           active={budget > 0}
@@ -292,7 +292,7 @@ export function HeroSearch() {
                             selected && "border-primary bg-primary text-primary-foreground"
                           )}
                         >
-                          {selected && <CheckIcon className="size-3" strokeWidth={3} />}
+                          {selected && <TbCheck className="size-3" strokeWidth={3} />}
                         </span>
                         <span className="flex-1">{b.label}</span>
                         {b.max && (
@@ -316,7 +316,7 @@ export function HeroSearch() {
           type="submit"
           className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand px-7 text-[0.95rem] font-semibold text-brand-foreground shadow-lg shadow-brand/25 transition-all hover:bg-brand/90 active:scale-[0.98] md:ml-2"
         >
-          <SearchIcon className="size-4.5" /> Search
+          <TbSearch className="size-4.5" /> Search
         </button>
       </form>
     </div>

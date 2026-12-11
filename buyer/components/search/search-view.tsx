@@ -4,14 +4,14 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
-  ChevronRightIcon,
-  LayoutGridIcon,
-  ListIcon,
-  SearchIcon,
-  SearchXIcon,
-  SlidersHorizontalIcon,
-  XIcon,
-} from "lucide-react"
+  TbChevronRight,
+  TbLayoutGrid,
+  TbList,
+  TbSearch,
+  TbSearchOff,
+  TbAdjustmentsHorizontal,
+  TbX,
+} from "react-icons/tb"
 
 import { PropertyCard, PropertyListItem } from "@/components/property/property-card"
 import { FilterPanel } from "@/components/search/filter-panel"
@@ -78,9 +78,9 @@ export function SearchView() {
     <div className="container-page py-6 lg:py-8">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground">
         <Link href="/" className="hover:text-foreground">Home</Link>
-        <ChevronRightIcon className="size-3" />
+        <TbChevronRight className="size-3" />
         <span>{filters.city ?? "India"}</span>
-        <ChevronRightIcon className="size-3" />
+        <TbChevronRight className="size-3" />
         <span className="text-foreground">Search</span>
       </nav>
 
@@ -106,7 +106,7 @@ export function SearchView() {
           ))}
         </select>
         <div className="flex flex-1 items-center gap-2 px-2">
-          <SearchIcon className="size-4.5 text-muted-foreground" />
+          <TbSearch className="size-4.5 text-muted-foreground" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -145,7 +145,7 @@ export function SearchView() {
               onClick={() => setMobileFilters(true)}
               className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium lg:hidden"
             >
-              <SlidersHorizontalIcon className="size-4" /> Filters
+              <TbAdjustmentsHorizontal className="size-4" /> Filters
               {chips.length > 0 && (
                 <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{chips.length}</span>
               )}
@@ -157,7 +157,7 @@ export function SearchView() {
                 onClick={c.clear}
                 className="inline-flex h-8 items-center gap-1 rounded-full bg-primary/8 px-3 text-xs font-medium text-primary hover:bg-primary/15 dark:text-foreground"
               >
-                {c.label} <XIcon className="size-3" />
+                {c.label} <TbX className="size-3" />
               </button>
             ))}
             <div className="ml-auto flex items-center gap-2">
@@ -175,7 +175,7 @@ export function SearchView() {
               </select>
               <div className="hidden rounded-full border bg-card p-0.5 sm:flex">
                 {(["list", "grid"] as const).map((v) => {
-                  const Icon = v === "list" ? ListIcon : LayoutGridIcon
+                  const Icon = v === "list" ? TbList : TbLayoutGrid
                   return (
                     <button
                       key={v}
@@ -199,7 +199,7 @@ export function SearchView() {
           {results.length === 0 ? (
             <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-16 text-center">
               <span className="flex size-14 items-center justify-center rounded-2xl bg-muted">
-                <SearchXIcon className="size-7 text-muted-foreground" />
+                <TbSearchOff className="size-7 text-muted-foreground" />
               </span>
               <h2 className="mt-4 text-lg font-bold">No properties match these filters</h2>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">

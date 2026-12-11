@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckIcon, PlusIcon } from "lucide-react"
+import { TbCheck, TbPlus } from "react-icons/tb"
 
 import { CATEGORY_LABELS, formatINR } from "@/lib/format"
 import type {
@@ -209,7 +209,7 @@ export function Chip({
           : "text-muted-foreground hover:border-foreground/30 hover:text-foreground"
       )}
     >
-      {active ? <CheckIcon className="size-3" /> : <PlusIcon className="size-3" />}
+      {active ? <TbCheck className="size-3" /> : <TbPlus className="size-3" />}
       {children}
     </button>
   )

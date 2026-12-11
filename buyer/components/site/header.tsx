@@ -4,19 +4,19 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  BellIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  GitCompareArrowsIcon,
-  HeartIcon,
-  LayoutDashboardIcon,
-  LogOutIcon,
-  MapPinIcon,
-  MenuIcon,
-  MessageSquareTextIcon,
-  CalendarCheckIcon,
-  UserIcon,
-} from "lucide-react"
+  TbBell,
+  TbCheck,
+  TbChevronDown,
+  TbGitCompare,
+  TbHeart,
+  TbLayoutDashboard,
+  TbLogout,
+  TbMapPin,
+  TbMenu2,
+  TbMessageDots,
+  TbCalendarCheck,
+  TbUser,
+} from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
 import {
@@ -84,7 +84,7 @@ export function SiteHeader() {
           className={cn(iconBtn, "-ml-2 lg:hidden")}
           onClick={() => setMobileOpen(true)}
         >
-          <MenuIcon className="size-5" />
+          <TbMenu2 className="size-5" />
         </button>
 
         <Logo inverted={overHero} />
@@ -96,9 +96,9 @@ export function SiteHeader() {
               overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
             )}
           >
-            <MapPinIcon className="size-4 text-brand" />
+            <TbMapPin className="size-4 text-brand" />
             {city}
-            <ChevronDownIcon className="size-4 opacity-60" />
+            <TbChevronDown className="size-4 opacity-60" />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
             <DropdownMenuGroup>
@@ -113,7 +113,7 @@ export function SiteHeader() {
                 >
                   <span className="flex-1">{c.name}</span>
                   {c.name === city ? (
-                    <CheckIcon className="text-primary" />
+                    <TbCheck className="text-primary" />
                   ) : (
                     <span className="text-xs text-muted-foreground">
                       {c.listings.toLocaleString("en-IN")}
@@ -142,7 +142,7 @@ export function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-1 lg:ml-2">
           <Link href="/dashboard/shortlist" aria-label="Shortlist" className={iconBtn}>
-            <HeartIcon className="size-5" />
+            <TbHeart className="size-5" />
             {shortlist.length > 0 && (
               <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.6rem] leading-4 font-bold text-white">
                 {shortlist.length}
@@ -151,7 +151,7 @@ export function SiteHeader() {
           </Link>
           {user && (
             <Link href="/dashboard/notifications" aria-label="Notifications" className={cn(iconBtn, "hidden sm:inline-flex")}>
-              <BellIcon className="size-5" />
+              <TbBell className="size-5" />
               {unread > 0 && (
                 <span className="absolute top-2 right-2 size-2 rounded-full bg-brand ring-2 ring-background" />
               )}
@@ -169,7 +169,7 @@ export function SiteHeader() {
                 <span className="flex size-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
                   {initials(user.name)}
                 </span>
-                <ChevronDownIcon className="size-4 opacity-60" />
+                <TbChevronDown className="size-4 opacity-60" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuGroup>
@@ -180,12 +180,12 @@ export function SiteHeader() {
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 {[
-                  { icon: LayoutDashboardIcon, label: "Dashboard", href: "/dashboard" },
-                  { icon: HeartIcon, label: "Shortlisted", href: "/dashboard/shortlist" },
-                  { icon: GitCompareArrowsIcon, label: "Compare", href: "/compare" },
-                  { icon: MessageSquareTextIcon, label: "My enquiries", href: "/dashboard/enquiries" },
-                  { icon: CalendarCheckIcon, label: "Site visits", href: "/dashboard/site-visits" },
-                  { icon: UserIcon, label: "Profile", href: "/dashboard/profile" },
+                  { icon: TbLayoutDashboard, label: "Dashboard", href: "/dashboard" },
+                  { icon: TbHeart, label: "Shortlisted", href: "/dashboard/shortlist" },
+                  { icon: TbGitCompare, label: "Compare", href: "/compare" },
+                  { icon: TbMessageDots, label: "My enquiries", href: "/dashboard/enquiries" },
+                  { icon: TbCalendarCheck, label: "Site visits", href: "/dashboard/site-visits" },
+                  { icon: TbUser, label: "Profile", href: "/dashboard/profile" },
                 ].map(({ icon: Icon, label, href }) => (
                   <DropdownMenuItem key={href} onClick={() => router.push(href)}>
                     <Icon /> {label}
@@ -199,7 +199,7 @@ export function SiteHeader() {
                     router.push("/")
                   }}
                 >
-                  <LogOutIcon /> Log out
+                  <TbLogout /> Log out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -211,7 +211,7 @@ export function SiteHeader() {
                 overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
               )}
             >
-              <UserIcon className="size-4" /> Login
+              <TbUser className="size-4" /> Login
             </Link>
           )}
 

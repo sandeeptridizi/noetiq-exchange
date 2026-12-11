@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Navigate, useNavigate, useSearchParams } from "react-router"
-import { ArrowLeftIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, LockIcon, ShieldCheckIcon } from "lucide-react"
+import { TbArrowLeft, TbEye, TbEyeOff, TbKey, TbLock, TbShieldCheck } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
 import { btn, Field } from "@/components/shared"
@@ -96,7 +96,7 @@ export function LoginPage() {
             </p>
           </div>
           <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-4 text-sm text-white/75">
-            <ShieldCheckIcon className="size-5 shrink-0 text-brand" />
+            <TbShieldCheck className="size-5 shrink-0 text-brand" />
             Restricted area. Every action is recorded in the audit log with your staff ID.
           </div>
         </div>
@@ -124,13 +124,13 @@ export function LoginPage() {
                       className="field pr-10"
                     />
                     <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                      {show ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+                      {show ? <TbEyeOff className="size-4" /> : <TbEye className="size-4" />}
                     </button>
                   </div>
                 </Field>
                 {error && <p className="rounded-lg bg-destructive/8 px-3 py-2 text-sm font-medium text-destructive">{error}</p>}
                 <button type="submit" className={cn(btn.primary, "w-full")}>
-                  <LockIcon />
+                  <TbLock />
                   Continue
                 </button>
               </form>
@@ -159,11 +159,11 @@ export function LoginPage() {
           ) : (
             <>
               <button type="button" onClick={() => setStep("credentials")} className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-                <ArrowLeftIcon className="size-4" />
+                <TbArrowLeft className="size-4" />
                 Back
               </button>
               <span className="flex size-12 items-center justify-center rounded-xl bg-primary/8 text-primary dark:text-foreground">
-                <KeyRoundIcon className="size-6" />
+                <TbKey className="size-6" />
               </span>
               <h2 className="mt-4 text-2xl font-bold">Enter verification code</h2>
               <p className="mt-1 text-sm text-muted-foreground">

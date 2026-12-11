@@ -1,27 +1,27 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { useSearchParams } from "react-router"
 import {
-  AlarmClockIcon,
-  BellRingIcon,
-  CalendarPlusIcon,
-  CheckCircle2Icon,
-  ClockIcon,
-  DownloadIcon,
-  FlameIcon,
-  KanbanSquareIcon,
-  MailIcon,
-  MessageCircleIcon,
-  NotebookPenIcon,
-  PhoneIcon,
-  PlusIcon,
-  SearchIcon,
-  SparklesIcon,
-  TableIcon,
-  TrophyIcon,
-  UserPlusIcon,
-  UsersIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbAlarm,
+  TbBellRinging,
+  TbCalendarPlus,
+  TbCircleCheck,
+  TbClock,
+  TbDownload,
+  TbFlame,
+  TbLayoutKanban,
+  TbMail,
+  TbMessageCircle,
+  TbNotebook,
+  TbPhone,
+  TbPlus,
+  TbSearch,
+  TbSparkles,
+  TbTable,
+  TbTrophy,
+  TbUserPlus,
+  TbUsers,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { Drawer, Modal } from "@/components/modal"
 import {
@@ -44,24 +44,26 @@ import {
   isBefore,
   LEAD_STATUS_LABELS,
   LEAD_STATUS_ORDER,
+  localDate,
   maskPhone,
   PRIORITY_LABELS,
   SOURCE_LABELS,
   timeAgo,
 } from "@/lib/format"
-import { seller, useSeller, type SellerState } from "@/lib/store"
+import { ApiError, seller, useSeller, type SellerState } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { EnquiryType, Lead, LeadActivityType, LeadPriority, LeadSource, LeadStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const ACTIVITY_ICON: Record<LeadActivityType, LucideIcon> = {
-  created: SparklesIcon,
-  note: NotebookPenIcon,
-  call: PhoneIcon,
-  email: MailIcon,
-  whatsapp: MessageCircleIcon,
-  status_change: CheckCircle2Icon,
-  site_visit: CalendarPlusIcon,
-  follow_up: AlarmClockIcon,
+const ACTIVITY_ICON: Record<LeadActivityType, IconType> = {
+  created: TbSparkles,
+  note: TbNotebook,
+  call: TbPhone,
+  email: TbMail,
+  whatsapp: TbMessageCircle,
+  status_change: TbCircleCheck,
+  site_visit: TbCalendarPlus,
+  follow_up: TbAlarm,
 }
 
 function propertyName(s: SellerState, lead: Lead) {
@@ -72,7 +74,7 @@ function exportCsv(s: SellerState, leads: Lead[]) {
   const header = ["Lead ID", "Name", "Phone", "Email", "Company", "Property", "Source", "Type", "Status", "Priority", "Budget", "Received"]
   const esc = (v: string | number | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`
   const rows = leads.map((l) =>
-    [l.id, l.name, l.phone, l.email, l.company, propertyName(s, l), SOURCE_LABELS[l.source], ENQUIRY_TYPE_LABELS[l.type], LEAD_STATUS_LABELS[l.status], PRIORITY_LABELS[l.priority], l.budget, formatDate(l.createdAt)].map(esc).join(",")
+    [l.code, l.name, l.phone, l.email, l.company, propertyName(s, l), SOURCE_LABELS[l.source], ENQUIRY_TYPE_LABELS[l.type], LEAD_STATUS_LABELS[l.status], PRIORITY_LABELS[l.priority], l.budget, formatDate(l.createdAt)].map(esc).join(",")
   )
   const blob = new Blob([[header.join(","), ...rows].join("\n")], { type: "text/csv" })
   const a = document.createElement("a")
@@ -107,7 +109,7 @@ export function LeadsPage() {
       .filter((l) => !source || l.source === source)
       .filter((l) => !priority || l.priority === priority)
       .filter((l) => !property || l.listingId === property || l.projectId === property)
-      .filter((l) => !term || [l.name, l.id, l.phone, l.email, l.company ?? ""].some((v) => v.toLowerCase().includes(term)))
+      .filter((l) => !term || [l.name, l.code, l.phone, l.email, l.company ?? ""].some((v) => v.toLowerCase().includes(term)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }, [s.leads, q, source, priority, property])
 
@@ -125,20 +127,20 @@ export function LeadsPage() {
         actions={
           <>
             <button type="button" className={btn.outline} onClick={() => exportCsv(s, rows)} disabled={!rows.length}>
-              <DownloadIcon /> Export CSV
+              <TbDownload /> Export CSV
             </button>
             <button type="button" className={btn.primary} onClick={() => setAdding(true)}>
-              <UserPlusIcon /> Add lead
+              <TbUserPlus /> Add lead
             </button>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard label="New, not contacted" value={s.leads.filter((l) => l.status === "new").length} icon={FlameIcon} tone="brand" hint="Respond within 1 hour" />
-        <StatCard label="Follow-ups due" value={due} icon={BellRingIcon} tone="info" hint="Today and overdue" />
-        <StatCard label="Visits scheduled" value={counts.site_visit_scheduled ?? 0} icon={CalendarPlusIcon} hint="Upcoming site visits" />
-        <StatCard label="Converted" value={converted} icon={TrophyIcon} tone="success" hint={`${Math.round((converted / Math.max(1, s.leads.length)) * 100)}% conversion`} />
+        <StatCard label="New, not contacted" value={s.leads.filter((l) => l.status === "new").length} icon={TbFlame} tone="brand" hint="Respond within 1 hour" />
+        <StatCard label="Follow-ups due" value={due} icon={TbBellRinging} tone="info" hint="Today and overdue" />
+        <StatCard label="Visits scheduled" value={counts.site_visit_scheduled ?? 0} icon={TbCalendarPlus} hint="Upcoming site visits" />
+        <StatCard label="Converted" value={converted} icon={TbTrophy} tone="success" hint={`${Math.round((converted / Math.max(1, s.leads.length)) * 100)}% conversion`} />
       </div>
 
       <Card className="mt-6">
@@ -155,8 +157,8 @@ export function LeadsPage() {
           )}
           <div className="mb-2 flex shrink-0 rounded-lg border bg-card p-0.5">
             {([
-              ["table", TableIcon, "Table view"],
-              ["board", KanbanSquareIcon, "Board view"],
+              ["table", TbTable, "Table view"],
+              ["board", TbLayoutKanban, "Board view"],
             ] as const).map(([v, Icon, label]) => (
               <button key={v} type="button" onClick={() => setView(v)} aria-label={label} aria-pressed={view === v} className={cn("rounded-md p-1.5", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
                 <Icon className="size-4" />
@@ -166,7 +168,7 @@ export function LeadsPage() {
         </div>
         <div className="flex flex-wrap gap-2 border-y bg-muted/30 px-4 py-3 sm:px-5">
           <div className="relative min-w-56 flex-1">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <TbSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, email or lead ID" className="field pl-9" aria-label="Search leads" />
           </div>
           <select value={property} onChange={(e) => setProperty(e.target.value)} className="field w-auto max-w-56" aria-label="Property">
@@ -204,7 +206,7 @@ export function LeadsPage() {
           <Board s={s} leads={filtered} onOpen={(id) => setParam("lead", id)} />
         ) : rows.length === 0 ? (
           <div className="p-5">
-            <EmptyState icon={UsersIcon} title="No leads here" body={s.leads.length ? "Try another status or clear the filters." : "Enquiries from buyers will appear here as soon as your listings go live."} />
+            <EmptyState icon={TbUsers} title="No leads here" body={s.leads.length ? "Try another status or clear the filters." : "Enquiries from buyers will appear here as soon as your listings go live."} />
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -236,7 +238,7 @@ export function LeadsPage() {
                             </button>
                             <p className="truncate text-xs text-muted-foreground">
                               {l.company ? `${l.company} · ` : ""}
-                              {l.id} · {timeAgo(l.createdAt)}
+                              {l.code} · {timeAgo(l.createdAt)}
                             </p>
                           </div>
                         </div>
@@ -252,7 +254,7 @@ export function LeadsPage() {
                       <td className="px-3 py-3.5">
                         {l.followUp && !l.followUp.done ? (
                           <span className={cn("inline-flex items-center gap-1 text-xs font-medium", overdue ? "text-destructive" : "text-foreground")}>
-                            <ClockIcon className="size-3.5" />
+                            <TbClock className="size-3.5" />
                             {overdue ? "Overdue" : formatDateTime(l.followUp.at)}
                           </span>
                         ) : (
@@ -300,8 +302,10 @@ function Board({ s, leads, onOpen }: { s: SellerState; leads: Lead[]; onOpen: (i
               const id = e.dataTransfer.getData("text/lead")
               const lead = s.leads.find((l) => l.id === id)
               if (lead && lead.status !== st) {
-                seller.updateLead(id, { status: st })
-                toast.add({ title: `${lead.name} → ${LEAD_STATUS_LABELS[st]}`, type: "success", timeout: 2000 })
+                seller
+                  .updateLead(id, { status: st })
+                  .then(() => toast.add({ title: `${lead.name} → ${LEAD_STATUS_LABELS[st]}`, type: "success", timeout: 2000 }))
+                  .catch(toastError)
               }
             }}
             className={cn("flex w-64 shrink-0 flex-col rounded-xl bg-muted/50 transition", over === st && "bg-primary/8 ring-2 ring-primary/30")}
@@ -348,15 +352,46 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
   if (!lead) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>
 
   const visits = s.visits.filter((v) => v.leadId === lead.id)
+  // The server moves a new lead to "contacted" when you reach out.
   const contact = (type: "call" | "whatsapp" | "email") => {
-    seller.updateLead(lead.id, { status: lead.status === "new" ? "contacted" : lead.status }, { type, text: { call: "Called the buyer", whatsapp: "Messaged on WhatsApp", email: "Sent an email" }[type] })
+    seller.logActivity(lead.id, type, { call: "Called the buyer", whatsapp: "Messaged on WhatsApp", email: "Sent an email" }[type]).catch(toastError)
   }
 
-  function addNote(e: FormEvent) {
+  async function addNote(e: FormEvent) {
     e.preventDefault()
     if (!note.trim()) return
-    seller.updateLead(lead!.id, {}, { type: noteType, text: note.trim() })
-    setNote("")
+    try {
+      await seller.logActivity(lead!.id, noteType, note.trim())
+      setNote("")
+    } catch (error) {
+      toastError(error)
+    }
+  }
+
+  async function saveFollowUp(e: FormEvent) {
+    e.preventDefault()
+    if (!fu.at) return
+    try {
+      await seller.setFollowUp(lead!.id, new Date(fu.at).toISOString(), fu.note || "Follow up")
+      setFu({ at: "", note: "" })
+      setPanel("none")
+      toast.add({ title: "Reminder set", description: "It shows under Follow-ups due on the day.", type: "success" })
+    } catch (error) {
+      toastError(error)
+    }
+  }
+
+  async function scheduleVisit(e: FormEvent) {
+    e.preventDefault()
+    if (!visit.date) return
+    try {
+      await seller.scheduleVisit({ leadId: lead!.id, date: visit.date, slot: visit.slot, mode: visit.mode, attendees: visit.attendees })
+      setPanel("none")
+      setVisit({ ...visit, date: "" })
+      toast.add({ title: "Site visit scheduled", description: `Share the time with ${lead!.name}.`, type: "success" })
+    } catch (error) {
+      toastError(error)
+    }
   }
 
   return (
@@ -369,28 +404,33 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
       title={
         <span className="flex items-center gap-2">
           {lead.name}
-          {lead.priority === "hot" && <FlameIcon className="size-4 text-destructive" />}
+          {lead.priority === "hot" && <TbFlame className="size-4 text-destructive" />}
         </span>
       }
-      description={`${lead.id} · received ${formatDateTime(lead.createdAt)}`}
+      description={`${lead.code} · received ${formatDateTime(lead.createdAt)}`}
     >
       <div className="space-y-6 p-6">
         <div className="grid grid-cols-3 gap-2">
           <a href={`tel:+91${lead.phone}`} onClick={() => contact("call")} className={cn(btn.outline, "h-auto flex-col py-3")}>
-            <PhoneIcon className="text-primary dark:text-foreground" /> Call
+            <TbPhone className="text-primary dark:text-foreground" /> Call
           </a>
           <a href={`https://wa.me/91${lead.phone}`} target="_blank" rel="noreferrer" onClick={() => contact("whatsapp")} className={cn(btn.outline, "h-auto flex-col py-3")}>
-            <MessageCircleIcon className="text-success" /> WhatsApp
+            <TbMessageCircle className="text-success" /> WhatsApp
           </a>
-          <a href={`mailto:${lead.email}`} onClick={() => contact("email")} className={cn(btn.outline, "h-auto flex-col py-3")}>
-            <MailIcon className="text-info" /> Email
+          <a
+            href={lead.email ? `mailto:${lead.email}` : undefined}
+            aria-disabled={!lead.email}
+            onClick={() => lead.email && contact("email")}
+            className={cn(btn.outline, "h-auto flex-col py-3", !lead.email && "pointer-events-none opacity-50")}
+          >
+            <TbMail className="text-info" /> Email
           </a>
         </div>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border p-4 text-sm">
           {[
             ["Phone", maskPhone(lead.phone)],
-            ["Email", lead.email],
+            ["Email", lead.email || "—"],
             ["Company", lead.company ?? "—"],
             ["Buyer type", lead.buyerType.charAt(0).toUpperCase() + lead.buyerType.slice(1)],
             ["Enquiry", ENQUIRY_TYPE_LABELS[lead.type]],
@@ -407,10 +447,12 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
           ))}
         </dl>
 
-        <div className="rounded-xl bg-muted/60 p-4">
-          <p className="text-xs font-semibold text-muted-foreground">Buyer's message</p>
-          <p className="mt-1 text-sm">“{lead.message}”</p>
-        </div>
+        {lead.message && (
+          <div className="rounded-xl bg-muted/60 p-4">
+            <p className="text-xs font-semibold text-muted-foreground">Buyer's message</p>
+            <p className="mt-1 text-sm">“{lead.message}”</p>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Status" htmlFor="lstatus">
@@ -418,8 +460,11 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
               id="lstatus"
               value={lead.status}
               onChange={(e) => {
-                seller.updateLead(lead.id, { status: e.target.value as LeadStatus })
-                toast.add({ title: `Status: ${LEAD_STATUS_LABELS[e.target.value as LeadStatus]}`, type: "success", timeout: 1800 })
+                const next = e.target.value as LeadStatus
+                seller
+                  .updateLead(lead.id, { status: next })
+                  .then(() => toast.add({ title: `Status: ${LEAD_STATUS_LABELS[next]}`, type: "success", timeout: 1800 }))
+                  .catch(toastError)
               }}
               className="field"
             >
@@ -431,7 +476,7 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
             </select>
           </Field>
           <Field label="Priority" htmlFor="lprio">
-            <select id="lprio" value={lead.priority} onChange={(e) => seller.updateLead(lead.id, { priority: e.target.value as LeadPriority })} className="field">
+            <select id="lprio" value={lead.priority} onChange={(e) => void seller.updateLead(lead.id, { priority: e.target.value as LeadPriority }).catch(toastError)} className="field">
               {Object.entries(PRIORITY_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -445,7 +490,7 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
         <div className="rounded-xl border">
           <div className="flex items-center justify-between px-4 py-3">
             <p className="flex items-center gap-2 text-sm font-semibold">
-              <AlarmClockIcon className="size-4 text-brand" /> Follow-up
+              <TbAlarm className="size-4 text-brand" /> Follow-up
             </p>
             {panel !== "followup" && (
               <button type="button" onClick={() => setPanel("followup")} className="text-xs font-semibold text-primary hover:underline dark:text-foreground">
@@ -464,25 +509,14 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
               <button
                 type="button"
                 className={cn(btn.outline, btn.sm)}
-                onClick={() => seller.updateLead(lead.id, { followUp: { ...lead.followUp!, done: true } }, { type: "follow_up", text: `Follow-up done: ${lead.followUp!.note}` })}
+                onClick={() => void seller.completeFollowUp(lead.id).catch(toastError)}
               >
-                <CheckCircle2Icon /> Done
+                <TbCircleCheck /> Done
               </button>
             </div>
           )}
           {panel === "followup" && (
-            <form
-              className="space-y-3 border-t p-4"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!fu.at) return
-                const at = new Date(fu.at).toISOString()
-                seller.updateLead(lead.id, { followUp: { at, note: fu.note || "Follow up", done: false } }, { type: "follow_up", text: `Reminder set for ${formatDateTime(at)}` })
-                setFu({ at: "", note: "" })
-                setPanel("none")
-                toast.add({ title: "Reminder set", description: "We'll notify you by SMS and in the panel.", type: "success" })
-              }}
-            >
+            <form className="space-y-3 border-t p-4" onSubmit={saveFollowUp}>
               <div className="grid gap-3 sm:grid-cols-2">
                 <input type="datetime-local" required value={fu.at} onChange={(e) => setFu({ ...fu, at: e.target.value })} className="field" aria-label="Follow-up date and time" />
                 <input value={fu.note} onChange={(e) => setFu({ ...fu, note: e.target.value })} placeholder="What to do, e.g. send lease deed" className="field" aria-label="Follow-up note" />
@@ -503,7 +537,7 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
         <div className="rounded-xl border">
           <div className="flex items-center justify-between px-4 py-3">
             <p className="flex items-center gap-2 text-sm font-semibold">
-              <CalendarPlusIcon className="size-4 text-success" /> Site visits
+              <TbCalendarPlus className="size-4 text-success" /> Site visits
             </p>
             {panel !== "visit" && (
               <button type="button" onClick={() => setPanel("visit")} className="text-xs font-semibold text-primary hover:underline dark:text-foreground">
@@ -520,19 +554,9 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
             </div>
           ))}
           {panel === "visit" && (
-            <form
-              className="space-y-3 border-t p-4"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!visit.date) return
-                seller.scheduleVisit({ leadId: lead.id, listingId: lead.listingId, projectId: lead.projectId, date: visit.date, slot: visit.slot, mode: visit.mode, attendees: visit.attendees })
-                setPanel("none")
-                setVisit({ ...visit, date: "" })
-                toast.add({ title: "Site visit scheduled", description: `Confirmation sent to ${lead.name} by SMS.`, type: "success" })
-              }}
-            >
+            <form className="space-y-3 border-t p-4" onSubmit={scheduleVisit}>
               <div className="grid gap-3 sm:grid-cols-3">
-                <input type="date" required min={new Date().toISOString().slice(0, 10)} value={visit.date} onChange={(e) => setVisit({ ...visit, date: e.target.value })} className="field" aria-label="Visit date" />
+                <input type="date" required min={localDate()} value={visit.date} onChange={(e) => setVisit({ ...visit, date: e.target.value })} className="field" aria-label="Visit date" />
                 <select value={visit.slot} onChange={(e) => setVisit({ ...visit, slot: e.target.value })} className="field" aria-label="Time slot">
                   {SLOTS.map((t) => (
                     <option key={t}>{t}</option>
@@ -548,7 +572,7 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
                   Cancel
                 </button>
                 <button type="submit" className={cn(btn.primary, btn.sm)}>
-                  Schedule & notify buyer
+                  Save visit
                 </button>
               </div>
             </form>
@@ -603,8 +627,9 @@ function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
   const empty = { name: "", phone: "", email: "", company: "", property: "", source: "phone" as LeadSource, type: "general" as EnquiryType, priority: "medium" as LeadPriority, message: "", budget: "" }
   const [f, setF] = useState(empty)
   const [err, setErr] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     const er: Record<string, string> = {}
     if (f.name.trim().length < 2) er.name = "Enter the buyer's name."
@@ -613,25 +638,32 @@ function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
     setErr(er)
     if (Object.keys(er).length) return
     const isProject = s.projects.some((p) => p.id === f.property)
-    const lead = seller.addLead({
-      name: f.name.trim(),
-      phone: f.phone,
-      email: f.email,
-      company: f.company || undefined,
-      buyerType: f.company ? "corporate" : "individual",
-      listingId: isProject ? undefined : f.property || undefined,
-      projectId: isProject ? f.property : undefined,
-      source: f.source,
-      type: f.type,
-      status: "new",
-      priority: f.priority,
-      message: f.message || "Added manually",
-      budget: Number(f.budget) || undefined,
-    })
-    toast.add({ title: "Lead added", description: lead.id, type: "success" })
-    setF(empty)
-    onClose()
-    onCreated(lead.id)
+    setBusy(true)
+    try {
+      const lead = await seller.addLead({
+        name: f.name.trim(),
+        phone: f.phone,
+        email: f.email,
+        company: f.company || undefined,
+        buyerType: f.company ? "corporate" : "individual",
+        listingId: isProject ? undefined : f.property || undefined,
+        projectId: isProject ? f.property : undefined,
+        source: f.source,
+        type: f.type,
+        priority: f.priority,
+        message: f.message,
+        budget: Number(f.budget) || undefined,
+      })
+      toast.add({ title: "Lead added", description: lead.code, type: "success" })
+      setF(empty)
+      onClose()
+      onCreated(lead.id)
+    } catch (error) {
+      if (error instanceof ApiError && error.fields) setErr(error.fields)
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -701,8 +733,8 @@ function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
           <button type="button" className={btn.outline} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className={btn.primary}>
-            <PlusIcon /> Add lead
+          <button type="submit" disabled={busy} className={btn.primary}>
+            <TbPlus /> Add lead
           </button>
         </div>
       </form>

@@ -1,13 +1,13 @@
 import Link from "next/link"
 import {
-  BadgeCheckIcon,
-  CameraIcon,
-  MapPinIcon,
-  RulerIcon,
-  SofaIcon,
-  TrendingUpIcon,
-  KeyRoundIcon,
-} from "lucide-react"
+  TbRosetteDiscountCheck,
+  TbCamera,
+  TbMapPin,
+  TbRuler2,
+  TbSofa,
+  TbTrendingUp,
+  TbKey,
+} from "react-icons/tb"
 
 import { CompareToggle, ShortlistButton } from "@/components/property/property-actions"
 import { PropertyImage } from "@/components/property/property-image"
@@ -49,12 +49,12 @@ function ImageBadges({ p }: { p: Property }) {
         )}
       </div>
       <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur">
-        <CameraIcon className="size-3" />
+        <TbCamera className="size-3" />
         {p.images.length}
       </div>
       {p.preLeased && (
         <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-success px-2.5 py-1 text-[0.7rem] font-semibold text-white shadow-sm">
-          <TrendingUpIcon className="size-3" />
+          <TbTrendingUp className="size-3" />
           {p.preLeased.roi}% yield
         </div>
       )}
@@ -99,7 +99,7 @@ export function PropertyCard({
           </Link>
         </h3>
         <p className="flex items-center gap-1 text-sm text-muted-foreground">
-          <MapPinIcon className="size-3.5 shrink-0" />
+          <TbMapPin className="size-3.5 shrink-0" />
           <span className="truncate">
             {p.locality}, {p.city}
           </span>
@@ -110,7 +110,7 @@ export function PropertyCard({
         </div>
         <div className="mt-auto flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
-            {p.verified && <BadgeCheckIcon className="size-3.5 text-success" />}
+            {p.verified && <TbRosetteDiscountCheck className="size-3.5 text-success" />}
             {p.poster.type} · {timeAgo(p.postedOn)}
           </span>
           {showCompare && <CompareToggle id={p.id} className="relative z-10" />}
@@ -150,7 +150,7 @@ export function PropertyListItem({ property: p }: { property: Property }) {
               </Link>
             </h3>
             <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-              <MapPinIcon className="size-3.5 shrink-0" />
+              <TbMapPin className="size-3.5 shrink-0" />
               {p.locality}, {p.city}
             </p>
           </div>
@@ -163,19 +163,19 @@ export function PropertyListItem({ property: p }: { property: Property }) {
         <dl className="grid grid-cols-3 divide-x rounded-xl border bg-muted/40 text-sm">
           <div className="px-3 py-2">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <RulerIcon className="size-3" /> Super area
+              <TbRuler2 className="size-3" /> Super area
             </dt>
             <dd className="font-semibold">{formatArea(p.areaSqft)}</dd>
           </div>
           <div className="px-3 py-2">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <SofaIcon className="size-3" /> Furnishing
+              <TbSofa className="size-3" /> Furnishing
             </dt>
             <dd className="truncate font-semibold">{p.furnishing}</dd>
           </div>
           <div className="px-3 py-2">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <KeyRoundIcon className="size-3" /> Status
+              <TbKey className="size-3" /> Status
             </dt>
             <dd className="truncate font-semibold">{p.possession}</dd>
           </div>
@@ -198,7 +198,7 @@ export function PropertyListItem({ property: p }: { property: Property }) {
             <span className="leading-tight">
               <span className="flex items-center gap-1 font-medium">
                 {p.poster.company ?? p.poster.name}
-                {p.poster.verified && <BadgeCheckIcon className="size-3.5 text-success" />}
+                {p.poster.verified && <TbRosetteDiscountCheck className="size-3.5 text-success" />}
               </span>
               <span className="text-xs text-muted-foreground">
                 {p.poster.type} · Posted {timeAgo(p.postedOn)}

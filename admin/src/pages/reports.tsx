@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { DownloadIcon } from "lucide-react"
+import { TbDownload, TbBuilding, TbCurrencyRupee, TbTarget, TbUsers } from "react-icons/tb"
 
 import { ColumnChart, DonutChart, HBarChart, Legend, PALETTE, ShareList, TrendChart } from "@/components/charts"
 import { btn, Card, CardHeader, Chip, PageHeader, StatCard, Table } from "@/components/shared"
@@ -8,14 +8,13 @@ import { dailySeries, monthlySeries } from "@/lib/mock-data"
 import { useAdmin } from "@/lib/store"
 import type { LeadSource, LeadStatus, OrderItemType } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { BuildingIcon, IndianRupeeIcon, TargetIcon, UsersIcon } from "lucide-react"
 
 const FUNNEL: LeadStatus[] = ["new", "contacted", "qualified", "site_visit_scheduled", "site_visit_done", "negotiation", "converted"]
 
 function ExportButton({ onClick }: { onClick: () => void }) {
   return (
     <button type="button" className={cn(btn.ghost, btn.sm)} onClick={onClick}>
-      <DownloadIcon />
+      <TbDownload />
       CSV
     </button>
   )
@@ -95,10 +94,10 @@ export function ReportsPage() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Revenue" value={formatINR(totalRevenue)} icon={IndianRupeeIcon} tone="success" delta={18.2} hint={`last ${months} months`} />
-        <StatCard label="Leads generated" value={formatNumber(totalLeads)} icon={TargetIcon} tone="brand" delta={11.4} />
-        <StatCard label="Lead conversion" value={formatPercent((totalConverted / totalLeads) * 100)} icon={TargetIcon} tone="info" hint={`${formatNumber(totalConverted)} deals closed`} />
-        <StatCard label="New users" value={formatNumber(newUsers)} icon={UsersIcon} delta={7.9} />
+        <StatCard label="Revenue" value={formatINR(totalRevenue)} icon={TbCurrencyRupee} tone="success" delta={18.2} hint={`last ${months} months`} />
+        <StatCard label="Leads generated" value={formatNumber(totalLeads)} icon={TbTarget} tone="brand" delta={11.4} />
+        <StatCard label="Lead conversion" value={formatPercent((totalConverted / totalLeads) * 100)} icon={TbTarget} tone="info" hint={`${formatNumber(totalConverted)} deals closed`} />
+        <StatCard label="New users" value={formatNumber(newUsers)} icon={TbUsers} delta={7.9} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
@@ -285,7 +284,7 @@ export function ReportsPage() {
 
       <Card className="mt-6 flex flex-wrap items-center gap-4 p-5">
         <span className="flex size-11 items-center justify-center rounded-xl bg-info-soft text-info">
-          <BuildingIcon className="size-5" />
+          <TbBuilding className="size-5" />
         </span>
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           Traffic and campaign data will also flow from Google Analytics 4, GTM and Meta Pixel once the production IDs are set in Settings → Integrations.

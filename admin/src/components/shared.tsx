@@ -1,5 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { Building2Icon, ChevronLeftIcon, ChevronRightIcon, SearchIcon, TrendingDownIcon, TrendingUpIcon, XIcon, type LucideIcon } from "lucide-react"
+import {
+  TbBuildings,
+  TbChevronLeft,
+  TbChevronRight,
+  TbSearch,
+  TbTrendingDown,
+  TbTrendingUp,
+  TbX,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -76,7 +85,7 @@ export function StatCard({
 }: {
   label: string
   value: ReactNode
-  icon: LucideIcon
+  icon: IconType
   delta?: number
   hint?: ReactNode
   tone?: Tone
@@ -93,7 +102,7 @@ export function StatCard({
       <div className="mt-1 flex items-center gap-1.5 text-xs">
         {delta !== undefined && (
           <span className={cn("inline-flex items-center gap-0.5 font-semibold", delta >= 0 ? "text-success" : "text-destructive")}>
-            {delta >= 0 ? <TrendingUpIcon className="size-3.5" /> : <TrendingDownIcon className="size-3.5" />}
+            {delta >= 0 ? <TbTrendingUp className="size-3.5" /> : <TbTrendingDown className="size-3.5" />}
             {Math.abs(delta)}%
           </span>
         )}
@@ -113,7 +122,7 @@ export function MiniStat({ label, value, className }: { label: string; value: Re
   )
 }
 
-export function EmptyState({ icon: Icon, title, body, action, className }: { icon: LucideIcon; title: string; body: string; action?: ReactNode; className?: string }) {
+export function EmptyState({ icon: Icon, title, body, action, className }: { icon: IconType; title: string; body: string; action?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex flex-col items-center rounded-xl border border-dashed bg-card px-6 py-14 text-center", className)}>
       <span className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
@@ -226,7 +235,7 @@ export function Field({
   )
 }
 
-export function Chip({ selected, onClick, children, icon: Icon, className }: { selected: boolean; onClick: () => void; children: ReactNode; icon?: LucideIcon; className?: string }) {
+export function Chip({ selected, onClick, children, icon: Icon, className }: { selected: boolean; onClick: () => void; children: ReactNode; icon?: IconType; className?: string }) {
   return (
     <button
       type="button"
@@ -320,11 +329,11 @@ export function Tabs<T extends string>({ value, onChange, items, className }: { 
 export function SearchInput({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
   return (
     <div className={cn("relative w-full sm:w-72", className)}>
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <TbSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="field pr-8 pl-9" />
       {value && (
         <button type="button" onClick={() => onChange("")} aria-label="Clear search" className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground">
-          <XIcon className="size-4" />
+          <TbX className="size-4" />
         </button>
       )}
     </div>
@@ -379,13 +388,13 @@ export function Pagination({ paged }: { paged: ReturnType<typeof usePaged> }) {
       </span>
       <div className="flex items-center gap-1">
         <button type="button" className={cn(btn.icon, "size-8")} disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">
-          <ChevronLeftIcon />
+          <TbChevronLeft />
         </button>
         <span className="px-2 font-medium text-foreground tabular-nums">
           {page} / {pages}
         </span>
         <button type="button" className={cn(btn.icon, "size-8")} disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">
-          <ChevronRightIcon />
+          <TbChevronRight />
         </button>
       </div>
     </div>
@@ -439,7 +448,7 @@ export function PropertyImage({ src, alt, className }: { src?: string; alt: stri
   if (!src || failed) {
     return (
       <div role="img" aria-label={alt} className={cn("flex items-center justify-center bg-gradient-to-br from-primary/85 to-navy text-white/40", className)}>
-        <Building2Icon className="size-1/3 max-h-10 max-w-10" />
+        <TbBuildings className="size-1/3 max-h-10 max-w-10" />
       </div>
     )
   }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { ArrowLeftIcon } from "lucide-react"
+import { TbArrowLeft } from "react-icons/tb"
 
 import { Button } from "@/components/ui/button"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
@@ -39,7 +39,7 @@ export function OtpStep({
   return (
     <div>
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" /> Change number
+        <TbArrowLeft className="size-4" /> Change number
       </button>
       <h1 className="mt-4 text-2xl font-bold">Enter verification code</h1>
       <p className="mt-1 text-muted-foreground">

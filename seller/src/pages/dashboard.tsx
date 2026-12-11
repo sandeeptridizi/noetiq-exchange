@@ -1,19 +1,19 @@
 import { Link } from "react-router"
 import {
-  AlertTriangleIcon,
-  ArrowRightIcon,
-  Building2Icon,
-  CalendarCheckIcon,
-  ClockIcon,
-  EyeIcon,
-  FileEditIcon,
-  PhoneCallIcon,
-  PlusIcon,
-  RocketIcon,
-  ShieldCheckIcon,
-  SparklesIcon,
-  UsersIcon,
-} from "lucide-react"
+  TbAlertTriangle,
+  TbArrowRight,
+  TbBuildings,
+  TbCalendarCheck,
+  TbClock,
+  TbEye,
+  TbFilePencil,
+  TbPhoneCall,
+  TbPlus,
+  TbRocket,
+  TbShieldCheck,
+  TbSparkles,
+  TbUsers,
+} from "react-icons/tb"
 
 import { Legend, TrendChart } from "@/components/charts"
 import {
@@ -38,9 +38,9 @@ import {
   LEAD_STATUS_LABELS,
   timeAgo,
 } from "@/lib/format"
-import { dailySeries } from "@/lib/mock-data"
 import { activeListingCount, currentPlan, useSeller } from "@/lib/store"
 import type { LeadStatus } from "@/lib/types"
+import { useAnalytics } from "@/lib/use-analytics"
 import { cn } from "@/lib/utils"
 
 const SERIES = [
@@ -56,11 +56,12 @@ export function DashboardPage() {
   const plan = currentPlan(s)
   const live = s.listings.filter((l) => l.status === "published")
   const hasData = s.listings.length > 0
-  const series = hasData ? dailySeries(14) : []
-  const views30 = live.reduce((a, l) => a + l.stats.views, 0)
+  const daily = useAnalytics(30).series
+  const series = daily.slice(-14)
+  const views30 = daily.reduce((a, d) => a + d.views, 0)
   const newLeads = s.leads.filter((l) => !isBefore(l.createdAt, -7 * 86_400_000)).length
   const upcoming = s.visits
-    .filter((v) => v.status === "requested" || v.status === "confirmed")
+    .filter((v) => ["requested", "confirmed", "rescheduled"].includes(v.status))
     .sort((a, b) => a.date.localeCompare(b.date))
   const followUps = s.leads
     .filter((l) => l.followUp && !l.followUp.done)
@@ -89,10 +90,10 @@ export function DashboardPage() {
         actions={
           <>
             <Link to="/leads" className={btn.outline}>
-              <UsersIcon /> View leads
+              <TbUsers /> View leads
             </Link>
             <Link to="/listings/new" className={btn.brand}>
-              <PlusIcon /> Post property
+              <TbPlus /> Post property
             </Link>
           </>
         }
@@ -101,7 +102,7 @@ export function DashboardPage() {
       {user.verification !== "verified" && (
         <div className="mb-6 flex flex-col gap-4 rounded-xl border border-brand/30 bg-brand-soft p-4 sm:flex-row sm:items-center">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
-            <ShieldCheckIcon className="size-5" />
+            <TbShieldCheck className="size-5" />
           </span>
           <div className="flex-1">
             <p className="font-semibold">
@@ -122,10 +123,10 @@ export function DashboardPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard label="Live listings" value={live.length} icon={Building2Icon} hint={`${activeListingCount(s)}/${plan.listings} plan slots used`} />
-            <StatCard label="Views · 30 days" value={formatNumber(views30)} icon={EyeIcon} delta={18} hint="vs last 30 days" tone="info" />
-            <StatCard label="New leads · 7 days" value={newLeads} icon={UsersIcon} delta={12} hint="vs previous week" tone="brand" />
-            <StatCard label="Upcoming site visits" value={upcoming.length} icon={CalendarCheckIcon} hint={upcoming[0] ? `Next ${formatDate(upcoming[0].date, { day: "numeric", month: "short" })}, ${upcoming[0].slot}` : "None scheduled"} tone="success" />
+            <StatCard label="Live listings" value={live.length} icon={TbBuildings} hint={`${activeListingCount(s)}/${plan.listings} plan slots used`} />
+            <StatCard label="Views · 30 days" value={formatNumber(views30)} icon={TbEye} hint="All listings" tone="info" />
+            <StatCard label="New leads · 7 days" value={newLeads} icon={TbUsers} hint="Received this week" tone="brand" />
+            <StatCard label="Upcoming site visits" value={upcoming.length} icon={TbCalendarCheck} hint={upcoming[0] ? `Next ${formatDate(upcoming[0].date, { day: "numeric", month: "short" })}, ${upcoming[0].slot}` : "None scheduled"} tone="success" />
           </div>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-3">
@@ -227,7 +228,7 @@ export function DashboardPage() {
                       <li key={l.id}>
                         <Link to={`/leads?lead=${l.id}`} className="flex gap-3 px-5 py-3 hover:bg-muted/50">
                           <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg", overdue ? "bg-destructive/10 text-destructive" : "bg-info-soft text-info")}>
-                            <PhoneCallIcon className="size-4" />
+                            <TbPhoneCall className="size-4" />
                           </span>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-semibold">{l.followUp!.note}</span>
@@ -261,7 +262,7 @@ export function DashboardPage() {
                   })}
                   {followUps.length + upcoming.length === 0 && (
                     <li className="flex items-center gap-2 px-5 py-6 text-sm text-muted-foreground">
-                      <ClockIcon className="size-4" /> Nothing scheduled. You're all caught up.
+                      <TbClock className="size-4" /> Nothing scheduled. You're all caught up.
                     </li>
                   )}
                 </ul>
@@ -282,7 +283,7 @@ export function DashboardPage() {
                             tone === "muted" && "bg-muted text-muted-foreground"
                           )}
                         >
-                          {tone === "muted" ? <FileEditIcon className="size-4" /> : <AlertTriangleIcon className="size-4" />}
+                          {tone === "muted" ? <TbFilePencil className="size-4" /> : <TbAlertTriangle className="size-4" />}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">{l.title}</span>
@@ -316,7 +317,7 @@ export function DashboardPage() {
                     <PropertyImage src={l.images[0]} alt={l.title} className="aspect-[16/9] w-full" />
                     {l.promotion && (
                       <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[0.65rem] font-bold text-white uppercase">
-                        <SparklesIcon className="size-3" /> {l.promotion.type}
+                        <TbSparkles className="size-3" /> {l.promotion.type}
                       </span>
                     )}
                   </div>
@@ -349,16 +350,16 @@ export function DashboardPage() {
           {plan.id !== "enterprise" && (
             <div className="mt-6 flex flex-col items-start gap-4 overflow-hidden rounded-xl bg-gradient-to-r from-navy to-primary p-6 text-white sm:flex-row sm:items-center">
               <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/10">
-                <RocketIcon className="size-6 text-brand" />
+                <TbRocket className="size-6 text-brand" />
               </span>
               <div className="flex-1">
                 <p className="font-heading text-lg font-bold">Boost a listing to the top of search</p>
                 <p className="text-sm text-white/70">
-                  Featured and Premium listings get up to 6× more views. You have {Math.max(0, plan.featuredCredits - s.subscription.featuredUsed)} boost credits left this month.
+                  Featured and Premium listings get up to 6× more views. You have {Math.max(0, plan.featuredCredits - s.subscription.featuredUsed)} boost credits left.
                 </p>
               </div>
               <Link to="/subscription?tab=boosts" className={cn(btn.brand, "bg-brand")}>
-                Boost a listing <ArrowRightIcon />
+                Boost a listing <TbArrowRight />
               </Link>
             </div>
           )}
@@ -370,12 +371,12 @@ export function DashboardPage() {
 
 function Onboarding({ sellerType }: { sellerType: string }) {
   const steps = [
-    { title: "Post your first property", body: "Takes about 5 minutes. Add photos for 3× more responses.", to: "/listings/new", cta: "Post property", icon: Building2Icon },
-    { title: "Verify your account", body: "Upload PAN and GST to earn the Verified Seller badge.", to: "/profile?tab=verification", cta: "Upload documents", icon: ShieldCheckIcon },
+    { title: "Post your first property", body: "Takes about 5 minutes. Add photos for 3× more responses.", to: "/listings/new", cta: "Post property", icon: TbBuildings },
+    { title: "Verify your account", body: "Upload PAN and GST to earn the Verified Seller badge.", to: "/profile?tab=verification", cta: "Upload documents", icon: TbShieldCheck },
     ...(sellerType !== "owner"
-      ? [{ title: "Add a project", body: "Track inventory by tower and floor, and link listings to it.", to: "/projects", cta: "Add project", icon: CalendarCheckIcon }]
+      ? [{ title: "Add a project", body: "Track inventory by tower and floor, and link listings to it.", to: "/projects", cta: "Add project", icon: TbCalendarCheck }]
       : []),
-    { title: "Pick a plan", body: "Start free with 2 listings or upgrade for more reach.", to: "/subscription", cta: "Compare plans", icon: RocketIcon },
+    { title: "Pick a plan", body: "Start free with 2 listings or upgrade for more reach.", to: "/subscription", cta: "Compare plans", icon: TbRocket },
   ]
   return (
     <>
@@ -398,7 +399,7 @@ function Onboarding({ sellerType }: { sellerType: string }) {
       </div>
       <EmptyState
         className="mt-6"
-        icon={UsersIcon}
+        icon={TbUsers}
         title="Your leads will show up here"
         body="Every enquiry, callback request and site visit request from buyers lands in your lead inbox with their verified phone number."
       />

@@ -1,47 +1,44 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import {
-  AlertCircleIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  BedDoubleIcon,
-  BriefcaseBusinessIcon,
-  Building2Icon,
-  CheckIcon,
-  CircleIcon,
-  FactoryIcon,
-  FileTextIcon,
-  ImagePlusIcon,
-  LandmarkIcon,
-  LayoutPanelLeftIcon,
-  LightbulbIcon,
-  MapIcon,
-  MapPinIcon,
-  PencilIcon,
-  SaveIcon,
-  SendIcon,
-  StarIcon,
-  StoreIcon,
-  Trash2Icon,
-  UploadIcon,
-  UsersIcon,
-  VideoIcon,
-  WandSparklesIcon,
-  WarehouseIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbAlertCircle,
+  TbArrowLeft,
+  TbArrowRight,
+  TbBed,
+  TbBriefcase2,
+  TbBuildings,
+  TbCheck,
+  TbCircle,
+  TbBuildingFactory2,
+  TbFileText,
+  TbPhotoPlus,
+  TbBuildingBank,
+  TbLayoutSidebar,
+  TbBulb,
+  TbMap,
+  TbMapPin,
+  TbPencil,
+  TbDeviceFloppy,
+  TbSend,
+  TbStar,
+  TbBuildingStore,
+  TbTrash,
+  TbUpload,
+  TbUsers,
+  TbVideo,
+  TbWand,
+  TbBuildingWarehouse,
+  TbX,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { btn, Card, Chip, EmptyState, Field, Progress, PropertyImage } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import {
-  AMENITIES,
   CATEGORY_LABELS,
-  CITIES,
   formatArea,
   formatINR,
   FURNISHING_LABELS,
-  LOCALITIES,
   OWNERSHIP_LABELS,
   POSSESSION_LABELS,
   pricePerSqft,
@@ -49,8 +46,8 @@ import {
 } from "@/lib/format"
 import { compressImage } from "@/lib/image"
 import { listingChecks, listingScore, scoreTone } from "@/lib/listing-score"
-import { IMAGE_POOL } from "@/lib/mock-data"
-import { activeListingCount, currentPlan, seller, uid, useSeller } from "@/lib/store"
+import { activeListingCount, ApiError, currentPlan, seller, useSeller } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { Category, Furnishing, Listing, MediaFile, Ownership, Possession, Transaction } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -64,23 +61,24 @@ const STEPS = [
   { key: "review", title: "Review & submit", hint: "Check and publish" },
 ] as const
 
-const CATEGORY_ICONS: Record<Category, LucideIcon> = {
-  office: Building2Icon,
-  retail: StoreIcon,
-  warehouse: WarehouseIcon,
-  industrial: FactoryIcon,
-  land: MapIcon,
-  coworking: UsersIcon,
-  showroom: LayoutPanelLeftIcon,
-  hospitality: BedDoubleIcon,
+const CATEGORY_ICONS: Record<Category, IconType> = {
+  office: TbBuildings,
+  retail: TbBuildingStore,
+  warehouse: TbBuildingWarehouse,
+  industrial: TbBuildingFactory2,
+  land: TbMap,
+  coworking: TbUsers,
+  showroom: TbLayoutSidebar,
+  hospitality: TbBed,
 }
 
-const TX_ICONS: Record<Transaction, LucideIcon> = { sale: LandmarkIcon, lease: BriefcaseBusinessIcon, rent: FileTextIcon }
+const TX_ICONS: Record<Transaction, IconType> = { sale: TbBuildingBank, lease: TbBriefcase2, rent: TbFileText }
 
-function blankListing(id: string, city: string): Listing {
+function blankListing(city: string): Listing {
   const now = new Date().toISOString()
   return {
-    id,
+    id: "",
+    code: "",
     title: "",
     category: "office",
     transaction: "lease",
@@ -112,6 +110,25 @@ function blankListing(id: string, city: string): Listing {
 }
 
 type Errors = Partial<Record<string, string>>
+
+/** Which step shows a field the server rejected. */
+const FIELD_STEPS: Record<string, number> = {
+  title: 0,
+  city: 1,
+  locality: 1,
+  address: 1,
+  areaSqft: 2,
+  carpetSqft: 2,
+  floor: 2,
+  totalFloors: 2,
+  possessionDate: 2,
+  price: 3,
+  tenant: 3,
+  monthlyRent: 3,
+  images: 4,
+  videoUrl: 4,
+  description: 5,
+}
 
 function validate(step: number, f: Listing): Errors {
   const e: Errors = {}
@@ -154,11 +171,12 @@ export function ListingFormPage() {
   const s = useSeller()
   const navigate = useNavigate()
   const existing = id ? s.listings.find((l) => l.id === id) : undefined
-  const [form, setForm] = useState<Listing>(() => existing ?? blankListing(`NX-${10500 + Math.floor(Math.random() * 400)}`, s.user?.city ?? "Hyderabad"))
+  const [form, setForm] = useState<Listing>(() => existing ?? blankListing(s.user?.city || s.meta.cities[0]?.name || ""))
   const [step, setStep] = useState(0)
   const [maxStep, setMaxStep] = useState(existing ? STEPS.length - 1 : 0)
   const [errors, setErrors] = useState<Errors>({})
   const [agree, setAgree] = useState(false)
+  const [saving, setSaving] = useState(false)
   const topRef = useRef<HTMLDivElement>(null)
 
   const plan = currentPlan(s)
@@ -174,7 +192,7 @@ export function ListingFormPage() {
   if (id && !existing) {
     return (
       <EmptyState
-        icon={Building2Icon}
+        icon={TbBuildings}
         title="Listing not found"
         body="It may have been deleted. Go back to your listings to continue."
         action={
@@ -207,13 +225,33 @@ export function ListingFormPage() {
     setMaxStep((m) => Math.max(m, next))
   }
 
-  function saveDraft() {
-    seller.saveListing(form, false)
+  /** Saves once at a time; a second click must not create a duplicate listing. */
+  async function persist(submitting: boolean) {
+    setSaving(true)
+    try {
+      return await seller.saveListing(form, submitting)
+    } catch (error) {
+      if (error instanceof ApiError && error.fields) {
+        const first = Object.keys(error.fields).find((k) => k in FIELD_STEPS)
+        if (first) {
+          setStep(FIELD_STEPS[first])
+          setErrors(error.fields)
+        }
+      }
+      toastError(error)
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function saveDraft() {
+    if (!(await persist(false))) return
     toast.add({ title: "Draft saved", description: "Finish it any time from My listings.", type: "success", timeout: 2500 })
     navigate("/listings?status=draft")
   }
 
-  function submit() {
+  async function submit() {
     for (let i = 0; i < STEPS.length - 1; i++) {
       const e = validate(i, form)
       if (Object.keys(e).length) {
@@ -228,11 +266,11 @@ export function ListingFormPage() {
       return
     }
     if (overQuota) {
+      if (!(await persist(false))) return
       toast.add({ title: "Plan limit reached", description: `Saved as draft. Upgrade to publish more than ${plan.listings} listings.`, type: "warning" })
-      seller.saveListing(form, false)
       return navigate("/subscription")
     }
-    seller.saveListing(form, true)
+    if (!(await persist(true))) return
     toast.add({ title: existing ? "Changes submitted for review" : "Property submitted for review", description: "We verify listings within 24 hours. You'll be notified once it's live.", type: "success", timeout: 4000 })
     navigate("/listings?status=pending_approval")
   }
@@ -244,21 +282,21 @@ export function ListingFormPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link to="/listings" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeftIcon className="size-4" /> My listings
+            <TbArrowLeft className="size-4" /> My listings
           </Link>
           <h1 className="mt-1 text-2xl font-bold sm:text-[1.65rem]">{existing ? "Edit listing" : "Post your property"}</h1>
           <p className="text-sm text-muted-foreground">
-            {existing ? `ID ${existing.id} · edits to a live listing are re-verified before going live.` : "Free to post. Takes about 5 minutes."}
+            {existing ? `ID ${existing.code} · edits to a live listing are re-verified before going live.` : "Free to post. Takes about 5 minutes."}
           </p>
         </div>
-        <button type="button" onClick={saveDraft} className={btn.outline}>
-          <SaveIcon /> Save draft
+        <button type="button" onClick={() => void saveDraft()} disabled={saving} className={btn.outline}>
+          <TbDeviceFloppy /> Save draft
         </button>
       </div>
 
       {existing?.status === "rejected" && existing.rejectionReason && (
         <div className="mb-6 flex gap-3 rounded-xl border border-destructive/25 bg-destructive/5 p-4 text-sm">
-          <AlertCircleIcon className="mt-0.5 size-5 shrink-0 text-destructive" />
+          <TbAlertCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
           <div>
             <p className="font-semibold text-destructive">Our review team needs changes</p>
             <p className="mt-0.5">{existing.rejectionReason}</p>
@@ -293,7 +331,7 @@ export function ListingFormPage() {
                         step === i ? "border-primary bg-primary text-primary-foreground" : done ? "border-success bg-success text-white" : "border-border bg-card text-muted-foreground"
                       )}
                     >
-                      {done && step !== i ? <CheckIcon className="size-4" /> : i + 1}
+                      {done && step !== i ? <TbCheck className="size-4" /> : i + 1}
                     </span>
                     <span>
                       <span className={cn("block text-sm font-semibold whitespace-nowrap", step !== i && "text-foreground/80")}>{st.title}</span>
@@ -320,23 +358,23 @@ export function ListingFormPage() {
               {step === 1 && <LocationStep form={form} upd={upd} errors={errors} />}
               {step === 2 && <DetailsStep form={form} upd={upd} errors={errors} />}
               {step === 3 && <PricingStep form={form} upd={upd} setForm={setForm} errors={errors} />}
-              {step === 4 && <MediaStep form={form} upd={upd} errors={errors} />}
+              {step === 4 && <MediaStep form={form} upd={upd} setForm={setForm} errors={errors} />}
               {step === 5 && <AmenitiesStep form={form} upd={upd} errors={errors} />}
               {step === 6 && <ReviewStep form={form} onEdit={setStep} agree={agree} setAgree={(v) => { setAgree(v); setErrors({}) }} error={errors.agree} overQuota={overQuota} />}
             </div>
             <div className="sticky bottom-0 flex items-center justify-between gap-3 rounded-b-xl border-t bg-card/95 px-5 py-4 backdrop-blur sm:px-6">
               <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className={btn.ghost}>
-                <ArrowLeftIcon /> Back
+                <TbArrowLeft /> Back
               </button>
               <div className="flex items-center gap-2">
                 <span className="hidden text-xs text-muted-foreground sm:block">Quality {score}%</span>
                 {isLast ? (
-                  <button type="button" onClick={submit} className={btn.brand}>
-                    <SendIcon /> {existing?.status === "published" ? "Submit changes" : "Submit for review"}
+                  <button type="button" onClick={() => void submit()} disabled={saving} className={btn.brand}>
+                    <TbSend /> {existing?.status === "published" ? "Submit changes" : "Submit for review"}
                   </button>
                 ) : (
                   <button type="button" onClick={() => go(step + 1)} className={btn.primary}>
-                    Continue <ArrowRightIcon />
+                    Continue <TbArrowRight />
                   </button>
                 )}
               </div>
@@ -358,7 +396,7 @@ export function ListingFormPage() {
               <ul className="mt-4 space-y-2">
                 {listingChecks(form).map((c) => (
                   <li key={c.label} className="flex items-center gap-2 text-sm">
-                    {c.done ? <CheckIcon className="size-4 shrink-0 text-success" /> : <CircleIcon className="size-4 shrink-0 text-muted-foreground/50" />}
+                    {c.done ? <TbCheck className="size-4 shrink-0 text-success" /> : <TbCircle className="size-4 shrink-0 text-muted-foreground/50" />}
                     <span className={cn(c.done ? "text-muted-foreground line-through decoration-muted-foreground/40" : "text-foreground")}>{c.label}</span>
                     <span className="ml-auto text-xs text-muted-foreground">+{c.weight}</span>
                   </li>
@@ -367,7 +405,7 @@ export function ListingFormPage() {
             </Card>
             <Card className="bg-info-soft/60 p-5">
               <p className="flex items-center gap-2 text-sm font-semibold text-info">
-                <LightbulbIcon className="size-4" /> Tip
+                <TbBulb className="size-4" /> Tip
               </p>
               <p className="mt-1 text-sm text-foreground/80">{TIPS[STEPS[step].key]}</p>
             </Card>
@@ -523,7 +561,7 @@ function BasicStep({ form, upd, setForm, errors }: StepProps & { setForm: React.
         <div className="flex gap-2">
           <input id="title" value={form.title} maxLength={90} aria-invalid={!!errors.title} onChange={(e) => upd("title", e.target.value)} placeholder="e.g. Grade A office floor near HITEC City metro" className="field" />
           <button type="button" onClick={suggest} className={cn(btn.outline, "shrink-0")} title="Suggest a title from your details">
-            <WandSparklesIcon /> <span className="hidden sm:inline">Suggest</span>
+            <TbWand /> <span className="hidden sm:inline">Suggest</span>
           </button>
         </div>
       </Field>
@@ -533,14 +571,14 @@ function BasicStep({ form, upd, setForm, errors }: StepProps & { setForm: React.
 
 function LocationStep({ form, upd, errors }: StepProps) {
   const s = useSeller()
-  const localities = LOCALITIES[form.city] ?? []
+  const localities = s.meta.cities.find((c) => c.name === form.city)?.localities ?? []
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="City" htmlFor="city" required error={errors.city}>
           <select id="city" value={form.city} onChange={(e) => { upd("city", e.target.value); upd("locality", "") }} className="field">
-            {CITIES.map((c) => (
-              <option key={c}>{c}</option>
+            {s.meta.cities.map((c) => (
+              <option key={c.name}>{c.name}</option>
             ))}
           </select>
         </Field>
@@ -594,7 +632,7 @@ function LocationStep({ form, upd, errors }: StepProps) {
         <input id="landmark" value={form.landmark ?? ""} onChange={(e) => upd("landmark", e.target.value)} className="field" placeholder="e.g. Opposite Cyber Towers, 400 m from metro" />
       </Field>
       <div className="flex items-center gap-3 rounded-xl border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">
-        <MapPinIcon className="size-5 shrink-0 text-brand" />
+        <TbMapPin className="size-5 shrink-0 text-brand" />
         <span>
           <span className="font-medium text-foreground">{[form.address, form.locality, form.city].filter(Boolean).join(", ") || "Your address"}</span>
           <br />
@@ -743,7 +781,7 @@ function PricingStep({ form, upd, setForm, errors }: StepProps & { setForm: Reac
       )}
 
       <div className="flex gap-3 rounded-xl bg-muted/60 p-4 text-sm">
-        <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-brand" />
+        <TbBulb className="mt-0.5 size-4 shrink-0 text-brand" />
         <p className="text-muted-foreground">
           Similar {form.category === "office" ? "offices" : "properties"} in <b className="text-foreground">{form.locality || form.city}</b> are listed at{" "}
           <b className="text-foreground">{sale ? "₹9,500–12,800/sq.ft" : "₹65–90/sq.ft/mo"}</b>. Pricing in this range gets the most enquiries.
@@ -753,9 +791,10 @@ function PricingStep({ form, upd, setForm, errors }: StepProps & { setForm: Reac
   )
 }
 
-function MediaStep({ form, upd, errors }: StepProps) {
+function MediaStep({ form, upd, setForm, errors }: StepProps & { setForm: React.Dispatch<React.SetStateAction<Listing>> }) {
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const photoInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [fileKind, setFileKind] = useState<MediaFile["kind"]>("brochure")
@@ -766,21 +805,34 @@ function MediaStep({ form, upd, errors }: StepProps) {
     if (!list.length) return
     if (room <= 0) return toast.add({ title: "Photo limit reached", description: "You can add up to 20 photos.", type: "warning" })
     setBusy(true)
-    try {
-      const urls = await Promise.all(list.slice(0, room).map((f) => compressImage(f)))
-      upd("images", [...form.images, ...urls])
-    } catch {
-      toast.add({ title: "Some photos couldn't be read", type: "error" })
-    } finally {
-      setBusy(false)
+    // One at a time, so a failure keeps the photos already uploaded, in order.
+    for (const file of list.slice(0, room)) {
+      try {
+        const blob = await compressImage(file)
+        const { url } = await seller.upload(blob, `${file.name.replace(/\.\w+$/, "")}.jpg`, "image")
+        setForm((f) => ({ ...f, images: [...f.images, url] }))
+      } catch (error) {
+        toastError(error)
+      }
     }
+    setBusy(false)
   }
 
-  function addFiles(files: FileList) {
-    const added: MediaFile[] = Array.from(files).map((f) => ({ id: uid("F"), name: f.name, sizeKb: Math.round(f.size / 1024), kind: fileKind }))
-    const tooBig = added.find((f) => f.sizeKb > 20_480)
-    if (tooBig) return toast.add({ title: `${tooBig.name} is over 20 MB`, type: "error" })
-    upd("files", [...form.files, ...added])
+  async function addFiles(files: FileList) {
+    const list = Array.from(files)
+    const tooBig = list.find((f) => f.size > 10 * 1024 * 1024)
+    if (tooBig) return toast.add({ title: `${tooBig.name} is over 10 MB`, type: "error" })
+    setUploading(true)
+    for (const file of list.slice(0, 10 - form.files.length)) {
+      try {
+        const uploaded = await seller.upload(file, file.name, "document")
+        const added: MediaFile = { id: uploaded.url, name: file.name.slice(0, 200), sizeKb: uploaded.sizeKb, kind: fileKind, url: uploaded.url }
+        setForm((f) => ({ ...f, files: [...f.files, added] }))
+      } catch (error) {
+        toastError(error)
+      }
+    }
+    setUploading(false)
   }
 
   const move = (i: number, to: number) => {
@@ -802,7 +854,7 @@ function MediaStep({ form, upd, errors }: StepProps) {
           onDrop={(e) => {
             e.preventDefault()
             setDragging(false)
-            addPhotos(e.dataTransfer.files)
+            if (!busy) void addPhotos(e.dataTransfer.files)
           }}
           className={cn(
             "flex flex-col items-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition",
@@ -810,23 +862,26 @@ function MediaStep({ form, upd, errors }: StepProps) {
           )}
         >
           <span className="flex size-12 items-center justify-center rounded-full bg-card shadow-sm">
-            <ImagePlusIcon className="size-6 text-brand" />
+            <TbPhotoPlus className="size-6 text-brand" />
           </span>
-          <p className="mt-3 font-semibold">{busy ? "Processing photos…" : "Drag photos here"}</p>
+          <p className="mt-3 font-semibold">{busy ? "Uploading photos…" : "Drag photos here"}</p>
           <p className="text-sm text-muted-foreground">or</p>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             <button type="button" onClick={() => photoInput.current?.click()} className={btn.primary} disabled={busy}>
-              <UploadIcon /> Choose photos
-            </button>
-            <button
-              type="button"
-              onClick={() => upd("images", Array.from(new Set([...form.images, ...IMAGE_POOL[form.category]])))}
-              className={btn.outline}
-            >
-              Use sample photos
+              <TbUpload /> Choose photos
             </button>
           </div>
-          <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addPhotos(e.target.files)} />
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              const input = e.target
+              if (input.files) void addPhotos(input.files).finally(() => (input.value = ""))
+            }}
+          />
         </div>
         {errors.images && <p className="mt-2 text-xs font-medium text-destructive">{errors.images}</p>}
 
@@ -844,11 +899,11 @@ function MediaStep({ form, upd, errors }: StepProps) {
                   <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/70 p-1.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                     {i > 0 && (
                       <button type="button" onClick={() => move(i, 0)} className="rounded bg-white/90 p-1 text-foreground" title="Make cover photo" aria-label="Make cover photo">
-                        <StarIcon className="size-3.5" />
+                        <TbStar className="size-3.5" />
                       </button>
                     )}
                     <button type="button" onClick={() => upd("images", form.images.filter((_, j) => j !== i))} className="rounded bg-white/90 p-1 text-destructive" title="Remove" aria-label={`Remove photo ${i + 1}`}>
-                      <Trash2Icon className="size-3.5" />
+                      <TbTrash className="size-3.5" />
                     </button>
                   </div>
                 </li>
@@ -860,36 +915,46 @@ function MediaStep({ form, upd, errors }: StepProps) {
 
       <Field label="Video walkthrough" htmlFor="video" hint="YouTube or Vimeo link. Listings with video get 2× longer views.">
         <div className="relative">
-          <VideoIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <TbVideo className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input id="video" type="url" value={form.videoUrl ?? ""} onChange={(e) => upd("videoUrl", e.target.value || undefined)} placeholder="https://youtube.com/watch?v=…" className="field pl-9" />
         </div>
       </Field>
 
-      <Section title="Brochure, floor plans & documents" hint="PDF, up to 20 MB each. Ownership documents are only seen by our verification team.">
+      <Section title="Brochure, floor plans & documents" hint="PDF or image, up to 10 MB each, 10 files at most.">
         <div className="flex flex-wrap items-center gap-2">
           <select value={fileKind} onChange={(e) => setFileKind(e.target.value as MediaFile["kind"])} className="field w-auto" aria-label="Document type">
             <option value="brochure">Brochure</option>
             <option value="floor_plan">Floor plan</option>
-            <option value="document">Ownership / tax document (private)</option>
+            <option value="document">Ownership / tax document</option>
           </select>
-          <button type="button" onClick={() => fileInput.current?.click()} className={btn.outline}>
-            <UploadIcon /> Upload file
+          <button type="button" onClick={() => fileInput.current?.click()} disabled={uploading || form.files.length >= 10} className={btn.outline}>
+            <TbUpload /> {uploading ? "Uploading…" : "Upload file"}
           </button>
-          <input ref={fileInput} type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".pdf,image/png,image/jpeg,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              const input = e.target
+              if (input.files) void addFiles(input.files).finally(() => (input.value = ""))
+            }}
+          />
         </div>
         {form.files.length > 0 && (
           <ul className="mt-3 divide-y rounded-lg border">
             {form.files.map((f) => (
               <li key={f.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <FileTextIcon className="size-5 shrink-0 text-destructive/80" />
+                <TbFileText className="size-5 shrink-0 text-destructive/80" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{f.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {{ brochure: "Brochure", floor_plan: "Floor plan", document: "Private document" }[f.kind]} · {(f.sizeKb / 1024).toFixed(1)} MB
+                    {{ brochure: "Brochure", floor_plan: "Floor plan", document: "Ownership document" }[f.kind]} · {(f.sizeKb / 1024).toFixed(1)} MB
                   </span>
                 </span>
                 <button type="button" onClick={() => upd("files", form.files.filter((x) => x.id !== f.id))} className={btn.icon} aria-label={`Remove ${f.name}`}>
-                  <XIcon />
+                  <TbX />
                 </button>
               </li>
             ))}
@@ -902,6 +967,7 @@ function MediaStep({ form, upd, errors }: StepProps) {
 
 function AmenitiesStep({ form, upd, errors }: StepProps) {
   const [hl, setHl] = useState("")
+  const { amenities } = useSeller().meta
   const toggle = (a: string) => upd("amenities", form.amenities.includes(a) ? form.amenities.filter((x) => x !== a) : [...form.amenities, a])
   const addHl = () => {
     const v = hl.trim()
@@ -921,14 +987,14 @@ function AmenitiesStep({ form, upd, errors }: StepProps) {
     upd("description", bits.filter(Boolean).join(" ").replace(/\s+/g, " ").trim())
   }
   const relevant = form.category === "warehouse" || form.category === "industrial"
-    ? ["Loading dock", "Truck parking", "Power backup", "24x7 security", "Fire safety", "CCTV", "Washrooms", ...AMENITIES]
-    : AMENITIES
+    ? ["Loading dock", "Truck parking", "Power backup", "24x7 security", "Fire safety", "CCTV", "Washrooms", ...amenities]
+    : amenities
   return (
     <>
       <Section title="Amenities" hint={`${form.amenities.length} selected · pick everything the property has`}>
         <div className="flex flex-wrap gap-2">
           {Array.from(new Set(relevant)).map((a) => (
-            <Chip key={a} selected={form.amenities.includes(a)} onClick={() => toggle(a)} icon={form.amenities.includes(a) ? CheckIcon : undefined}>
+            <Chip key={a} selected={form.amenities.includes(a)} onClick={() => toggle(a)} icon={form.amenities.includes(a) ? TbCheck : undefined}>
               {a}
             </Chip>
           ))}
@@ -961,7 +1027,7 @@ function AmenitiesStep({ form, upd, errors }: StepProps) {
               <li key={h} className="inline-flex items-center gap-1 rounded-full bg-brand-soft py-1 pr-1 pl-3 text-sm font-medium text-brand">
                 {h}
                 <button type="button" onClick={() => upd("highlights", form.highlights.filter((x) => x !== h))} className="rounded-full p-0.5 hover:bg-brand/15" aria-label={`Remove ${h}`}>
-                  <XIcon className="size-3.5" />
+                  <TbX className="size-3.5" />
                 </button>
               </li>
             ))}
@@ -976,7 +1042,7 @@ function AmenitiesStep({ form, upd, errors }: StepProps) {
               Description <span className="text-destructive">*</span>
             </span>
             <button type="button" onClick={draft} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-foreground">
-              <WandSparklesIcon className="size-3.5" /> Write it for me
+              <TbWand className="size-3.5" /> Write it for me
             </button>
           </span>
         }
@@ -1093,7 +1159,7 @@ function ReviewStep({
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold">{r.title}</p>
               <button type="button" onClick={() => onEdit(r.step)} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-foreground">
-                <PencilIcon className="size-3" /> Edit
+                <TbPencil className="size-3" /> Edit
               </button>
             </div>
             <dl className="mt-2 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
@@ -1110,7 +1176,7 @@ function ReviewStep({
 
       {overQuota && (
         <div className="flex gap-3 rounded-xl border border-brand/30 bg-brand-soft p-4 text-sm">
-          <AlertCircleIcon className="mt-0.5 size-5 shrink-0 text-brand" />
+          <TbAlertCircle className="mt-0.5 size-5 shrink-0 text-brand" />
           <p>
             You've used every active listing slot on your plan. Submitting saves this as a draft.{" "}
             <Link to="/subscription" className="font-semibold underline">

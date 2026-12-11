@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { GitCompareArrowsIcon, PlusIcon, XIcon } from "lucide-react"
+import { TbGitCompare, TbPlus, TbX } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
 import { getPropertySync } from "@/lib/api"
@@ -26,7 +26,7 @@ export function CompareTray() {
       <div className="mx-auto flex max-w-5xl items-center gap-3 rounded-2xl border bg-card/95 p-3 shadow-2xl shadow-primary/15 backdrop-blur-md">
         <div className="hidden items-center gap-2 pl-1 md:flex">
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <GitCompareArrowsIcon className="size-5" />
+            <TbGitCompare className="size-5" />
           </span>
           <div className="leading-tight">
             <p className="text-sm font-semibold">Compare</p>
@@ -53,7 +53,7 @@ export function CompareTray() {
                 onClick={() => buyer.toggleCompare(p.id)}
                 className="absolute top-1 right-1 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <XIcon className="size-3.5" />
+                <TbX className="size-3.5" />
               </button>
             </div>
           ))}
@@ -63,7 +63,7 @@ export function CompareTray() {
               href="/search"
               className="hidden w-32 shrink-0 items-center justify-center gap-1 rounded-xl border border-dashed text-xs text-muted-foreground hover:border-primary hover:text-primary sm:flex"
             >
-              <PlusIcon className="size-3.5" /> Add property
+              <TbPlus className="size-3.5" /> Add property
             </Link>
           ))}
         </div>

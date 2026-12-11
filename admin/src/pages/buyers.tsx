@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router"
-import { BanIcon, DownloadIcon, MailIcon, PauseCircleIcon, PhoneIcon, PlayCircleIcon } from "lucide-react"
+import { TbBan, TbDownload, TbMail, TbPlayerPause, TbPhone, TbPlayerPlay } from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { AccountBadge, LeadBadge } from "@/components/badges"
@@ -60,7 +60,7 @@ export function BuyersPage() {
               ])
             }
           >
-            <DownloadIcon />
+            <TbDownload />
             Export
           </button>
         }
@@ -123,10 +123,10 @@ export function BuyersPage() {
                   actions={
                     b.status === "active"
                       ? [
-                          { label: "Suspend", icon: PauseCircleIcon, onSelect: () => setStatusOf(b, "suspended"), danger: true },
-                          { label: "Block", icon: BanIcon, onSelect: () => setStatusOf(b, "blocked"), danger: true },
+                          { label: "Suspend", icon: TbPlayerPause, onSelect: () => setStatusOf(b, "suspended"), danger: true },
+                          { label: "Block", icon: TbBan, onSelect: () => setStatusOf(b, "blocked"), danger: true },
                         ]
-                      : [{ label: "Reactivate", icon: PlayCircleIcon, onSelect: () => setStatusOf(b, "active") }]
+                      : [{ label: "Reactivate", icon: TbPlayerPlay, onSelect: () => setStatusOf(b, "active") }]
                   }
                 />
               </td>
@@ -151,17 +151,17 @@ export function BuyersPage() {
             open.status === "active" ? (
               <>
                 <button type="button" className={cn(btn.outline, "flex-1")} onClick={() => setStatusOf(open, "suspended")}>
-                  <PauseCircleIcon />
+                  <TbPlayerPause />
                   Suspend
                 </button>
                 <button type="button" className={cn(btn.outline, "flex-1 text-destructive")} onClick={() => setStatusOf(open, "blocked")}>
-                  <BanIcon />
+                  <TbBan />
                   Block
                 </button>
               </>
             ) : (
               <button type="button" className={cn(btn.primary, "flex-1")} onClick={() => setStatusOf(open, "active")}>
-                <PlayCircleIcon />
+                <TbPlayerPlay />
                 Reactivate
               </button>
             )
@@ -192,14 +192,14 @@ function BuyerDetail({ b }: { b: Buyer }) {
             [
               "Email",
               <a key="e" href={`mailto:${b.email}`} className="inline-flex items-center gap-1 hover:underline">
-                <MailIcon className="size-3.5" />
+                <TbMail className="size-3.5" />
                 {b.email}
               </a>,
             ],
             [
               "Phone",
               <a key="p" href={`tel:+91${b.phone}`} className="inline-flex items-center gap-1 hover:underline">
-                <PhoneIcon className="size-3.5" />
+                <TbPhone className="size-3.5" />
                 {formatPhone(b.phone)}
               </a>,
             ],

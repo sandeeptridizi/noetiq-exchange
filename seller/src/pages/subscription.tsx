@@ -1,41 +1,43 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import {
-  BadgeCheckIcon,
-  BuildingIcon,
-  CheckIcon,
-  CircleCheckBigIcon,
-  CreditCardIcon,
-  DownloadIcon,
-  LandmarkIcon,
-  Loader2Icon,
-  LockIcon,
-  ReceiptIcon,
-  RocketIcon,
-  SmartphoneIcon,
-  SparklesIcon,
-  TicketPercentIcon,
-  XIcon,
-} from "lucide-react"
+  TbRosetteDiscountCheck,
+  TbBuilding,
+  TbCheck,
+  TbCircleCheck,
+  TbCreditCard,
+  TbDownload,
+  TbBuildingBank,
+  TbLoader2,
+  TbLock,
+  TbReceipt,
+  TbRocket,
+  TbDeviceMobile,
+  TbSparkles,
+  TbTicket,
+  TbX,
+} from "react-icons/tb"
 
 import { Modal } from "@/components/modal"
 import { btn, Card, CardHeader, EmptyState, PageHeader, Progress, PropertyImage, Tabs, Toggle } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { daysUntil, formatDate, formatRupees, PROMOTION_LABELS } from "@/lib/format"
-import { BOOST_PACKS, CYCLE_DISCOUNT, PLANS } from "@/lib/mock-data"
-import { activeListingCount, COUPONS, currentPlan, planPrice, seller, useSeller } from "@/lib/store"
-import type { BillingCycle, Invoice, Plan, PromotionType, SellerProfile } from "@/lib/types"
+import { activeListingCount, currentPlan, errorMessage, seller, useSeller } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
+import type { BillingCycle, Invoice, PaymentMethod, Plan, PromotionType, Purchase, Quote, SellerProfile } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type Tab = "plans" | "boosts" | "billing"
 
+/** What was picked; the server prices it. */
 type Order = {
   description: string
   amount: number
-  planId?: string
-  cycle?: BillingCycle
-  boost?: { listingId: string; type: PromotionType }
+  purchase: Purchase
 }
+
+const CYCLE_MONTHS: Record<BillingCycle, number> = { monthly: 1, quarterly: 3, yearly: 12 }
+const METHOD_LABELS: Record<string, string> = { upi: "UPI", card: "Card", netbanking: "Netbanking" }
 
 const CYCLES: { v: BillingCycle; label: string }[] = [
   { v: "monthly", label: "Monthly" },
@@ -53,7 +55,8 @@ export function SubscriptionPage() {
   const plan = currentPlan(s)
   const used = activeListingCount(s)
   const credits = Math.max(0, plan.featuredCredits - s.subscription.featuredUsed)
-  const days = daysUntil(s.subscription.expiresAt)
+  const { expiresAt } = s.subscription
+  const days = expiresAt ? daysUntil(expiresAt) : null
 
   return (
     <>
@@ -66,9 +69,9 @@ export function SubscriptionPage() {
             <p className="mt-1 font-heading text-2xl font-bold">{plan.name}</p>
             <p className="text-sm text-white/75">
               {plan.monthly ? `${CYCLES.find((c) => c.v === s.subscription.cycle)?.label} billing` : "Free forever"} ·{" "}
-              {days > 0 ? `renews ${formatDate(s.subscription.expiresAt)}` : "expired"}
+              {days === null ? "No expiry" : days > 0 ? `valid until ${formatDate(expiresAt!)}` : "expired"}
             </p>
-            {days <= 10 && days > 0 && <p className="mt-2 inline-block rounded-full bg-brand px-2 py-0.5 text-xs font-bold">{days} days left</p>}
+            {days !== null && days <= 10 && days > 0 && <p className="mt-2 inline-block rounded-full bg-brand px-2 py-0.5 text-xs font-bold">{days} days left</p>}
           </div>
           <div className="border-b p-5 lg:border-r lg:border-b-0">
             <div className="flex justify-between text-sm">
@@ -88,18 +91,20 @@ export function SubscriptionPage() {
               </span>
             </div>
             <Progress value={plan.featuredCredits ? (credits / plan.featuredCredits) * 100 : 0} tone="brand" className="mt-2" />
-            <p className="mt-2 text-xs text-muted-foreground">Resets with your billing cycle</p>
+            <p className="mt-2 text-xs text-muted-foreground">Granted with each billing term</p>
           </div>
           <div className="flex items-center p-5">
             {plan.monthly > 0 ? (
               <Toggle
                 checked={s.subscription.autoRenew}
                 onChange={(v) => {
-                  seller.setAutoRenew(v)
-                  toast.add({ title: v ? "Auto-renew on" : "Auto-renew off", description: v ? "We'll charge your saved method before expiry." : "Your plan ends on the renewal date.", type: "info" })
+                  seller
+                    .setAutoRenew(v)
+                    .then(() => toast.add({ title: v ? "Auto-renew on" : "Auto-renew off", description: v ? "Preference saved. Automatic charging isn't set up yet." : "Your plan ends on the expiry date.", type: "info" }))
+                    .catch(toastError)
                 }}
                 label="Auto-renew"
-                description="Via Razorpay mandate"
+                description="Preference only for now"
               />
             ) : (
               <button type="button" onClick={() => setParams({ tab: "plans" })} className={btn.brand}>
@@ -125,12 +130,15 @@ export function SubscriptionPage() {
       {tab === "boosts" && <BoostsTab onBuy={setOrder} />}
       {tab === "billing" && <BillingTab invoices={s.invoices} user={s.user!} />}
 
-      <CheckoutDialog order={order} onClose={() => setOrder(null)} onPaid={() => setParams({ tab: "billing" })} />
+      <CheckoutDialog key={order?.description ?? "closed"} order={order} onClose={() => setOrder(null)} onPaid={() => setParams({ tab: "billing" })} />
     </>
   )
 }
 
 function PlansTab({ cycle, setCycle, currentId, onBuy }: { cycle: BillingCycle; setCycle: (c: BillingCycle) => void; currentId: string; onBuy: (o: Order) => void }) {
+  const { plans } = useSeller()
+  const sample = plans.find((p) => p.monthly > 0)
+  const discount = (c: BillingCycle) => (sample ? Math.round((1 - sample.prices[c] / (sample.monthly * CYCLE_MONTHS[c])) * 100) : 0)
   return (
     <>
       <div className="mb-6 flex justify-center">
@@ -138,9 +146,9 @@ function PlansTab({ cycle, setCycle, currentId, onBuy }: { cycle: BillingCycle; 
           {CYCLES.map((c) => (
             <button key={c.v} type="button" onClick={() => setCycle(c.v)} aria-pressed={cycle === c.v} className={cn("flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition", cycle === c.v ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground")}>
               {c.label}
-              {CYCLE_DISCOUNT[c.v] > 0 && (
+              {discount(c.v) > 0 && (
                 <span className={cn("rounded-full px-1.5 text-[0.65rem] font-bold", cycle === c.v ? "bg-brand text-white" : "bg-success-soft text-success")}>
-                  −{CYCLE_DISCOUNT[c.v] * 100}%
+                  −{discount(c.v)}%
                 </span>
               )}
             </button>
@@ -149,7 +157,7 @@ function PlansTab({ cycle, setCycle, currentId, onBuy }: { cycle: BillingCycle; 
       </div>
 
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        {PLANS.map((p) => (
+        {plans.map((p) => (
           <PlanCard key={p.id} plan={p} cycle={cycle} current={p.id === currentId} onBuy={onBuy} />
         ))}
       </div>
@@ -159,7 +167,7 @@ function PlansTab({ cycle, setCycle, currentId, onBuy }: { cycle: BillingCycle; 
           <thead>
             <tr className="border-b">
               <th className="px-5 py-4 text-left font-heading text-base">Compare plans</th>
-              {PLANS.map((p) => (
+              {plans.map((p) => (
                 <th key={p.id} className={cn("px-3 py-4 text-center font-semibold", p.popular && "text-brand")}>
                   {p.name}
                 </th>
@@ -182,11 +190,11 @@ function PlansTab({ cycle, setCycle, currentId, onBuy }: { cycle: BillingCycle; 
             ] as const).map(([label, fn]) => (
               <tr key={label}>
                 <td className="px-5 py-3 text-muted-foreground">{label}</td>
-                {PLANS.map((p) => {
+                {plans.map((p) => {
                   const v = fn(p)
                   return (
                     <td key={p.id} className="px-3 py-3 text-center">
-                      {v === true ? <CheckIcon className="mx-auto size-4 text-success" /> : v === false ? <XIcon className="mx-auto size-4 text-muted-foreground/40" /> : <span className="font-medium">{v}</span>}
+                      {v === true ? <TbCheck className="mx-auto size-4 text-success" /> : v === false ? <TbX className="mx-auto size-4 text-muted-foreground/40" /> : <span className="font-medium">{v}</span>}
                     </td>
                   )
                 })}
@@ -200,9 +208,8 @@ function PlansTab({ cycle, setCycle, currentId, onBuy }: { cycle: BillingCycle; 
 }
 
 function PlanCard({ plan, cycle, current, onBuy }: { plan: Plan; cycle: BillingCycle; current: boolean; onBuy: (o: Order) => void }) {
-  const total = planPrice(plan.monthly, cycle)
-  const months = { monthly: 1, quarterly: 3, yearly: 12 }[cycle]
-  const perMonth = Math.round(total / months)
+  const total = plan.prices[cycle]
+  const perMonth = Math.round(total / CYCLE_MONTHS[cycle])
   return (
     <div className={cn("relative flex flex-col rounded-2xl border bg-card p-6", plan.popular ? "border-2 border-brand shadow-lg shadow-brand/10" : "", current && "ring-2 ring-primary")}>
       {plan.popular && <span className="absolute -top-3 left-6 rounded-full bg-brand px-3 py-0.5 text-xs font-bold text-white">Most popular</span>}
@@ -229,21 +236,21 @@ function PlanCard({ plan, cycle, current, onBuy }: { plan: Plan; cycle: BillingC
       <ul className="mt-5 flex-1 space-y-2.5 text-sm">
         {plan.features.map((f) => (
           <li key={f} className="flex gap-2">
-            <CheckIcon className="mt-0.5 size-4 shrink-0 text-success" />
+            <TbCheck className="mt-0.5 size-4 shrink-0 text-success" />
             {f}
           </li>
         ))}
       </ul>
       {current ? (
         <span className={cn(btn.outline, "mt-6 pointer-events-none border-primary text-primary dark:text-foreground")}>
-          <BadgeCheckIcon /> Current plan
+          <TbRosetteDiscountCheck /> Current plan
         </span>
       ) : plan.monthly === 0 ? (
         <span className={cn(btn.ghost, "mt-6 pointer-events-none")}>Included</span>
       ) : (
         <button
           type="button"
-          onClick={() => onBuy({ description: `${plan.name} plan · ${CYCLES.find((c) => c.v === cycle)!.label}`, amount: total, planId: plan.id, cycle })}
+          onClick={() => onBuy({ description: `${plan.name} plan · ${CYCLES.find((c) => c.v === cycle)!.label}`, amount: total, purchase: { kind: "plan", planId: plan.id, cycle } })}
           className={cn(plan.popular ? btn.brand : btn.primary, "mt-6")}
         >
           Choose {plan.name}
@@ -260,12 +267,12 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
   const [listingId, setListingId] = useState(params.get("listing") ?? live[0]?.id ?? "")
   const [type, setType] = useState<PromotionType>((params.get("boost") as PromotionType) || "premium")
   const listing = live.find((l) => l.id === listingId)
-  const pack = BOOST_PACKS.find((b) => b.type === type)!
+  const pack = s.boosts.find((b) => b.type === type)
 
-  if (!live.length) {
+  if (!live.length || !pack) {
     return (
       <EmptyState
-        icon={RocketIcon}
+        icon={TbRocket}
         title="No live listings to boost"
         body="Boosts apply to live listings. Post a property or wait for review to finish."
         action={
@@ -291,7 +298,7 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{l.title}</span>
                     <span className="text-xs text-muted-foreground">
-                      {l.id} · {l.stats.views.toLocaleString("en-IN")} views
+                      {l.code} · {l.stats.views.toLocaleString("en-IN")} views
                     </span>
                   </span>
                   {l.promotion && daysUntil(l.promotion.until) > 0 && (
@@ -307,7 +314,7 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
         <Card>
           <CardHeader title="2. Choose a boost" />
           <div className="grid gap-3 p-5 sm:grid-cols-3">
-            {BOOST_PACKS.map((b) => (
+            {s.boosts.map((b) => (
               <button
                 key={b.type}
                 type="button"
@@ -316,7 +323,7 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
                 className={cn("flex flex-col rounded-xl border-2 p-4 text-left transition", type === b.type ? "border-brand bg-brand-soft/50" : "hover:border-foreground/25")}
               >
                 <span className="flex items-center gap-1.5 font-bold">
-                  <SparklesIcon className="size-4 text-brand" /> {b.name}
+                  <TbSparkles className="size-4 text-brand" /> {b.name}
                 </span>
                 <span className="mt-1 font-heading text-xl font-bold">{formatRupees(b.price)}</span>
                 <span className="text-xs text-muted-foreground">
@@ -325,7 +332,7 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
                 <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
                   {b.perks.map((p) => (
                     <li key={p} className="flex gap-1.5">
-                      <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-success" /> {p}
+                      <TbCheck className="mt-0.5 size-3.5 shrink-0 text-success" /> {p}
                     </li>
                   ))}
                 </ul>
@@ -358,10 +365,10 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
           <button
             type="button"
             disabled={!listing}
-            onClick={() => onBuy({ description: `${pack.name} boost · ${listing!.id} · ${pack.days} days`, amount: pack.price, boost: { listingId: listing!.id, type } })}
+            onClick={() => onBuy({ description: `${pack.name} boost · ${listing!.code} · ${pack.days} days`, amount: pack.price, purchase: { kind: "boost", listingId: listing!.id, type } })}
             className={cn(btn.brand, "mt-2 w-full")}
           >
-            <RocketIcon /> Continue to payment
+            <TbRocket /> Continue to payment
           </button>
         </div>
       </Card>
@@ -371,7 +378,7 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
 
 function BillingTab({ invoices, user }: { invoices: Invoice[]; user: SellerProfile }) {
   if (!invoices.length) {
-    return <EmptyState icon={ReceiptIcon} title="No payments yet" body="Invoices for plans and boosts appear here, ready to download for GST filing." />
+    return <EmptyState icon={TbReceipt} title="No payments yet" body="Invoices for plans and boosts appear here, ready to download for GST filing." />
   }
   return (
     <Card className="overflow-x-auto">
@@ -395,7 +402,7 @@ function BillingTab({ invoices, user }: { invoices: Invoice[]; user: SellerProfi
                 <td className="px-5 py-3 whitespace-nowrap">{formatDate(inv.date)}</td>
                 <td className="px-3 py-3">{inv.description}</td>
                 <td className="px-3 py-3 font-mono text-xs">{inv.number}</td>
-                <td className="px-3 py-3 text-muted-foreground">{inv.method}</td>
+                <td className="px-3 py-3 text-muted-foreground">{METHOD_LABELS[inv.method] ?? inv.method}</td>
                 <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatRupees(total)}</td>
                 <td className="px-3 py-3">
                   <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold capitalize", inv.status === "paid" ? "bg-success-soft text-success" : inv.status === "failed" ? "bg-destructive/10 text-destructive" : "bg-muted")}>
@@ -405,7 +412,7 @@ function BillingTab({ invoices, user }: { invoices: Invoice[]; user: SellerProfi
                 <td className="px-5 py-3 text-right">
                   {inv.status === "paid" && (
                     <button type="button" onClick={() => printInvoice(inv, user)} className={cn(btn.outline, btn.sm)}>
-                      <DownloadIcon /> Invoice
+                      <TbDownload /> Invoice
                     </button>
                   )}
                 </td>
@@ -421,6 +428,8 @@ function BillingTab({ invoices, user }: { invoices: Invoice[]; user: SellerProfi
 /** Opens a printable GST invoice; the browser's "Save as PDF" produces the file. */
 function printInvoice(inv: Invoice, user: SellerProfile) {
   const taxable = inv.amount - inv.discount
+  // Test checkout payments must never read as real tax documents.
+  const test = inv.paymentRef.startsWith("TEST")
   const w = window.open("", "_blank", "width=820,height=900")
   if (!w) return toast.add({ title: "Allow pop-ups to download invoices", type: "warning" })
   const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
@@ -431,58 +440,73 @@ function printInvoice(inv: Invoice, user: SellerProfile) {
     .r{text-align:right}.muted{color:#596080}.top{display:flex;justify-content:space-between}.tot td{font-weight:700;font-size:16px;border:0}
     .brand{color:#e8731b;font-weight:800;letter-spacing:.02em}
   </style></head><body>
-    <div class="top"><div><p class="brand">NOETIQ EXCHANGE</p><h1>Tax invoice</h1><p class="muted">${esc(inv.number)} · ${formatDate(inv.date)}</p></div>
+    <div class="top"><div><p class="brand">NOETIQ EXCHANGE</p><h1>${test ? "TEST INVOICE — not a tax document" : "Tax invoice"}</h1><p class="muted">${esc(inv.number)} · ${formatDate(inv.date)}</p></div>
     <div class="r muted">NOETIQ Exchange Pvt. Ltd.<br/>T-Hub, Raidurgam, Hyderabad 500032<br/>GSTIN 36AAHCN0000X1Z0</div></div>
     <p style="margin-top:24px"><b>Billed to</b><br/>${esc(user.company ?? user.name)}<br/>${esc(user.address ?? user.city)}${user.gstin ? `<br/>GSTIN ${esc(user.gstin)}` : ""}</p>
     <table><tr><th>Description</th><th>SAC</th><th class="r">Amount</th></tr>
     <tr><td>${esc(inv.description)}</td><td>998365</td><td class="r">${formatRupees(inv.amount)}</td></tr>
     ${inv.discount ? `<tr><td>Discount</td><td></td><td class="r">− ${formatRupees(inv.discount)}</td></tr>` : ""}
     <tr><td>Taxable value</td><td></td><td class="r">${formatRupees(taxable)}</td></tr>
-    <tr><td>CGST 9%</td><td></td><td class="r">${formatRupees(inv.gst / 2)}</td></tr>
-    <tr><td>SGST 9%</td><td></td><td class="r">${formatRupees(inv.gst / 2)}</td></tr>
+    ${inv.igst
+      ? `<tr><td>IGST 18%</td><td></td><td class="r">${formatRupees(inv.igst)}</td></tr>`
+      : `<tr><td>CGST 9%</td><td></td><td class="r">${formatRupees(inv.cgst)}</td></tr>
+    <tr><td>SGST 9%</td><td></td><td class="r">${formatRupees(inv.sgst)}</td></tr>`}
     <tr class="tot"><td>Total paid</td><td></td><td class="r">${formatRupees(taxable + inv.gst)}</td></tr></table>
-    <p class="muted" style="margin-top:32px">Paid via ${esc(inv.method)} · Razorpay ref ${esc(inv.razorpayId)}<br/>This is a computer-generated invoice and needs no signature.</p>
+    <p class="muted" style="margin-top:32px">Paid via ${esc(METHOD_LABELS[inv.method] ?? inv.method)} · Ref ${esc(inv.paymentRef)}<br/>This is a computer-generated invoice and needs no signature.</p>
     <script>window.onload=()=>window.print()</script></body></html>`)
   w.document.close()
 }
 
 function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClose: () => void; onPaid: () => void }) {
+  const { paymentsMode } = useSeller()
   const [code, setCode] = useState("")
-  const [coupon, setCoupon] = useState<string | null>(null)
+  const [quote, setQuote] = useState<Quote | null>(null)
   const [couponErr, setCouponErr] = useState("")
-  const [method, setMethod] = useState<"upi" | "card" | "netbanking">("upi")
+  const [error, setError] = useState("")
+  const [method, setMethod] = useState<PaymentMethod>("upi")
   const [stage, setStage] = useState<"review" | "paying" | "done">("review")
   const [invoiceNo, setInvoiceNo] = useState("")
 
+  const purchase = order?.purchase
+  useEffect(() => {
+    if (purchase) seller.quote(purchase).then(setQuote, (e) => setError(errorMessage(e)))
+  }, [purchase])
+
   const close = () => {
     setStage("review")
-    setCoupon(null)
+    setQuote(null)
     setCode("")
     setCouponErr("")
+    setError("")
     onClose()
   }
 
   if (!order) return <Modal open={false} onClose={close} title="" />
-  const discount = coupon ? Math.round(order.amount * COUPONS[coupon].pct) : 0
-  const taxable = order.amount - discount
-  const gst = Math.round(taxable * 0.18 * 100) / 100
-  const total = taxable + gst
+  const coupon = quote?.coupon
+  const discount = quote?.discount ?? 0
 
-  function pay() {
+  async function applyCoupon(value?: string) {
+    try {
+      setQuote(await seller.quote(order!.purchase, value))
+      setCouponErr("")
+      if (value) toast.add({ title: "Coupon applied", type: "success", timeout: 1800 })
+      else setCode("")
+    } catch (e) {
+      setCouponErr(errorMessage(e))
+    }
+  }
+
+  async function pay() {
     setStage("paying")
-    setTimeout(() => {
-      const inv = seller.completePurchase({
-        description: order!.description,
-        amount: order!.amount,
-        discount,
-        method: { upi: "UPI · karthik@okhdfc", card: "Card · HDFC •• 4421", netbanking: "Netbanking · HDFC Bank" }[method],
-        planId: order!.planId,
-        cycle: order!.cycle,
-        boost: order!.boost,
-      })
-      setInvoiceNo(inv.number)
+    setError("")
+    try {
+      const paid = await seller.checkout(order!.purchase, coupon?.code, method)
+      setInvoiceNo(paid.invoiceNumber)
       setStage("done")
-    }, 1400)
+    } catch (e) {
+      setError(errorMessage(e))
+      setStage("review")
+    }
   }
 
   return (
@@ -490,11 +514,11 @@ function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClo
       {stage === "done" ? (
         <div className="flex flex-col items-center py-4 text-center">
           <span className="flex size-16 items-center justify-center rounded-full bg-success-soft">
-            <CircleCheckBigIcon className="size-8 text-success" />
+            <TbCircleCheck className="size-8 text-success" />
           </span>
-          <p className="mt-4 text-lg font-bold">{formatRupees(total)} paid</p>
+          <p className="mt-4 text-lg font-bold">{formatRupees(quote?.total ?? 0)} paid</p>
           <p className="mt-1 text-sm text-muted-foreground">{order.description}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Invoice {invoiceNo} has been emailed to you.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Invoice {invoiceNo} is under Payments & invoices.</p>
           <div className="mt-6 flex gap-2">
             <button
               type="button"
@@ -521,18 +545,18 @@ function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClo
             {discount > 0 && (
               <div className="flex justify-between text-success">
                 <span className="flex items-center gap-1">
-                  <TicketPercentIcon className="size-4" /> {coupon} · {COUPONS[coupon!].label}
+                  <TbTicket className="size-4" /> {coupon?.code} · {coupon?.label}
                 </span>
                 <span className="tabular-nums">− {formatRupees(discount)}</span>
               </div>
             )}
             <div className="flex justify-between text-muted-foreground">
               <span>GST (18%)</span>
-              <span className="tabular-nums">{formatRupees(gst)}</span>
+              <span className="tabular-nums">{quote ? formatRupees(quote.gst) : "…"}</span>
             </div>
             <div className="flex justify-between border-t pt-2 text-base font-bold">
               <span>Total</span>
-              <span className="tabular-nums">{formatRupees(total)}</span>
+              <span className="tabular-nums">{quote ? formatRupees(quote.total) : "…"}</span>
             </div>
           </div>
 
@@ -552,12 +576,7 @@ function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClo
                 <button
                   type="button"
                   className={btn.outline}
-                  onClick={() => {
-                    if (COUPONS[code]) {
-                      setCoupon(code)
-                      toast.add({ title: "Coupon applied", type: "success", timeout: 1800 })
-                    } else setCouponErr("This code isn't valid. Try NOETIQ10.")
-                  }}
+                  onClick={() => void applyCoupon(code)}
                   disabled={!code}
                 >
                   Apply
@@ -566,7 +585,7 @@ function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClo
               {couponErr && <p className="mt-1 text-xs font-medium text-destructive">{couponErr}</p>}
             </div>
           ) : (
-            <button type="button" onClick={() => setCoupon(null)} className="text-xs font-semibold text-muted-foreground hover:text-foreground">
+            <button type="button" onClick={() => void applyCoupon()} className="text-xs font-semibold text-muted-foreground hover:text-foreground">
               Remove coupon
             </button>
           )}
@@ -575,9 +594,9 @@ function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClo
             <legend className="mb-2 text-sm font-medium">Pay with</legend>
             <div className="grid grid-cols-3 gap-2">
               {([
-                ["upi", "UPI", SmartphoneIcon],
-                ["card", "Card", CreditCardIcon],
-                ["netbanking", "Netbanking", LandmarkIcon],
+                ["upi", "UPI", TbDeviceMobile],
+                ["card", "Card", TbCreditCard],
+                ["netbanking", "Netbanking", TbBuildingBank],
               ] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" aria-pressed={method === v} onClick={() => setMethod(v)} className={cn("flex flex-col items-center gap-1 rounded-lg border-2 py-3 text-xs font-semibold", method === v ? "border-primary bg-primary/5" : "hover:border-foreground/25")}>
                   <Icon className="size-5" />
@@ -587,19 +606,25 @@ function CheckoutDialog({ order, onClose, onPaid }: { order: Order | null; onClo
             </div>
           </fieldset>
 
-          <button type="button" onClick={pay} disabled={stage === "paying"} className={cn(btn.brand, "h-11 w-full")}>
+          {error && (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              {error}
+            </p>
+          )}
+          <button type="button" onClick={() => void pay()} disabled={stage === "paying" || !quote || paymentsMode !== "test"} className={cn(btn.brand, "h-11 w-full")}>
             {stage === "paying" ? (
               <>
-                <Loader2Icon className="animate-spin" /> Processing payment…
+                <TbLoader2 className="animate-spin" /> Processing payment…
               </>
             ) : (
               <>
-                <LockIcon /> Pay {formatRupees(total)}
+                <TbLock /> Pay {quote ? formatRupees(quote.total) : ""}
               </>
             )}
           </button>
           <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <BuildingIcon className="size-3.5" /> Secured by Razorpay · GST invoice issued instantly
+            <TbBuilding className="size-3.5" />
+            {paymentsMode === "test" ? "Test checkout: no money is charged" : "Online payments aren't available yet"}
           </p>
         </div>
       )}

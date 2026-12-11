@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { KeyRoundIcon, LogOutIcon, MonitorSmartphoneIcon } from "lucide-react"
+import { TbKey, TbLogout, TbDevices } from "react-icons/tb"
 
 import { PageTitle } from "@/components/dashboard/dashboard-shell"
 import { Chip } from "@/components/search/filter-panel"
@@ -167,12 +167,12 @@ function ProfileForm({ user }: { user: BuyerUser }) {
             </Field>
             <div className="sm:col-span-3">
               <Button type="submit" variant="outline" disabled={!pw.next}>
-                <KeyRoundIcon /> Update password
+                <TbKey /> Update password
               </Button>
             </div>
           </form>
           <div className="mt-6 flex items-center gap-3 rounded-xl bg-muted/60 p-3">
-            <MonitorSmartphoneIcon className="size-5 text-muted-foreground" />
+            <TbDevices className="size-5 text-muted-foreground" />
             <div className="flex-1 text-sm">
               <p className="font-medium">This device</p>
               <p className="text-xs text-muted-foreground">Active now</p>
@@ -185,7 +185,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
                 router.push("/")
               }}
             >
-              <LogOutIcon /> Log out
+              <TbLogout /> Log out
             </Button>
           </div>
         </Section>

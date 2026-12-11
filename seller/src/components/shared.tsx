@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { Building2Icon, TrendingDownIcon, TrendingUpIcon, type LucideIcon } from "lucide-react"
+import { TbBuildings, TbTrendingDown, TbTrendingUp } from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import {
   INVENTORY_LABELS,
@@ -9,6 +10,7 @@ import {
   VISIT_STATUS_LABELS,
 } from "@/lib/format"
 import type { InventoryStatus, LeadPriority, LeadStatus, ListingStatus, VisitStatus } from "@/lib/types"
+import { assetUrl } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /* ---------- Buttons (class helpers so <a>, <Link> and <button> share one look) ---------- */
@@ -91,7 +93,7 @@ export function StatCard({
 }: {
   label: string
   value: ReactNode
-  icon: LucideIcon
+  icon: IconType
   delta?: number
   hint?: ReactNode
   tone?: "primary" | "brand" | "success" | "info"
@@ -114,7 +116,7 @@ export function StatCard({
       <div className="mt-1 flex items-center gap-1.5 text-xs">
         {delta !== undefined && (
           <span className={cn("inline-flex items-center gap-0.5 font-semibold", delta >= 0 ? "text-success" : "text-destructive")}>
-            {delta >= 0 ? <TrendingUpIcon className="size-3.5" /> : <TrendingDownIcon className="size-3.5" />}
+            {delta >= 0 ? <TbTrendingUp className="size-3.5" /> : <TbTrendingDown className="size-3.5" />}
             {Math.abs(delta)}%
           </span>
         )}
@@ -131,7 +133,7 @@ export function EmptyState({
   action,
   className,
 }: {
-  icon: LucideIcon
+  icon: IconType
   title: string
   body: string
   action?: ReactNode
@@ -297,7 +299,7 @@ export function Chip({
   selected: boolean
   onClick: () => void
   children: ReactNode
-  icon?: LucideIcon
+  icon?: IconType
   className?: string
 }) {
   return (
@@ -412,9 +414,9 @@ export function PropertyImage({ src, alt, className }: { src?: string; alt: stri
         aria-label={alt}
         className={cn("flex items-center justify-center bg-gradient-to-br from-primary/85 to-navy text-white/40", className)}
       >
-        <Building2Icon className="size-1/3 max-h-10 max-w-10" />
+        <TbBuildings className="size-1/3 max-h-10 max-w-10" />
       </div>
     )
   }
-  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className={cn("object-cover", className)} />
+  return <img src={assetUrl(src)} alt={alt} loading="lazy" onError={() => setFailed(true)} className={cn("object-cover", className)} />
 }

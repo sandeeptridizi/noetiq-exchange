@@ -90,6 +90,12 @@ export function isBefore(iso: string, offsetMs = 0) {
   return new Date(iso).getTime() < Date.now() + offsetMs
 }
 
+/** YYYY-MM-DD in the viewer's time zone (toISOString would give the UTC day). */
+export function localDate(date = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 /** The date `offsetDays` from today. */
 export function dayFromToday(offsetDays: number) {
   return new Date(Date.now() + offsetDays * 86_400_000)
@@ -225,6 +231,10 @@ export const SOURCE_LABELS: Record<LeadSource, string> = {
   phone: "Phone call",
   referral: "Referral",
   manual: "Added manually",
+  website: "Website",
+  email: "Email",
+  social_media: "Social media",
+  other: "Other",
 }
 
 export const ENQUIRY_TYPE_LABELS: Record<EnquiryType, string> = {
@@ -250,53 +260,3 @@ export const PROMOTION_LABELS: Record<PromotionType, string> = {
   spotlight: "Spotlight",
 }
 
-export const CITIES = [
-  "Hyderabad",
-  "Bengaluru",
-  "Mumbai",
-  "Pune",
-  "Chennai",
-  "Gurugram",
-  "Noida",
-  "Delhi",
-  "Ahmedabad",
-  "Kolkata",
-]
-
-export const LOCALITIES: Record<string, string[]> = {
-  Hyderabad: ["HITEC City", "Gachibowli", "Madhapur", "Kondapur", "Financial District", "Banjara Hills", "Jubilee Hills", "Shamshabad", "Uppal", "Kokapet"],
-  Bengaluru: ["Whitefield", "Outer Ring Road", "Koramangala", "Electronic City", "Indiranagar", "MG Road", "Hebbal", "Hoskote"],
-  Mumbai: ["Bandra Kurla Complex", "Andheri East", "Lower Parel", "Powai", "Bhiwandi", "Navi Mumbai", "Goregaon"],
-  Pune: ["Hinjewadi", "Kharadi", "Baner", "Viman Nagar", "Chakan", "Magarpatta"],
-  Chennai: ["OMR", "Guindy", "Anna Salai", "Sriperumbudur", "Ambattur"],
-  Gurugram: ["Cyber City", "Golf Course Road", "Sohna Road", "Udyog Vihar", "Manesar"],
-  Noida: ["Sector 62", "Sector 18", "Noida Expressway", "Sector 132"],
-  Delhi: ["Connaught Place", "Nehru Place", "Okhla", "Saket"],
-  Ahmedabad: ["SG Highway", "Prahlad Nagar", "Sanand"],
-  Kolkata: ["Salt Lake Sector V", "New Town", "Park Street"],
-}
-
-export const AMENITIES = [
-  "Power backup",
-  "Lift",
-  "24x7 security",
-  "CCTV",
-  "Fire safety",
-  "Visitor parking",
-  "Cafeteria",
-  "Conference room",
-  "Central AC",
-  "High-speed internet",
-  "Reception",
-  "Pantry",
-  "Washrooms",
-  "Loading dock",
-  "Truck parking",
-  "Grade A building",
-  "Gym",
-  "ATM",
-  "Rainwater harvesting",
-  "EV charging",
-  "IGBC / LEED certified",
-  "Food court",
-]

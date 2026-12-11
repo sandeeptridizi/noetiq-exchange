@@ -1,36 +1,36 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, Navigate, Outlet, useNavigate, useSearchParams } from "react-router"
 import {
-  ArrowLeftIcon,
-  BadgeCheckIcon,
-  BarChart3Icon,
-  Building2Icon,
-  BriefcaseIcon,
-  EyeIcon,
-  EyeOffIcon,
-  HardHatIcon,
-  KeyRoundIcon,
-  ShieldCheckIcon,
-  UserIcon,
-  UsersIcon,
-} from "lucide-react"
+  TbArrowLeft,
+  TbRosetteDiscountCheck,
+  TbChartBar,
+  TbBuildings,
+  TbBriefcase,
+  TbEye,
+  TbEyeOff,
+  TbHelmet,
+  TbShieldCheck,
+  TbUser,
+  TbUsers,
+} from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
 import { btn, Field } from "@/components/shared"
+import { SessionGate } from "@/components/session-gate"
 import { toast } from "@/components/ui/toast"
-import { CITIES } from "@/lib/format"
-import { AUTH_IMAGE, demoProfile } from "@/lib/mock-data"
-import { seller, useSeller } from "@/lib/store"
+import { errorMessage, seller, useSeller } from "@/lib/store"
 import type { SellerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const DEMO_OTP = "123456"
 const isPhone = (v: string) => /^[6-9]\d{9}$/.test(v)
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+
+const AUTH_IMAGE = "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1600&q=70"
 
 export function AuthLayout() {
   const s = useSeller()
   const [params] = useSearchParams()
+  if (s.status !== "ready") return <SessionGate />
   if (s.user) return <Navigate to={params.get("next") || "/"} replace />
 
   return (
@@ -52,10 +52,10 @@ export function AuthLayout() {
             </p>
             <ul className="mt-8 grid gap-4 sm:grid-cols-2">
               {[
-                { icon: UsersIcon, title: "Verified buyer leads", body: "OTP-verified phone on every enquiry" },
-                { icon: BarChart3Icon, title: "Listing analytics", body: "Views, contacts and conversion per listing" },
-                { icon: ShieldCheckIcon, title: "Verified seller badge", body: "RERA, GST and KYC checked by our team" },
-                { icon: Building2Icon, title: "Projects & inventory", body: "Track every unit from available to sold" },
+                { icon: TbUsers, title: "Verified buyer leads", body: "OTP-verified phone on every enquiry" },
+                { icon: TbChartBar, title: "Listing analytics", body: "Views, contacts and conversion per listing" },
+                { icon: TbShieldCheck, title: "Verified seller badge", body: "RERA, GST and KYC checked by our team" },
+                { icon: TbBuildings, title: "Projects & inventory", body: "Track every unit from available to sold" },
               ].map((f) => (
                 <li key={f.title} className="flex gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
@@ -126,9 +126,22 @@ function SegmentedSwitch<T extends string>({ value, onChange, options }: { value
   )
 }
 
-function OtpStep({ phone, onBack, onVerified }: { phone: string; onBack: () => void; onVerified: () => void }) {
+function OtpStep({
+  phone,
+  devCode,
+  onBack,
+  onVerify,
+  onResend,
+}: {
+  phone: string
+  devCode?: string
+  onBack: () => void
+  onVerify: (code: string) => Promise<void>
+  onResend: () => Promise<void>
+}) {
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""))
   const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
   const [seconds, setSeconds] = useState(30)
   const refs = useRef<(HTMLInputElement | null)[]>([])
 
@@ -142,34 +155,41 @@ function OtpStep({ phone, onBack, onVerified }: { phone: string; onBack: () => v
     return () => clearTimeout(t)
   }, [seconds])
 
-  function verify(code = digits.join("")) {
+  async function verify(code = digits.join("")) {
+    if (busy) return
     if (code.length < 6) return setError("Enter the 6-digit code.")
-    if (code !== DEMO_OTP) return setError("That code is incorrect. Try again.")
-    onVerified()
+    setBusy(true)
+    try {
+      await onVerify(code)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
   }
 
   function setAt(i: number, v: string) {
     const clean = v.replace(/\D/g, "")
+    setError("")
     if (clean.length > 1) {
       const next = clean.slice(0, 6).split("")
       const filled = [...next, ...Array(6 - next.length).fill("")]
       setDigits(filled)
       refs.current[Math.min(next.length, 5)]?.focus()
-      if (next.length === 6) verify(next.join(""))
+      if (next.length === 6) void verify(next.join(""))
       return
     }
     const next = [...digits]
     next[i] = clean
     setDigits(next)
-    setError("")
     if (clean && i < 5) refs.current[i + 1]?.focus()
-    if (next.every(Boolean)) verify(next.join(""))
+    if (next.every(Boolean)) void verify(next.join(""))
   }
 
   return (
     <div>
       <button type="button" onClick={onBack} className="mb-6 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" /> Change number
+        <TbArrowLeft className="size-4" /> Change number
       </button>
       <h1 className="text-3xl font-bold">Verify your mobile</h1>
       <p className="mt-1 text-muted-foreground">
@@ -179,7 +199,7 @@ function OtpStep({ phone, onBack, onVerified }: { phone: string; onBack: () => v
         className="mt-8"
         onSubmit={(e) => {
           e.preventDefault()
-          verify()
+          void verify()
         }}
       >
         <div className="flex justify-between gap-2">
@@ -203,12 +223,18 @@ function OtpStep({ phone, onBack, onVerified }: { phone: string; onBack: () => v
             />
           ))}
         </div>
-        {error && <p className="mt-2 text-sm font-medium text-destructive">{error}</p>}
-        <p className="mt-3 rounded-lg bg-info-soft px-3 py-2 text-xs text-info">
-          Demo mode: use code <span className="font-bold">{DEMO_OTP}</span>
-        </p>
-        <button type="submit" className={cn(btn.primary, "mt-6 h-11 w-full")}>
-          Verify & continue
+        {error && (
+          <p role="alert" className="mt-2 text-sm font-medium text-destructive">
+            {error}
+          </p>
+        )}
+        {devCode && (
+          <p className="mt-3 rounded-lg bg-info-soft px-3 py-2 text-xs text-info">
+            Development mode, no SMS is sent: your code is <span className="font-bold">{devCode}</span>
+          </p>
+        )}
+        <button type="submit" disabled={busy} className={cn(btn.primary, "mt-6 h-11 w-full")}>
+          {busy ? "Verifying…" : "Verify & continue"}
         </button>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {seconds > 0 ? (
@@ -217,9 +243,15 @@ function OtpStep({ phone, onBack, onVerified }: { phone: string; onBack: () => v
             <button
               type="button"
               className="font-semibold text-primary hover:underline dark:text-foreground"
-              onClick={() => {
-                setSeconds(30)
-                toast.add({ title: "New code sent", type: "info", timeout: 2000 })
+              onClick={async () => {
+                try {
+                  await onResend()
+                  setSeconds(30)
+                  setDigits(Array(6).fill(""))
+                  toast.add({ title: "New code sent", type: "info", timeout: 2000 })
+                } catch (e) {
+                  setError(errorMessage(e))
+                }
               }}
             >
               Resend OTP
@@ -236,73 +268,146 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const next = params.get("next") || "/"
   const [method, setMethod] = useState<"otp" | "password">("otp")
+  const [resetting, setResetting] = useState(false)
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState("")
   const [step, setStep] = useState<"form" | "otp">("form")
+  const [devCode, setDevCode] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const usesPhone = resetting || method === "otp"
 
-  function finish(patch = {}) {
-    seller.login(demoProfile(patch))
-    toast.add({ title: "Welcome back, Karthik", type: "success", timeout: 2500 })
+  function finish() {
+    toast.add({ title: resetting ? "Password updated" : "Welcome back", type: "success", timeout: 2500 })
     navigate(next, { replace: true })
   }
 
-  if (step === "otp") return <OtpStep phone={phone} onBack={() => setStep("form")} onVerified={() => finish({ phone })} />
+  async function sendCode() {
+    const sent = await seller.requestOtp(phone, resetting ? "reset_password" : "login")
+    setDevCode(sent.devCode)
+  }
 
-  function submit(e: FormEvent) {
+  if (step === "otp") {
+    return (
+      <OtpStep
+        phone={phone}
+        devCode={devCode}
+        onBack={() => setStep("form")}
+        onResend={sendCode}
+        onVerify={async (code) => {
+          if (resetting) await seller.resetPassword(phone, code, password)
+          else await seller.loginWithOtp(phone, code)
+          finish()
+        }}
+      />
+    )
+  }
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    if (method === "otp") {
-      if (!isPhone(phone)) return setError("Enter a valid 10-digit Indian mobile number.")
-      setStep("otp")
-      toast.add({ title: "OTP sent", description: `Code sent to +91 ${phone}`, type: "info", timeout: 2500 })
-    } else {
-      if (!isEmail(email)) return setError("Enter a valid email address.")
-      if (password.length < 8) return setError("Password must be at least 8 characters.")
-      finish({ email })
+    if (usesPhone && !isPhone(phone)) return setError("Enter a valid 10-digit Indian mobile number.")
+    if (!usesPhone && !isEmail(email)) return setError("Enter a valid email address.")
+    if (resetting && password.length < 8) return setError("Use at least 8 characters with letters and numbers.")
+    if (!usesPhone && !password) return setError("Enter your password.")
+    setBusy(true)
+    try {
+      if (usesPhone) {
+        await sendCode()
+        setStep("otp")
+        toast.add({ title: "OTP sent", description: `Code sent to +91 ${phone}`, type: "info", timeout: 2500 })
+      } else {
+        await seller.loginWithPassword(email, password)
+        finish()
+      }
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
     }
   }
 
+  function switchTo(reset: boolean) {
+    setResetting(reset)
+    setPassword("")
+    setError("")
+  }
+
+  const passwordField = (
+    <div className="relative">
+      <input
+        id="password"
+        type={showPw ? "text" : "password"}
+        autoComplete={resetting ? "new-password" : "current-password"}
+        value={password}
+        onChange={(e) => {
+          setPassword(e.target.value)
+          setError("")
+        }}
+        className="field h-11 pr-10"
+      />
+      <button
+        type="button"
+        onClick={() => setShowPw((v) => !v)}
+        className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+        aria-label={showPw ? "Hide password" : "Show password"}
+      >
+        {showPw ? <TbEyeOff className="size-4" /> : <TbEye className="size-4" />}
+      </button>
+    </div>
+  )
+
   return (
     <div>
-      <h1 className="text-3xl font-bold">Seller login</h1>
-      <p className="mt-1 text-muted-foreground">Manage listings, leads and site visits.</p>
+      <h1 className="text-3xl font-bold">{resetting ? "Reset your password" : "Seller login"}</h1>
+      <p className="mt-1 text-muted-foreground">
+        {resetting ? "We'll verify your mobile number, then save the new password." : "Manage listings, leads and site visits."}
+      </p>
 
-      <div className="mt-8">
-        <SegmentedSwitch
-          value={method}
-          onChange={(m) => {
-            setMethod(m)
-            setError("")
-          }}
-          options={[
-            ["otp", "Mobile OTP"],
-            ["password", "Email & password"],
-          ]}
-        />
-      </div>
+      {!resetting && (
+        <div className="mt-8">
+          <SegmentedSwitch
+            value={method}
+            onChange={(m) => {
+              setMethod(m)
+              setError("")
+            }}
+            options={[
+              ["otp", "Mobile OTP"],
+              ["password", "Email & password"],
+            ]}
+          />
+        </div>
+      )}
 
       <form noValidate onSubmit={submit} className="mt-6 space-y-4">
-        {method === "otp" ? (
-          <Field label="Mobile number" htmlFor="phone" error={error}>
-            <div className="flex">
-              <span className="flex items-center rounded-l-lg border border-r-0 bg-muted px-3 text-sm font-medium text-muted-foreground">+91</span>
-              <input
-                id="phone"
-                inputMode="numeric"
-                autoComplete="tel-national"
-                value={phone}
-                aria-invalid={!!error}
-                onChange={(e) => {
-                  setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
-                  setError("")
-                }}
-                placeholder="98490 12345"
-                className="field h-11 rounded-l-none"
-              />
-            </div>
-          </Field>
+        {usesPhone ? (
+          <>
+            <Field label="Mobile number" htmlFor="phone" error={resetting ? undefined : error}>
+              <div className="flex">
+                <span className="flex items-center rounded-l-lg border border-r-0 bg-muted px-3 text-sm font-medium text-muted-foreground">+91</span>
+                <input
+                  id="phone"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  value={phone}
+                  aria-invalid={!!error}
+                  onChange={(e) => {
+                    setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+                    setError("")
+                  }}
+                  placeholder="98490 12345"
+                  className="field h-11 rounded-l-none"
+                />
+              </div>
+            </Field>
+            {resetting && (
+              <Field label="New password" htmlFor="password" error={error}>
+                {passwordField}
+              </Field>
+            )}
+          </>
         ) : (
           <>
             <Field label="Email" htmlFor="email">
@@ -324,64 +429,43 @@ export function LoginPage() {
               label={
                 <span className="flex justify-between">
                   Password
-                  <a href="#" className="text-xs font-semibold text-primary hover:underline dark:text-foreground">
+                  <button type="button" onClick={() => switchTo(true)} className="text-xs font-semibold text-primary hover:underline dark:text-foreground">
                     Forgot password?
-                  </a>
+                  </button>
                 </span>
               }
               htmlFor="password"
               error={error}
             >
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPw ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    setError("")
-                  }}
-                  className="field h-11 pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                  aria-label={showPw ? "Hide password" : "Show password"}
-                >
-                  {showPw ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
-                </button>
-              </div>
+              {passwordField}
             </Field>
           </>
         )}
-        <button type="submit" className={cn(btn.primary, "h-11 w-full")}>
-          {method === "otp" ? "Get OTP" : "Log in"}
+        <button type="submit" disabled={busy} className={cn(btn.primary, "h-11 w-full")}>
+          {busy ? "Please wait…" : usesPhone ? "Get OTP" : "Log in"}
         </button>
       </form>
 
-      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-      </div>
-      <button type="button" onClick={() => finish()} className={cn(btn.outline, "h-11 w-full")}>
-        <KeyRoundIcon /> Explore with demo account
-      </button>
-
-      <p className="mt-8 text-center text-sm text-muted-foreground">
-        New to NOETIQ Exchange?{" "}
-        <Link to="/register" className="font-semibold text-primary hover:underline dark:text-foreground">
-          Register as a seller
-        </Link>
-      </p>
+      {resetting ? (
+        <button type="button" onClick={() => switchTo(false)} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+          <TbArrowLeft className="size-4" /> Back to login
+        </button>
+      ) : (
+        <p className="mt-8 text-center text-sm text-muted-foreground">
+          New to NOETIQ Exchange?{" "}
+          <Link to="/register" className="font-semibold text-primary hover:underline dark:text-foreground">
+            Register as a seller
+          </Link>
+        </p>
+      )}
     </div>
   )
 }
 
-const SELLER_TYPES: { value: SellerType; title: string; body: string; icon: typeof UserIcon }[] = [
-  { value: "owner", title: "Owner", body: "I own the property I want to sell, lease or rent", icon: UserIcon },
-  { value: "broker", title: "Broker / Agent", body: "I represent owners and list on their behalf", icon: BriefcaseIcon },
-  { value: "developer", title: "Developer / Builder", body: "I build projects and sell or lease inventory", icon: HardHatIcon },
+const SELLER_TYPES: { value: SellerType; title: string; body: string; icon: typeof TbUser }[] = [
+  { value: "owner", title: "Owner", body: "I own the property I want to sell, lease or rent", icon: TbUser },
+  { value: "broker", title: "Broker / Agent", body: "I represent owners and list on their behalf", icon: TbBriefcase },
+  { value: "developer", title: "Developer / Builder", body: "I build projects and sell or lease inventory", icon: TbHelmet },
 ]
 
 export function RegisterPage() {
@@ -390,14 +474,22 @@ export function RegisterPage() {
   const [type, setType] = useState<SellerType>("owner")
   const [form, setForm] = useState({ name: "", phone: "", email: "", company: "", city: "Hyderabad", reraId: "", agree: false })
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [devCode, setDevCode] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const { meta } = useSeller()
   const needsCompany = type !== "owner"
+
+  async function sendCode() {
+    const sent = await seller.requestOtp(form.phone, "register")
+    setDevCode(sent.devCode)
+  }
 
   const upd = (k: keyof typeof form, v: string | boolean) => {
     setForm((f) => ({ ...f, [k]: v }))
     setErrors((e) => ({ ...e, [k]: "" }))
   }
 
-  function submitDetails(e: FormEvent) {
+  async function submitDetails(e: FormEvent) {
     e.preventDefault()
     const err: Record<string, string> = {}
     if (form.name.trim().length < 2) err.name = "Enter your full name."
@@ -407,41 +499,36 @@ export function RegisterPage() {
     if (!form.agree) err.agree = "Please accept the terms to continue."
     setErrors(err)
     if (Object.keys(err).length) return
-    setStep("otp")
-    toast.add({ title: "OTP sent", description: `Code sent to +91 ${form.phone}`, type: "info", timeout: 2500 })
+    setBusy(true)
+    try {
+      await sendCode()
+      setStep("otp")
+      toast.add({ title: "OTP sent", description: `Code sent to +91 ${form.phone}`, type: "info", timeout: 2500 })
+    } catch (error) {
+      setErrors({ phone: errorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (step === "otp") {
     return (
       <OtpStep
         phone={form.phone}
+        devCode={devCode}
         onBack={() => setStep("details")}
-        onVerified={() => {
-          seller.login(
-            demoProfile({
-              id: `S-${Math.floor(3000 + Math.random() * 900)}`,
-              name: form.name.trim(),
-              phone: form.phone,
-              email: form.email,
-              sellerType: type,
-              company: form.company.trim() || undefined,
-              designation: undefined,
-              city: form.city,
-              reraId: form.reraId || undefined,
-              about: undefined,
-              website: undefined,
-              address: undefined,
-              gstin: undefined,
-              pan: undefined,
-              yearsInBusiness: undefined,
-              operatingCities: [form.city],
-              specialisations: [],
-              verification: "not_submitted",
-              documents: [],
-              memberSince: new Date().toISOString(),
-            }),
-            false
-          )
+        onResend={sendCode}
+        onVerify={async (code) => {
+          await seller.register({
+            phone: form.phone,
+            code,
+            email: form.email,
+            name: form.name.trim(),
+            sellerType: type,
+            company: needsCompany ? form.company.trim() : undefined,
+            city: form.city,
+            reraId: form.reraId.trim() || undefined,
+          })
           toast.add({ title: "Account created", description: "Post your first property to start getting leads.", type: "success", timeout: 3500 })
           navigate("/", { replace: true })
         }}
@@ -453,7 +540,7 @@ export function RegisterPage() {
     <div>
       <div className="mb-6 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
         <span className={cn("flex size-6 items-center justify-center rounded-full", step === "type" ? "bg-primary text-primary-foreground" : "bg-success text-white")}>
-          {step === "type" ? 1 : <BadgeCheckIcon className="size-4" />}
+          {step === "type" ? 1 : <TbRosetteDiscountCheck className="size-4" />}
         </span>
         I am a
         <span className="h-px w-8 bg-border" />
@@ -501,7 +588,7 @@ export function RegisterPage() {
       ) : (
         <>
           <button type="button" onClick={() => setStep("type")} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-            <ArrowLeftIcon className="size-4" /> {SELLER_TYPES.find((t) => t.value === type)!.title}
+            <TbArrowLeft className="size-4" /> {SELLER_TYPES.find((t) => t.value === type)!.title}
           </button>
           <h1 className="text-3xl font-bold">Your details</h1>
           <p className="mt-1 text-muted-foreground">Buyers see your name and company on listings.</p>
@@ -524,8 +611,8 @@ export function RegisterPage() {
               </Field>
               <Field label="City" htmlFor="city" required>
                 <select id="city" value={form.city} onChange={(e) => upd("city", e.target.value)} className="field h-11">
-                  {CITIES.map((c) => (
-                    <option key={c}>{c}</option>
+                  {meta.cities.map((c) => (
+                    <option key={c.name}>{c.name}</option>
                   ))}
                 </select>
               </Field>
@@ -560,8 +647,8 @@ export function RegisterPage() {
               </label>
               {errors.agree && <p className="mt-1 text-xs font-medium text-destructive">{errors.agree}</p>}
             </div>
-            <button type="submit" className={cn(btn.primary, "h-11 w-full")}>
-              Send OTP
+            <button type="submit" disabled={busy} className={cn(btn.primary, "h-11 w-full")}>
+              {busy ? "Sending…" : "Send OTP"}
             </button>
           </form>
         </>

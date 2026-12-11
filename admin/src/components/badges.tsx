@@ -28,7 +28,7 @@ import type {
   VisitStatus,
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { BadgeCheckIcon, ClockIcon, SparklesIcon, XCircleIcon } from "lucide-react"
+import { TbRosetteDiscountCheck, TbClock, TbSparkles, TbCircleX } from "react-icons/tb"
 
 const ACCOUNT: Record<AccountStatus, Tone> = { active: "success", pending_verification: "warning", suspended: "brand", blocked: "danger", deactivated: "muted" }
 export const AccountBadge = ({ status }: { status: AccountStatus }) => <StatusPill tone={ACCOUNT[status]}>{ACCOUNT_STATUS_LABELS[status]}</StatusPill>
@@ -67,7 +67,7 @@ const MSG: Record<ContactMessageStatus, Tone> = { new: "info", in_progress: "war
 export const MessageBadge = ({ status }: { status: ContactMessageStatus }) => <StatusPill tone={MSG[status]}>{MESSAGE_STATUS_LABELS[status]}</StatusPill>
 
 export function VerificationBadge({ status, className }: { status: VerificationStatus; className?: string }) {
-  const Icon = status === "verified" ? BadgeCheckIcon : status === "pending" ? ClockIcon : XCircleIcon
+  const Icon = status === "verified" ? TbRosetteDiscountCheck : status === "pending" ? TbClock : TbCircleX
   const tone = status === "verified" ? "text-success" : status === "pending" ? "text-warning" : "text-destructive"
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs font-semibold", tone, className)}>
@@ -80,7 +80,7 @@ export function VerificationBadge({ status, className }: { status: VerificationS
 export function PromotionBadge({ type }: { type: PromotionType }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-md bg-brand px-1.5 py-0.5 text-[0.65rem] font-bold tracking-wide text-white uppercase">
-      <SparklesIcon className="size-3" />
+      <TbSparkles className="size-3" />
       {PROMOTION_LABELS[type]}
     </span>
   )

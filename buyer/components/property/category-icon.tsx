@@ -1,26 +1,26 @@
 import {
-  Building2Icon,
-  FactoryIcon,
-  HotelIcon,
-  LandPlotIcon,
-  LaptopIcon,
-  StoreIcon,
-  WarehouseIcon,
-  CarIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbBuildings,
+  TbBuildingFactory2,
+  TbBuildingSkyscraper,
+  TbMap2,
+  TbDeviceLaptop,
+  TbBuildingStore,
+  TbBuildingWarehouse,
+  TbCar,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import type { Category } from "@/lib/types"
 
-export const CATEGORY_ICONS: Record<Category, LucideIcon> = {
-  office: Building2Icon,
-  retail: StoreIcon,
-  warehouse: WarehouseIcon,
-  industrial: FactoryIcon,
-  land: LandPlotIcon,
-  coworking: LaptopIcon,
-  showroom: CarIcon,
-  hospitality: HotelIcon,
+export const CATEGORY_ICONS: Record<Category, IconType> = {
+  office: TbBuildings,
+  retail: TbBuildingStore,
+  warehouse: TbBuildingWarehouse,
+  industrial: TbBuildingFactory2,
+  land: TbMap2,
+  coworking: TbDeviceLaptop,
+  showroom: TbCar,
+  hospitality: TbBuildingSkyscraper,
 }
 
 export function CategoryIcon({

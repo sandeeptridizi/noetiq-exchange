@@ -1,2 +1,10 @@
 allowBuilds:
   esbuild: true
+permissions:
+  '@prisma/orm-postgres':
+    skills: true
+  prisma:
+    skills: true
+skills:
+  dirs:
+    - .claude/skills

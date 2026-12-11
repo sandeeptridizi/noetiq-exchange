@@ -1,0 +1,82 @@
+import { notFound } from "../../lib/errors.js";
+import { iso, num } from "../../lib/format.js";
+import { db } from "../../prisma/db.js";
+
+export type LeadActivityType = "note" | "call" | "email" | "whatsapp" | "status_change" | "site_visit" | "follow_up";
+
+export const STATUS_LABELS = {
+  new: "New",
+  contacted: "Contacted",
+  qualified: "Qualified",
+  site_visit_scheduled: "Visit scheduled",
+  site_visit_done: "Visit done",
+  negotiation: "Negotiation",
+  converted: "Converted",
+  lost: "Lost",
+} as const;
+
+export const sellerLeads = (sellerId: string) =>
+  db.orm.public.Lead.where({ sellerId })
+    .where((l) => l.deletedAt.isNull())
+    .include("enquiries", (e) => e.orderBy((x) => x.createdAt.asc()))
+    .include("activities", (a) => a.orderBy((x) => x.createdAt.asc()))
+    .include("followUps", (f) => f.orderBy((x) => x.createdAt.desc()));
+
+type LeadRow = NonNullable<Awaited<ReturnType<ReturnType<typeof sellerLeads>["first"]>>>;
+
+export function toLead(l: LeadRow) {
+  const enquiry = l.enquiries[0];
+  const followUp = l.followUps.find((f) => f.status !== "cancelled");
+  return {
+    id: l.id,
+    code: l.leadCode,
+    name: l.name,
+    phone: l.phone,
+    email: l.email ?? "",
+    company: l.companyName ?? undefined,
+    buyerType: l.buyerType,
+    listingId: l.propertyId ?? undefined,
+    projectId: l.projectId ?? undefined,
+    source: l.source,
+    type: enquiry?.type ?? "general",
+    status: l.status === "closed" ? ("lost" as const) : l.status,
+    priority: l.priority,
+    message: enquiry?.message ?? l.requirement ?? "",
+    budget: num(l.budget),
+    createdAt: iso(l.createdAt)!,
+    followUp: followUp
+      ? { at: iso(followUp.dueAt)!, note: followUp.note ?? "Follow up", done: followUp.status === "completed" }
+      : undefined,
+    activities: l.activities.map((a) => ({
+      id: a.id,
+      type: (a.metadata as { created?: boolean } | null)?.created ? ("created" as const) : a.type,
+      text: a.content ?? "",
+      at: iso(a.createdAt)!,
+    })),
+  };
+}
+
+export async function getLead(sellerId: string, id: string) {
+  const row = await sellerLeads(sellerId).where({ id }).first();
+  if (!row) throw notFound("Lead");
+  return toLead(row);
+}
+
+export async function ownedLead(sellerId: string, id: string) {
+  const lead = await db.orm.public.Lead.where({ id, sellerId })
+    .where((l) => l.deletedAt.isNull())
+    .first();
+  if (!lead) throw notFound("Lead");
+  return lead;
+}
+
+export const logActivity = (sellerId: string, leadId: string, type: LeadActivityType, content: string) =>
+  db.orm.public.LeadActivity.create({ leadId, type, content, actorType: "seller", actorId: sellerId });
+
+export async function setLeadStatus(sellerId: string, leadId: string, status: keyof typeof STATUS_LABELS) {
+  await db.orm.public.Lead.where({ id: leadId }).update({
+    status,
+    ...(status === "converted" ? { convertedAt: new Date() } : {}),
+  });
+  await logActivity(sellerId, leadId, "status_change", `Status changed to ${STATUS_LABELS[status]}`);
+}

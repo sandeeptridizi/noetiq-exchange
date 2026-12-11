@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { BellIcon, BellOffIcon, BookmarkIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { TbBell, TbBellOff, TbBookmark, TbSearch, TbTrash } from "react-icons/tb"
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { toast } from "@/components/ui/toast"
@@ -36,11 +36,11 @@ export default function SavedSearchesPage() {
       <PageTitle
         title="Saved searches & alerts"
         description="Get notified when new properties match, or when prices drop."
-        action={<Link href="/search" className={ctaClass}><SearchIcon className="size-4" /> New search</Link>}
+        action={<Link href="/search" className={ctaClass}><TbSearch className="size-4" /> New search</Link>}
       />
       {savedSearches.length === 0 ? (
         <EmptyState
-          icon={BookmarkIcon}
+          icon={TbBookmark}
           title="No saved searches"
           body="Run a search and tap “Save search & get alerts” to be the first to know about new listings."
           action={<Link href="/search" className={ctaClass}>Start searching</Link>}
@@ -88,7 +88,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
             }}
             className="flex size-9 items-center justify-center rounded-full border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
           >
-            <Trash2Icon className="size-4" />
+            <TbTrash className="size-4" />
           </button>
         </div>
       </div>
@@ -108,7 +108,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
             s.alerts ? "bg-success-soft text-success" : "bg-muted text-muted-foreground"
           )}
         >
-          {s.alerts ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
+          {s.alerts ? <TbBell className="size-3.5" /> : <TbBellOff className="size-3.5" />}
           Alerts {s.alerts ? "on" : "off"}
         </button>
         {s.alerts && (

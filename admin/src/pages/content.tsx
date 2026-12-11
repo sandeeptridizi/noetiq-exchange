@@ -1,5 +1,17 @@
 import { useState } from "react"
-import { ArchiveIcon, ExternalLinkIcon, EyeIcon, InboxIcon, MailIcon, PencilIcon, PhoneIcon, PlusIcon, SendIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import {
+  TbArchive,
+  TbExternalLink,
+  TbEye,
+  TbInbox,
+  TbMail,
+  TbPencil,
+  TbPhone,
+  TbPlus,
+  TbSend,
+  TbTrash,
+  TbUpload,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { ContentBadge, MessageBadge } from "@/components/badges"
@@ -45,7 +57,7 @@ export function ContentPage() {
         actions={
           tab === "blog" && (
             <button type="button" className={btn.primary} onClick={() => setPost(blank())}>
-              <PlusIcon />
+              <TbPlus />
               New article
             </button>
           )
@@ -131,16 +143,16 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
             <td onClick={(e) => e.stopPropagation()}>
               <ActionMenu
                 actions={[
-                  { label: "Edit", icon: PencilIcon, onSelect: () => onEdit(p) },
+                  { label: "Edit", icon: TbPencil, onSelect: () => onEdit(p) },
                   p.status === "published"
-                    ? { label: "Unpublish", icon: ArchiveIcon, onSelect: () => admin.setPostStatus(p.id, "draft") }
-                    : { label: "Publish", icon: UploadIcon, onSelect: () => admin.setPostStatus(p.id, "published") },
-                  ...(p.status !== "archived" ? [{ label: "Archive", icon: ArchiveIcon, onSelect: () => admin.setPostStatus(p.id, "archived") }] : []),
-                  ...(p.status === "published" ? [{ label: "View on site", icon: ExternalLinkIcon, onSelect: () => window.open(`http://localhost:3000/blog/${p.slug}`, "_blank") }] : []),
+                    ? { label: "Unpublish", icon: TbArchive, onSelect: () => admin.setPostStatus(p.id, "draft") }
+                    : { label: "Publish", icon: TbUpload, onSelect: () => admin.setPostStatus(p.id, "published") },
+                  ...(p.status !== "archived" ? [{ label: "Archive", icon: TbArchive, onSelect: () => admin.setPostStatus(p.id, "archived") }] : []),
+                  ...(p.status === "published" ? [{ label: "View on site", icon: TbExternalLink, onSelect: () => window.open(`http://localhost:3000/blog/${p.slug}`, "_blank") }] : []),
                   "separator" as const,
                   {
                     label: "Delete",
-                    icon: Trash2Icon,
+                    icon: TbTrash,
                     danger: true,
                     onSelect: () => {
                       admin.deletePost(p.id)
@@ -185,7 +197,7 @@ function Pages({ onEdit }: { onEdit: (p: CmsPage) => void }) {
             </td>
             <td>
               <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => onEdit(p)}>
-                <PencilIcon />
+                <TbPencil />
                 Edit
               </button>
             </td>
@@ -257,11 +269,11 @@ function Inbox() {
             <p className="leading-relaxed whitespace-pre-line">{m.message}</p>
             <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <MailIcon className="size-4" />
+                <TbMail className="size-4" />
                 {m.email}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <PhoneIcon className="size-4" />
+                <TbPhone className="size-4" />
                 {formatPhone(m.phone)}
               </span>
             </div>
@@ -271,7 +283,7 @@ function Inbox() {
                 className={btn.primary}
                 onClick={() => admin.setMessageStatus(m.id, "in_progress")}
               >
-                <SendIcon />
+                <TbSend />
                 Reply by email
               </a>
               <button
@@ -291,7 +303,7 @@ function Inbox() {
           </div>
         </Card>
       ) : (
-        <EmptyState icon={InboxIcon} title="Select a message" body="Pick a message from the list to read and reply." />
+        <EmptyState icon={TbInbox} title="Select a message" body="Pick a message from the list to read and reply." />
       )}
     </div>
   )
@@ -330,7 +342,7 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
             Save draft
           </button>
           <button type="button" className={btn.primary} disabled={!valid} onClick={() => save("published")}>
-            <UploadIcon />
+            <TbUpload />
             {f.status === "published" ? "Update" : "Publish"}
           </button>
         </>
@@ -401,7 +413,7 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
         </div>
         {!isNew && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground sm:col-span-2">
-            <EyeIcon className="size-3.5" /> {formatNumber(f.views)} views · {f.publishedAt ? `published ${formatDate(f.publishedAt)}` : "not published yet"}
+            <TbEye className="size-3.5" /> {formatNumber(f.views)} views · {f.publishedAt ? `published ${formatDate(f.publishedAt)}` : "not published yet"}
           </p>
         )}
       </div>
@@ -429,7 +441,7 @@ function PageModal({ value, onClose }: { value: CmsPage; onClose: () => void }) 
             Save draft
           </button>
           <button type="button" className={btn.primary} onClick={() => save("published")}>
-            <UploadIcon />
+            <TbUpload />
             Publish
           </button>
         </>

@@ -1,0 +1,2 @@
+- Apart from the ui folders inside respective project folders, everywhere react-icons has to be used (except the react-icons/lu)
+-

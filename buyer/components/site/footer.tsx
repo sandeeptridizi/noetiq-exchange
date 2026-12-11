@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react"
+import { TbMail, TbMapPin, TbPhone } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
 import { CITIES } from "@/lib/mock-data"
@@ -21,13 +21,13 @@ export function SiteFooter() {
           </p>
           <ul className="mt-6 space-y-2 text-sm text-white/70">
             <li className="flex items-center gap-2">
-              <MapPinIcon className="size-4 text-brand" /> T-Hub, Knowledge City, Hyderabad
+              <TbMapPin className="size-4 text-brand" /> T-Hub, Knowledge City, Hyderabad
             </li>
             <li className="flex items-center gap-2">
-              <PhoneIcon className="size-4 text-brand" /> 1800-000-0000 (toll free)
+              <TbPhone className="size-4 text-brand" /> 1800-000-0000 (toll free)
             </li>
             <li className="flex items-center gap-2">
-              <MailIcon className="size-4 text-brand" /> support@noetiq.exchange
+              <TbMail className="size-4 text-brand" /> support@noetiq.exchange
             </li>
           </ul>
         </div>

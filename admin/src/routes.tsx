@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, type RouteObject } from "react-router"
-import { CompassIcon } from "lucide-react"
+import { TbCompass } from "react-icons/tb"
 
 import { AppShell, RequirePermission } from "@/components/layout/app-shell"
 import { btn, EmptyState } from "@/components/shared"
@@ -24,7 +24,7 @@ import { SubscriptionsPage } from "@/pages/subscriptions"
 function NotFound() {
   return (
     <EmptyState
-      icon={CompassIcon}
+      icon={TbCompass}
       title="Page not found"
       body="The page you're looking for doesn't exist or has moved."
       action={

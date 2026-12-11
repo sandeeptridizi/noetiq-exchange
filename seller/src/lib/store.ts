@@ -1,102 +1,105 @@
 /**
- * Seller-panel state, persisted to localStorage. Each action maps to one REST
- * call of the future API (noted beside it), so swapping in fetch() is local.
+ * Seller-panel state, loaded from the API. Each action calls one endpoint and
+ * updates the cached copy from its response; failures reject with ApiError.
  */
 import { useSyncExternalStore } from "react"
 
-import {
-  BOOST_PACKS,
-  CYCLE_DISCOUNT,
-  CYCLE_MONTHS,
-  DEMO_INVOICES,
-  DEMO_LEADS,
-  DEMO_LISTINGS,
-  DEMO_NOTIFICATIONS,
-  DEMO_PROJECTS,
-  DEMO_SUBSCRIPTION,
-  DEMO_VISITS,
-  PLANS,
-} from "./mock-data"
+import { api, ApiError, refreshSession, setAccessToken, setSignedOutHandler, type SessionResponse } from "./api"
 import type {
   AppNotification,
   Availability,
-  BillingCycle,
+  BoostPack,
   InventoryStatus,
   InventoryUnit,
   Invoice,
+  KycDocument,
   Lead,
-  LeadActivity,
-  LeadActivityType,
+  LeadPriority,
+  LeadStatus,
   Listing,
-  ListingStatus,
+  PaymentMethod,
+  Plan,
   Project,
-  PromotionType,
+  Purchase,
+  Quote,
   SellerProfile,
+  SellerType,
   SiteVisit,
   Subscription,
   VisitStatus,
 } from "./types"
-import { LEAD_STATUS_LABELS, VISIT_STATUS_LABELS } from "./format"
+
+export interface Meta {
+  categories: { slug: string; name: string }[]
+  cities: { name: string; localities: string[] }[]
+  amenities: string[]
+}
+
+export interface Session {
+  id: string
+  userAgent: string | null
+  createdAt: string
+  current: boolean
+}
 
 export interface SellerState {
+  /** "loading" until we know whether there is a session and have its data. */
+  status: "loading" | "ready" | "error"
   user: SellerProfile | null
+  meta: Meta
   listings: Listing[]
   projects: Project[]
   leads: Lead[]
   visits: SiteVisit[]
   subscription: Subscription
+  plans: Plan[]
+  boosts: BoostPack[]
+  /** "test" in development; "unavailable" until a payment gateway is connected. */
+  paymentsMode: "test" | "unavailable"
   invoices: Invoice[]
   notifications: AppNotification[]
 }
 
-const KEY = "noetiq-seller-v1"
+const FREE: Subscription = {
+  planId: "free",
+  planName: "Free",
+  cycle: "monthly",
+  autoRenew: false,
+  listingLimit: 0,
+  featuredLimit: 0,
+  featuredUsed: 0,
+  validityDays: 30,
+}
 
 const empty: SellerState = {
+  status: "loading",
   user: null,
+  meta: { categories: [], cities: [], amenities: [] },
   listings: [],
   projects: [],
   leads: [],
   visits: [],
-  subscription: DEMO_SUBSCRIPTION,
+  subscription: FREE,
+  plans: [],
+  boosts: [],
+  paymentsMode: "unavailable",
   invoices: [],
   notifications: [],
 }
 
-function load(): SellerState {
-  try {
-    const raw = localStorage.getItem(KEY)
-    return raw ? { ...empty, ...(JSON.parse(raw) as SellerState) } : empty
-  } catch {
-    return empty
-  }
-}
-
-let state: SellerState = load()
+let state: SellerState = empty
 const listeners = new Set<() => void>()
 
 function set(next: Partial<SellerState> | ((s: SellerState) => Partial<SellerState>)) {
   const patch = typeof next === "function" ? next(state) : next
   state = { ...state, ...patch }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state))
-  } catch {
-    // Quota exceeded (large photos). State still lives in memory for this session.
-  }
   listeners.forEach((l) => l())
 }
 
 function subscribe(l: () => void) {
   listeners.add(l)
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      state = load()
-      l()
-    }
-  }
-  window.addEventListener("storage", onStorage)
   return () => {
     listeners.delete(l)
-    window.removeEventListener("storage", onStorage)
   }
 }
 
@@ -104,20 +107,21 @@ export function useSeller(): SellerState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
-export const uid = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
-const now = () => new Date().toISOString()
-const addDays = (days: number, from = Date.now()) => new Date(from + days * 86_400_000).toISOString()
-
-function activity(type: LeadActivityType, text: string): LeadActivity {
-  return { id: uid("ACT"), type, text, at: now() }
-}
-
-function notify(n: Omit<AppNotification, "id" | "at" | "read">) {
-  set((s) => ({ notifications: [{ ...n, id: uid("N"), at: now(), read: false }, ...s.notifications] }))
-}
-
-export function currentPlan(s: SellerState) {
-  return PLANS.find((p) => p.id === s.subscription.planId) ?? PLANS[0]
+export function currentPlan(s: SellerState): Plan {
+  const plan = s.plans.find((p) => p.id === s.subscription.planId)
+  // The subscription carries the allowance actually bought, which wins over today's catalogue.
+  return {
+    id: s.subscription.planId,
+    name: s.subscription.planName,
+    tagline: plan?.tagline ?? "",
+    monthly: plan?.monthly ?? 0,
+    prices: plan?.prices ?? { monthly: 0, quarterly: 0, yearly: 0 },
+    features: plan?.features ?? [],
+    popular: plan?.popular,
+    listings: s.subscription.listingLimit,
+    featuredCredits: s.subscription.featuredLimit,
+    validityDays: s.subscription.validityDays,
+  }
 }
 
 /** Listings that count against the plan quota. */
@@ -125,265 +129,307 @@ export function activeListingCount(s: SellerState) {
   return s.listings.filter((l) => l.status === "published" || l.status === "pending_approval").length
 }
 
-export function planPrice(monthly: number, cycle: BillingCycle) {
-  const gross = monthly * CYCLE_MONTHS[cycle]
-  return Math.round(gross * (1 - CYCLE_DISCOUNT[cycle]))
+/** Message to show for a failed action. */
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Something went wrong. Please try again."
 }
 
-export const COUPONS: Record<string, { pct: number; label: string }> = {
-  NOETIQ10: { pct: 0.1, label: "10% off launch offer" },
-  WELCOME20: { pct: 0.2, label: "20% off first purchase" },
+const upsert = <T extends { id: string }>(list: T[], item: T) =>
+  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [item, ...list]
+
+const putListing = (listing: Listing) => {
+  set((s) => ({ listings: upsert(s.listings, listing) }))
+  return listing
+}
+const putProject = (project: Project) => {
+  set((s) => ({ projects: upsert(s.projects, project) }))
+  return project
+}
+const putLead = (lead: Lead) => {
+  set((s) => ({ leads: upsert(s.leads, lead) }))
+  return lead
+}
+
+async function reloadNotifications() {
+  set({ notifications: await api<AppNotification[]>("GET", "/seller/notifications") })
+}
+
+/** Notifications raised by an action are worth showing, but never worth failing it. */
+const refreshNotifications = () => void reloadNotifications().catch(() => {})
+
+async function reloadListings() {
+  set({ listings: await api<Listing[]>("GET", "/seller/listings") })
+}
+
+async function reloadLead(id: string) {
+  putLead(await api<Lead>("GET", `/seller/leads/${id}`))
+}
+
+interface Catalogue {
+  paymentsMode: SellerState["paymentsMode"]
+  plans: Plan[]
+  boosts: BoostPack[]
+}
+
+async function loadData(user: SellerProfile) {
+  const [listings, projects, leads, visits, subscription, catalogue, invoices, notifications] = await Promise.all([
+    api<Listing[]>("GET", "/seller/listings"),
+    user.sellerType === "owner" ? Promise.resolve<Project[]>([]) : api<Project[]>("GET", "/seller/projects"),
+    api<Lead[]>("GET", "/seller/leads"),
+    api<SiteVisit[]>("GET", "/seller/site-visits"),
+    api<Subscription>("GET", "/seller/billing/subscription"),
+    api<Catalogue>("GET", "/seller/billing/plans"),
+    api<Invoice[]>("GET", "/seller/billing/invoices"),
+    api<AppNotification[]>("GET", "/seller/notifications"),
+  ])
+  set({ listings, projects, leads, visits, subscription, ...catalogue, invoices, notifications })
+}
+
+async function open(session: SessionResponse<SellerProfile>) {
+  setAccessToken(session.accessToken)
+  await loadData(session.seller)
+  // Set last, so pages never render against half-loaded data.
+  set({ user: session.seller, status: "ready" })
+}
+
+function clear() {
+  setAccessToken(null)
+  set({ ...empty, meta: state.meta, status: "ready" })
+}
+
+const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("nx-seller")
+// Another tab signing out clears this one; signing in as someone else reloads it.
+if (channel) channel.onmessage = (e) => (e.data === "logout" ? clear() : window.location.reload())
+setSignedOutHandler(clear)
+
+let booting: Promise<void> | null = null
+
+async function boot() {
+  set({ status: "loading" })
+  try {
+    const [meta, session] = await Promise.all([api<Meta>("GET", "/meta"), refreshSession<SellerProfile>()])
+    set({ meta })
+    if (session) await open(session)
+    else set({ status: "ready" })
+  } catch {
+    booting = null
+    set({ status: "error" })
+  }
+}
+
+type OtpPurpose = "login" | "register" | "reset_password"
+
+async function start(path: string, body: unknown) {
+  await open(await api<SessionResponse<SellerProfile>>("POST", path, body))
+  channel?.postMessage("login")
 }
 
 export const seller = {
-  // POST /auth/otp/verify → session; GET /seller/me + dashboard data
-  login(user: SellerProfile, withDemoData = true) {
-    set({
-      user,
-      listings: withDemoData ? DEMO_LISTINGS : [],
-      projects: withDemoData && user.sellerType !== "owner" ? DEMO_PROJECTS : [],
-      leads: withDemoData ? DEMO_LEADS : [],
-      visits: withDemoData ? DEMO_VISITS : [],
-      subscription: withDemoData
-        ? DEMO_SUBSCRIPTION
-        : { planId: "free", cycle: "monthly", startedAt: now(), expiresAt: addDays(30), featuredUsed: 0, autoRenew: false },
-      invoices: withDemoData ? DEMO_INVOICES : [],
-      notifications: withDemoData
-        ? DEMO_NOTIFICATIONS
-        : [
-            {
-              id: uid("N"),
-              kind: "system",
-              title: "Welcome to NOETIQ Exchange",
-              body: "Complete your profile and upload KYC documents to get the Verified Seller badge.",
-              at: now(),
-              read: false,
-              href: "/profile?tab=verification",
-            },
-          ],
-    })
+  /** Restores the session on page load. Safe to call more than once. */
+  boot() {
+    booting ??= boot()
+    return booting
   },
 
-  logout() {
-    set(empty)
+  /** In development the response carries the code, since no SMS is sent. */
+  requestOtp(phone: string, purpose: OtpPurpose) {
+    return api<{ devCode?: string }>("POST", "/auth/seller/otp/request", { phone, purpose })
   },
 
-  // PATCH /seller/me
-  updateProfile(patch: Partial<SellerProfile>) {
-    set((s) => (s.user ? { user: { ...s.user, ...patch } } : {}))
+  loginWithOtp(phone: string, code: string) {
+    return start("/auth/seller/otp/verify", { phone, code })
   },
 
-  // POST /seller/me/documents
-  uploadDocument(kind: SellerProfile["documents"][number]["kind"], fileName: string) {
-    set((s) => {
-      if (!s.user) return {}
-      const docs = s.user.documents.some((d) => d.kind === kind)
-        ? s.user.documents.map((d) => (d.kind === kind ? { ...d, fileName, status: "pending" as const, note: undefined } : d))
-        : [...s.user.documents, { kind, fileName, status: "pending" as const }]
-      const verification = s.user.verification === "verified" ? "verified" : "pending"
-      return { user: { ...s.user, documents: docs, verification } }
-    })
+  loginWithPassword(email: string, password: string) {
+    return start("/auth/seller/login", { email, password })
   },
 
-  // POST /listings or PUT /listings/:id
-  saveListing(listing: Listing, submit: boolean): Listing {
-    const existing = state.listings.find((l) => l.id === listing.id)
-    const status: ListingStatus = submit ? "pending_approval" : "draft"
-    const saved: Listing = { ...listing, status, rejectionReason: undefined, updatedAt: now(), createdAt: existing?.createdAt ?? now() }
-    set((s) => ({
-      listings: existing ? s.listings.map((l) => (l.id === listing.id ? saved : l)) : [saved, ...s.listings],
-    }))
-    if (submit) {
-      notify({
-        kind: "listing",
-        title: "Listing submitted for review",
-        body: `${saved.title} is being verified. This usually takes under 24 hours.`,
-        href: "/listings",
-      })
-    }
-    return saved
+  register(body: {
+    phone: string
+    code: string
+    email: string
+    name: string
+    sellerType: SellerType
+    company?: string
+    city: string
+    reraId?: string
+  }) {
+    return start("/auth/seller/register", body)
   },
 
-  // PATCH /listings/:id/status
-  setListingStatus(id: string, status: ListingStatus) {
-    set((s) => ({
-      listings: s.listings.map((l) =>
-        l.id === id
-          ? { ...l, status, updatedAt: now(), expiresAt: status === "published" ? addDays(currentPlan(s).validityDays) : l.expiresAt }
-          : l
-      ),
-    }))
+  resetPassword(phone: string, code: string, password: string) {
+    return start("/auth/seller/password/reset", { phone, code, password })
   },
 
-  // PATCH /listings/:id/availability
-  setAvailability(id: string, availability: Availability) {
-    set((s) => ({
-      listings: s.listings.map((l) =>
-        l.id === id
-          ? { ...l, availability, status: availability === "available" ? l.status : "deactivated", updatedAt: now() }
-          : l
-      ),
-    }))
+  async logout() {
+    await api("POST", "/auth/seller/logout").catch(() => {})
+    clear()
+    channel?.postMessage("logout")
   },
 
-  // POST /listings/:id/renew
-  renewListing(id: string) {
-    set((s) => ({
-      listings: s.listings.map((l) =>
-        l.id === id
-          ? { ...l, status: "published", availability: "available", expiresAt: addDays(currentPlan(s).validityDays), updatedAt: now() }
-          : l
-      ),
-    }))
+  async updateProfile(patch: Partial<SellerProfile>) {
+    // An undefined value means "clear this field", which JSON would otherwise drop.
+    const body = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === undefined ? null : v]))
+    set({ user: await api<SellerProfile>("PATCH", "/seller/me", body) })
   },
 
-  // DELETE /listings/:id
-  deleteListing(id: string) {
+  async uploadDocument(kind: KycDocument["kind"], file: File) {
+    const form = new FormData()
+    form.append("kind", kind)
+    form.append("file", file)
+    set({ user: await api<SellerProfile>("POST", "/seller/me/documents", form) })
+  },
+
+  changePassword(current: string | undefined, next: string) {
+    return api("POST", "/seller/me/password", { current, next })
+  },
+
+  sessions() {
+    return api<Session[]>("GET", "/seller/me/sessions")
+  },
+
+  revokeSession(id: string) {
+    return api("DELETE", `/seller/me/sessions/${id}`)
+  },
+
+  /** Stores an image or PDF and returns where it is served from. */
+  upload(file: Blob, name: string, kind: "image" | "document") {
+    const form = new FormData()
+    form.append("file", file, name)
+    return api<{ url: string; name: string; sizeKb: number }>("POST", `/seller/uploads?kind=${kind}`, form)
+  },
+
+  async saveListing(listing: Listing, submit: boolean) {
+    const body = { ...listing, submit }
+    const saved = listing.id
+      ? await api<Listing>("PUT", `/seller/listings/${listing.id}`, body)
+      : await api<Listing>("POST", "/seller/listings", body)
+    if (submit) refreshNotifications()
+    return putListing(saved)
+  },
+
+  async deactivateListing(id: string) {
+    putListing(await api<Listing>("POST", `/seller/listings/${id}/deactivate`))
+  },
+
+  async renewListing(id: string) {
+    return putListing(await api<Listing>("POST", `/seller/listings/${id}/renew`))
+  },
+
+  async duplicateListing(id: string) {
+    return putListing(await api<Listing>("POST", `/seller/listings/${id}/duplicate`))
+  },
+
+  async setAvailability(id: string, availability: Availability) {
+    putListing(await api<Listing>("PATCH", `/seller/listings/${id}/availability`, { availability }))
+  },
+
+  async deleteListing(id: string) {
+    await api("DELETE", `/seller/listings/${id}`)
     set((s) => ({ listings: s.listings.filter((l) => l.id !== id) }))
   },
 
-  // POST /listings/:id/promotions (uses plan credit or a paid order)
-  promoteListing(id: string, type: PromotionType, days: number, useCredit: boolean) {
-    set((s) => ({
-      listings: s.listings.map((l) => (l.id === id ? { ...l, promotion: { type, until: addDays(days) } } : l)),
-      subscription: useCredit ? { ...s.subscription, featuredUsed: s.subscription.featuredUsed + 1 } : s.subscription,
-    }))
+  /** Spends one of the plan's Featured credits. */
+  async featureListing(id: string) {
+    putListing(await api<Listing>("POST", `/seller/listings/${id}/feature`))
+    set({ subscription: await api<Subscription>("GET", "/seller/billing/subscription") })
   },
 
-  // POST /projects | PUT /projects/:id
-  saveProject(project: Project) {
-    set((s) => ({
-      projects: s.projects.some((p) => p.id === project.id)
-        ? s.projects.map((p) => (p.id === project.id ? project : p))
-        : [project, ...s.projects],
-    }))
-  },
-
-  // PATCH /projects/:id/units/:unitId
-  setUnitStatus(projectId: string, unitId: string, status: InventoryStatus) {
-    set((s) => ({
-      projects: s.projects.map((p) =>
-        p.id === projectId ? { ...p, units: p.units.map((u) => (u.id === unitId ? { ...u, status } : u)) } : p
-      ),
-    }))
-  },
-
-  // POST /projects/:id/units
-  addUnits(projectId: string, units: InventoryUnit[]) {
-    set((s) => ({
-      projects: s.projects.map((p) => (p.id === projectId ? { ...p, units: [...p.units, ...units] } : p)),
-    }))
-  },
-
-  // POST /leads (manual entry)
-  addLead(lead: Omit<Lead, "id" | "createdAt" | "activities">) {
-    const created: Lead = {
-      ...lead,
-      id: `LD-26-0${1850 + state.leads.length}`,
-      createdAt: now(),
-      activities: [activity("created", "Lead added manually")],
-    }
-    set((s) => ({ leads: [created, ...s.leads] }))
-    return created
-  },
-
-  // PATCH /leads/:id
-  updateLead(id: string, patch: Partial<Lead>, log?: { type: LeadActivityType; text: string }) {
-    set((s) => ({
-      leads: s.leads.map((l) => {
-        if (l.id !== id) return l
-        const acts = [...l.activities]
-        if (patch.status && patch.status !== l.status) {
-          acts.push(activity("status_change", `Status changed to ${LEAD_STATUS_LABELS[patch.status]}`))
-        }
-        if (log) acts.push(activity(log.type, log.text))
-        return { ...l, ...patch, activities: acts }
-      }),
-    }))
-  },
-
-  // POST /site-visits
-  scheduleVisit(visit: Omit<SiteVisit, "id" | "createdAt" | "status">) {
-    const v: SiteVisit = { ...visit, id: uid("SV"), status: "confirmed", createdAt: now() }
-    set((s) => ({ visits: [v, ...s.visits] }))
-    seller.updateLead(
-      visit.leadId,
-      { status: "site_visit_scheduled" },
-      { type: "site_visit", text: `Site visit scheduled for ${new Date(visit.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${visit.slot}` }
+  /** Creates the project when `id` is empty, otherwise updates it. */
+  async saveProject(project: Omit<Project, "units" | "createdAt" | "amenities">) {
+    const { id, image, ...rest } = project
+    const body = { ...rest, image: image || undefined }
+    return putProject(
+      id ? await api<Project>("PUT", `/seller/projects/${id}`, body) : await api<Project>("POST", "/seller/projects", body)
     )
   },
 
-  // PATCH /site-visits/:id
-  updateVisit(id: string, patch: Partial<SiteVisit>) {
-    const visit = state.visits.find((v) => v.id === id)
-    set((s) => ({ visits: s.visits.map((v) => (v.id === id ? { ...v, ...patch } : v)) }))
-    if (visit && patch.status && patch.status !== visit.status) {
-      const leadPatch: Partial<Lead> = patch.status === "completed" ? { status: "site_visit_done" } : {}
-      seller.updateLead(visit.leadId, leadPatch, {
-        type: "site_visit",
-        text: `Site visit ${VISIT_STATUS_LABELS[patch.status as VisitStatus].toLowerCase()}${patch.date ? ` · ${patch.date} ${patch.slot ?? ""}` : ""}`,
-      })
-    }
+  async setUnitStatus(projectId: string, unitId: string, status: InventoryStatus) {
+    putProject(await api<Project>("PATCH", `/seller/projects/${projectId}/units/${unitId}`, { status }))
   },
 
-  // POST /orders → Razorpay checkout → POST /payments/verify
-  completePurchase(order: {
-    description: string
-    amount: number
-    discount: number
-    method: string
-    planId?: string
-    cycle?: BillingCycle
-    boost?: { listingId: string; type: PromotionType }
+  async addUnits(projectId: string, units: Omit<InventoryUnit, "id" | "status">[]) {
+    return putProject(await api<Project>("POST", `/seller/projects/${projectId}/units`, { units }))
+  },
+
+  async addLead(lead: {
+    name: string
+    phone: string
+    email: string
+    company?: string
+    buyerType: Lead["buyerType"]
+    listingId?: string
+    projectId?: string
+    source: Lead["source"]
+    type: Lead["type"]
+    priority: LeadPriority
+    message: string
+    budget?: number
   }) {
-    const taxable = order.amount - order.discount
-    const gst = Math.round(taxable * 0.18 * 100) / 100
-    const seq = 600 + state.invoices.length
-    const invoice: Invoice = {
-      id: uid("INV"),
-      number: `NX/25-26/00${seq}`,
-      date: now(),
-      description: order.description,
-      amount: order.amount,
-      gst,
-      discount: order.discount,
-      status: "paid",
-      method: order.method,
-      razorpayId: `pay_${Math.random().toString(36).slice(2, 13)}`,
-    }
-    set((s) => ({
-      invoices: [invoice, ...s.invoices],
-      subscription:
-        order.planId && order.cycle
-          ? {
-              planId: order.planId,
-              cycle: order.cycle,
-              startedAt: now(),
-              expiresAt: addDays(CYCLE_MONTHS[order.cycle] * 30),
-              featuredUsed: 0,
-              autoRenew: true,
-            }
-          : s.subscription,
-    }))
-    if (order.boost) {
-      const pack = BOOST_PACKS.find((b) => b.type === order.boost!.type)!
-      seller.promoteListing(order.boost.listingId, order.boost.type, pack.days, false)
-    }
-    notify({ kind: "billing", title: "Payment successful", body: `${order.description} · Invoice ${invoice.number}`, href: "/subscription?tab=billing" })
-    return invoice
+    return putLead(await api<Lead>("POST", "/seller/leads", lead))
   },
 
-  setAutoRenew(autoRenew: boolean) {
-    set((s) => ({ subscription: { ...s.subscription, autoRenew } }))
+  async updateLead(id: string, patch: { status?: LeadStatus; priority?: LeadPriority }) {
+    putLead(await api<Lead>("PATCH", `/seller/leads/${id}`, patch))
   },
 
-  markNotificationsRead(ids?: string[]) {
+  async logActivity(id: string, type: "note" | "call" | "email" | "whatsapp", text: string) {
+    putLead(await api<Lead>("POST", `/seller/leads/${id}/activities`, { type, text }))
+  },
+
+  async setFollowUp(id: string, at: string, note: string) {
+    putLead(await api<Lead>("PUT", `/seller/leads/${id}/follow-up`, { at, note }))
+  },
+
+  async completeFollowUp(id: string) {
+    putLead(await api<Lead>("POST", `/seller/leads/${id}/follow-up/complete`))
+  },
+
+  async scheduleVisit(visit: { leadId: string; date: string; slot: string; mode: SiteVisit["mode"]; attendees: number }) {
+    const created = await api<SiteVisit>("POST", "/seller/site-visits", visit)
+    set((s) => ({ visits: upsert(s.visits, created) }))
+    await reloadLead(visit.leadId)
+  },
+
+  async updateVisit(id: string, patch: { status: Exclude<VisitStatus, "requested">; date?: string; slot?: string }) {
+    const updated = await api<SiteVisit>("PATCH", `/seller/site-visits/${id}`, patch)
+    set((s) => ({ visits: upsert(s.visits, updated) }))
+    if (updated.leadId) await reloadLead(updated.leadId)
+  },
+
+  quote(purchase: Purchase, coupon?: string) {
+    return api<Quote>("POST", "/seller/billing/quote", { purchase, coupon })
+  },
+
+  /** Development test checkout: no money moves. */
+  async checkout(purchase: Purchase, coupon: string | undefined, method: PaymentMethod) {
+    const order = await api<{ orderId: string }>("POST", "/seller/billing/orders", { purchase, coupon })
+    const paid = await api<{ invoiceNumber: string; total: number }>("POST", `/seller/billing/orders/${order.orderId}/test-payment`, { method })
+    // The purchase has gone through; a failed refresh must not read as a failed payment.
+    await Promise.all([
+      api<Subscription>("GET", "/seller/billing/subscription").then((subscription) => set({ subscription })),
+      api<Invoice[]>("GET", "/seller/billing/invoices").then((invoices) => set({ invoices })),
+      reloadListings(),
+      reloadNotifications(),
+    ]).catch(() => {})
+    return paid
+  },
+
+  async setAutoRenew(autoRenew: boolean) {
+    set({ subscription: await api<Subscription>("PATCH", "/seller/billing/subscription", { autoRenew }) })
+  },
+
+  async markNotificationsRead(ids?: string[]) {
     set((s) => ({
       notifications: s.notifications.map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)),
     }))
+    await api("POST", "/seller/notifications/read", { ids }).catch(refreshNotifications)
   },
 
-  deleteNotification(id: string) {
+  async deleteNotification(id: string) {
+    await api("DELETE", `/seller/notifications/${id}`)
     set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) }))
   },
 }
+
+export { ApiError }

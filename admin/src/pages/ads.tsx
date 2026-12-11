@@ -1,5 +1,16 @@
 import { useState } from "react"
-import { BanIcon, ExternalLinkIcon, MousePointerClickIcon, EyeIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, TargetIcon, UserRoundIcon } from "lucide-react"
+import {
+  TbBan,
+  TbExternalLink,
+  TbClick,
+  TbEye,
+  TbPlayerPause,
+  TbPencil,
+  TbPlayerPlay,
+  TbPlus,
+  TbTarget,
+  TbUserCircle,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { CampaignBadge } from "@/components/badges"
@@ -52,17 +63,17 @@ export function AdsPage() {
         actions={
           tab === "campaigns" && (
             <button type="button" className={btn.primary} onClick={() => setEditing(blank())}>
-              <PlusIcon />
+              <TbPlus />
               New campaign
             </button>
           )
         }
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Ad revenue booked" value={formatINR(revenue)} icon={TargetIcon} tone="success" />
-        <StatCard label="Impressions" value={formatNumber(impressions)} icon={EyeIcon} tone="info" />
-        <StatCard label="Clicks" value={formatNumber(clicks)} icon={MousePointerClickIcon} tone="brand" hint={`CTR ${formatPercent((clicks / Math.max(1, impressions)) * 100, 2)}`} />
-        <StatCard label="Leads from ads" value={leads} icon={UserRoundIcon} hint={`${formatPercent((leads / Math.max(1, clicks)) * 100)} of clicks`} />
+        <StatCard label="Ad revenue booked" value={formatINR(revenue)} icon={TbTarget} tone="success" />
+        <StatCard label="Impressions" value={formatNumber(impressions)} icon={TbEye} tone="info" />
+        <StatCard label="Clicks" value={formatNumber(clicks)} icon={TbClick} tone="brand" hint={`CTR ${formatPercent((clicks / Math.max(1, impressions)) * 100, 2)}`} />
+        <StatCard label="Leads from ads" value={leads} icon={TbUserCircle} hint={`${formatPercent((leads / Math.max(1, clicks)) * 100)} of clicks`} />
       </div>
 
       <Tabs
@@ -133,13 +144,13 @@ export function AdsPage() {
                     <td>
                       <ActionMenu
                         actions={[
-                          { label: "Edit", icon: PencilIcon, onSelect: () => setEditing(c) },
-                          ...(c.status === "active" ? [{ label: "Pause", icon: PauseIcon, onSelect: () => admin.setCampaignStatus(c.id, "paused") }] : []),
+                          { label: "Edit", icon: TbPencil, onSelect: () => setEditing(c) },
+                          ...(c.status === "active" ? [{ label: "Pause", icon: TbPlayerPause, onSelect: () => admin.setCampaignStatus(c.id, "paused") }] : []),
                           ...(c.status === "paused" || c.status === "draft" || c.status === "scheduled"
-                            ? [{ label: new Date(c.startAt) > new Date() && c.status !== "paused" ? "Schedule" : "Activate", icon: PlayIcon, onSelect: () => admin.setCampaignStatus(c.id, new Date(c.startAt) > new Date() ? "scheduled" : "active") }]
+                            ? [{ label: new Date(c.startAt) > new Date() && c.status !== "paused" ? "Schedule" : "Activate", icon: TbPlayerPlay, onSelect: () => admin.setCampaignStatus(c.id, new Date(c.startAt) > new Date() ? "scheduled" : "active") }]
                             : []),
-                          { label: "Open landing page", icon: ExternalLinkIcon, onSelect: () => window.open(`${c.targetUrl}?utm_source=noetiq&utm_medium=banner&utm_campaign=${c.utmCampaign}`, "_blank") },
-                          ...(c.status !== "completed" && c.status !== "cancelled" ? [{ label: "Cancel campaign", icon: BanIcon, danger: true, onSelect: () => admin.setCampaignStatus(c.id, "cancelled") }] : []),
+                          { label: "Open landing page", icon: TbExternalLink, onSelect: () => window.open(`${c.targetUrl}?utm_source=noetiq&utm_medium=banner&utm_campaign=${c.utmCampaign}`, "_blank") },
+                          ...(c.status !== "completed" && c.status !== "cancelled" ? [{ label: "Cancel campaign", icon: TbBan, danger: true, onSelect: () => admin.setCampaignStatus(c.id, "cancelled") }] : []),
                         ]}
                       />
                     </td>
@@ -207,7 +218,7 @@ export function AdsPage() {
                   </td>
                   <td>
                     <button type="button" className={cn(btn.icon, "size-8")} aria-label={`Edit ${sl.name}`} onClick={() => setSlot(sl)}>
-                      <PencilIcon />
+                      <TbPencil />
                     </button>
                   </td>
                 </tr>

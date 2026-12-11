@@ -1,15 +1,15 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router"
 import {
-  ArrowLeftIcon,
-  BadgeCheckIcon,
-  Building2Icon,
-  CalendarIcon,
-  LayersIcon,
-  MapPinIcon,
-  PlusIcon,
-  UsersIcon,
-} from "lucide-react"
+  TbArrowLeft,
+  TbRosetteDiscountCheck,
+  TbBuildings,
+  TbCalendar,
+  TbStack2,
+  TbMapPin,
+  TbPlus,
+  TbUsers,
+} from "react-icons/tb"
 
 import { Modal } from "@/components/modal"
 import {
@@ -29,16 +29,15 @@ import {
 import { toast } from "@/components/ui/toast"
 import {
   CATEGORY_LABELS,
-  CITIES,
   formatArea,
   formatDate,
   formatINR,
   INVENTORY_LABELS,
-  LOCALITIES,
   STAGE_LABELS,
 } from "@/lib/format"
-import { IMAGE_POOL } from "@/lib/mock-data"
-import { seller, useSeller } from "@/lib/store"
+import { compressImage } from "@/lib/image"
+import { ApiError, seller, useSeller } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { Category, InventoryStatus, InventoryUnit, Project, ProjectStage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -84,19 +83,19 @@ export function ProjectsPage() {
         description="Group units by project and tower, track availability, and link listings to each project."
         actions={
           <button type="button" className={btn.primary} onClick={() => setAdding(true)}>
-            <PlusIcon /> Add project
+            <TbPlus /> Add project
           </button>
         }
       />
 
       {s.projects.length === 0 ? (
         <EmptyState
-          icon={LayersIcon}
+          icon={TbStack2}
           title="No projects yet"
           body="Add a project to manage towers, floors and units, and show buyers a dedicated project page."
           action={
             <button type="button" className={btn.primary} onClick={() => setAdding(true)}>
-              <PlusIcon /> Add your first project
+              <TbPlus /> Add your first project
             </button>
           }
         />
@@ -116,7 +115,7 @@ export function ProjectsPage() {
                     <div className="absolute bottom-3 left-4 text-white">
                       <p className="font-heading text-xl font-bold">{p.name}</p>
                       <p className="flex items-center gap-1 text-sm text-white/80">
-                        <MapPinIcon className="size-3.5" /> {p.locality}, {p.city}
+                        <TbMapPin className="size-3.5" /> {p.locality}, {p.city}
                       </p>
                     </div>
                   </div>
@@ -136,7 +135,7 @@ export function ProjectsPage() {
                     <InventoryBar units={p.units} />
                     <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
-                        <BadgeCheckIcon className="size-3.5 text-success" /> RERA {p.reraId}
+                        <TbRosetteDiscountCheck className="size-3.5 text-success" /> RERA {p.reraId}
                       </span>
                       <span>{listings} linked listings</span>
                     </div>
@@ -157,7 +156,7 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
   const s = useSeller()
   const empty = {
     name: "",
-    city: s.user?.city ?? "Hyderabad",
+    city: s.user?.city || s.meta.cities[0]?.name || "",
     locality: "",
     stage: "new_launch" as ProjectStage,
     reraId: "",
@@ -167,11 +166,25 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
     towers: "A, B",
     description: "",
     category: "office" as Category,
+    image: "",
   }
   const [f, setF] = useState(empty)
   const [err, setErr] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
 
-  function submit(e: FormEvent) {
+  async function addImage(file: File) {
+    setBusy(true)
+    try {
+      const { url } = await seller.upload(await compressImage(file), "project.jpg", "image")
+      setF((x) => ({ ...x, image: url }))
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
     const er: Record<string, string> = {}
     if (f.name.trim().length < 3) er.name = "Enter the project name."
@@ -180,27 +193,32 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
     if (!f.possessionDate) er.possessionDate = "Enter the possession date."
     setErr(er)
     if (Object.keys(er).length) return
-    const p: Project = {
-      id: `PRJ-${String(s.projects.length + 4).padStart(2, "0")}`,
-      name: f.name.trim(),
-      city: f.city,
-      locality: f.locality.trim(),
-      stage: f.stage,
-      reraId: f.reraId.toUpperCase(),
-      launchDate: f.launchDate || new Date().toISOString().slice(0, 10),
-      possessionDate: f.possessionDate,
-      landAcres: Number(f.landAcres) || 0,
-      towers: f.towers.split(",").map((t) => t.trim()).filter(Boolean),
-      image: IMAGE_POOL[f.category][0],
-      description: f.description,
-      amenities: [],
-      units: [],
-      createdAt: new Date().toISOString(),
+    setBusy(true)
+    try {
+      await seller.saveProject({
+        id: "",
+        name: f.name.trim(),
+        category: f.category,
+        city: f.city,
+        locality: f.locality.trim(),
+        stage: f.stage,
+        reraId: f.reraId.toUpperCase(),
+        launchDate: f.launchDate,
+        possessionDate: f.possessionDate,
+        landAcres: Number(f.landAcres) || 0,
+        towers: f.towers.split(",").map((t) => t.trim()).filter(Boolean),
+        image: f.image,
+        description: f.description,
+      })
+      toast.add({ title: "Project added", description: "Add units to start tracking inventory.", type: "success" })
+      setF(empty)
+      onClose()
+    } catch (error) {
+      if (error instanceof ApiError && error.fields) setErr(error.fields)
+      toastError(error)
+    } finally {
+      setBusy(false)
     }
-    seller.saveProject(p)
-    toast.add({ title: "Project added", description: "Add units to start tracking inventory.", type: "success" })
-    setF(empty)
-    onClose()
   }
 
   return (
@@ -211,15 +229,15 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
         </Field>
         <Field label="City" htmlFor="pc">
           <select id="pc" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} className="field">
-            {CITIES.map((c) => (
-              <option key={c}>{c}</option>
+            {s.meta.cities.map((c) => (
+              <option key={c.name}>{c.name}</option>
             ))}
           </select>
         </Field>
         <Field label="Locality" htmlFor="pl" required error={err.locality}>
           <input id="pl" list="plocs" value={f.locality} onChange={(e) => setF({ ...f, locality: e.target.value })} className="field" aria-invalid={!!err.locality} />
           <datalist id="plocs">
-            {(LOCALITIES[f.city] ?? []).map((l) => (
+            {(s.meta.cities.find((c) => c.name === f.city)?.localities ?? []).map((l) => (
               <option key={l} value={l} />
             ))}
           </datalist>
@@ -257,6 +275,19 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
         <Field label="Towers / blocks" htmlFor="pt" hint="Comma separated, e.g. A, B, C" className="sm:col-span-2">
           <input id="pt" value={f.towers} onChange={(e) => setF({ ...f, towers: e.target.value })} className="field" />
         </Field>
+        <Field label="Cover photo" htmlFor="pimg" hint="Optional. JPG, PNG or WebP." className="sm:col-span-2">
+          <div className="flex items-center gap-3">
+            {f.image && <PropertyImage src={f.image} alt="Cover photo" className="h-14 w-24 shrink-0 rounded-md" />}
+            <input
+              id="pimg"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              disabled={busy}
+              onChange={(e) => e.target.files?.[0] && void addImage(e.target.files[0])}
+              className="field py-1.5"
+            />
+          </div>
+        </Field>
         <Field label="About the project" htmlFor="pd" className="sm:col-span-2">
           <textarea id="pd" rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} className="field h-auto py-2" />
         </Field>
@@ -264,7 +295,7 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
           <button type="button" className={btn.outline} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className={btn.primary}>
+          <button type="submit" disabled={busy} className={btn.primary}>
             Add project
           </button>
         </div>
@@ -287,7 +318,7 @@ export function ProjectDetailPage() {
   if (!project) {
     return (
       <EmptyState
-        icon={LayersIcon}
+        icon={TbStack2}
         title="Project not found"
         body="It may have been removed."
         action={
@@ -303,12 +334,12 @@ export function ProjectDetailPage() {
   const closed = project.units.filter((u) => u.status === "sold" || u.status === "leased" || u.status === "booked").length
   const listings = s.listings.filter((l) => l.projectId === project.id)
   const leads = s.leads.filter((l) => l.projectId === project.id || listings.some((x) => x.id === l.listingId))
-  const towers = tower === "all" ? project.towers : [tower]
+  const towers = tower === "all" ? Array.from(new Set([...project.towers, ...project.units.map((u) => u.tower)])) : [tower]
 
   return (
     <>
       <Link to="/projects" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" /> Projects
+        <TbArrowLeft className="size-4" /> Projects
       </Link>
       <div className="relative mb-6 overflow-hidden rounded-2xl">
         <PropertyImage src={project.image} alt={project.name} className="h-48 w-full sm:h-56" />
@@ -318,23 +349,23 @@ export function ProjectDetailPage() {
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{project.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/80">
             <span className="flex items-center gap-1">
-              <MapPinIcon className="size-4" /> {project.locality}, {project.city}
+              <TbMapPin className="size-4" /> {project.locality}, {project.city}
             </span>
             <span className="flex items-center gap-1">
-              <BadgeCheckIcon className="size-4" /> RERA {project.reraId}
+              <TbRosetteDiscountCheck className="size-4" /> RERA {project.reraId}
             </span>
             <span className="flex items-center gap-1">
-              <CalendarIcon className="size-4" /> Possession {formatDate(project.possessionDate, { month: "short", year: "numeric" })}
+              <TbCalendar className="size-4" /> Possession {formatDate(project.possessionDate, { month: "short", year: "numeric" })}
             </span>
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard label="Total units" value={project.units.length} icon={Building2Icon} hint={`${project.towers.length} towers · ${project.landAcres} acres`} />
-        <StatCard label="Available" value={available.length} icon={LayersIcon} tone="success" hint={formatArea(available.reduce((a, u) => a + u.areaSqft, 0))} />
-        <StatCard label="Booked / sold / leased" value={`${Math.round((closed / Math.max(1, project.units.length)) * 100)}%`} icon={BadgeCheckIcon} tone="info" hint={`${closed} units`} />
-        <StatCard label="Unsold inventory value" value={formatINR(available.reduce((a, u) => a + u.price, 0))} icon={UsersIcon} tone="brand" hint={`${leads.length} leads on this project`} />
+        <StatCard label="Total units" value={project.units.length} icon={TbBuildings} hint={`${project.towers.length} towers · ${project.landAcres} acres`} />
+        <StatCard label="Available" value={available.length} icon={TbStack2} tone="success" hint={formatArea(available.reduce((a, u) => a + u.areaSqft, 0))} />
+        <StatCard label="Booked / sold / leased" value={`${Math.round((closed / Math.max(1, project.units.length)) * 100)}%`} icon={TbRosetteDiscountCheck} tone="info" hint={`${closed} units`} />
+        <StatCard label="Unsold inventory value" value={formatINR(available.reduce((a, u) => a + u.price, 0))} icon={TbUsers} tone="brand" hint={`${leads.length} leads on this project`} />
       </div>
 
       <Card className="mt-6">
@@ -343,7 +374,7 @@ export function ProjectDetailPage() {
           description="Click a unit to update its status. Click a legend item to highlight."
           action={
             <button type="button" className={cn(btn.primary, btn.sm)} onClick={() => setAdding(true)}>
-              <PlusIcon /> Add units
+              <TbPlus /> Add units
             </button>
           }
         />
@@ -372,7 +403,7 @@ export function ProjectDetailPage() {
 
         {project.units.length === 0 ? (
           <div className="p-5">
-            <EmptyState icon={LayersIcon} title="No units yet" body="Add units floor by floor to start tracking availability." action={<button type="button" className={btn.primary} onClick={() => setAdding(true)}>Add units</button>} />
+            <EmptyState icon={TbStack2} title="No units yet" body="Add units floor by floor to start tracking availability." action={<button type="button" className={btn.primary} onClick={() => setAdding(true)}>Add units</button>} />
           </div>
         ) : (
           <div className="space-y-6 overflow-x-auto p-5">
@@ -454,7 +485,7 @@ export function ProjectDetailPage() {
                 <Link to={`/leads?lead=${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-muted/50">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold">{l.name}</span>
-                    <span className="text-xs text-muted-foreground">{l.company ?? l.id}</span>
+                    <span className="text-xs text-muted-foreground">{l.company ?? l.code}</span>
                   </span>
                   <LeadStatusBadge status={l.status} />
                 </Link>
@@ -504,9 +535,13 @@ function UnitDialog({ project, unit, onClose }: { project: Project; unit: Invent
                 <button
                   key={st}
                   type="button"
-                  onClick={() => {
-                    seller.setUnitStatus(project.id, live.id, st)
-                    toast.add({ title: `Unit ${live.tower}-${live.unitNo} marked ${INVENTORY_LABELS[st].toLowerCase()}`, type: "success", timeout: 2000 })
+                  onClick={async () => {
+                    try {
+                      await seller.setUnitStatus(project.id, live.id, st)
+                      toast.add({ title: `Unit ${live.tower}-${live.unitNo} marked ${INVENTORY_LABELS[st].toLowerCase()}`, type: "success", timeout: 2000 })
+                    } catch (error) {
+                      toastError(error)
+                    }
                   }}
                   className={cn("rounded-lg border-2 px-3 py-2 text-sm font-semibold transition", live.status === st ? "border-primary" : "border-transparent", INVENTORY_TONE[st])}
                 >
@@ -525,22 +560,32 @@ function AddUnitsDialog({ project, open, onClose }: { project: Project; open: bo
   const [f, setF] = useState({ tower: project.towers[0] ?? "A", from: "1", to: "5", perFloor: "4", area: "2500", rate: "9500", category: "office" as Category })
   const floors = Math.max(0, Number(f.to) - Number(f.from) + 1)
   const total = floors * Number(f.perFloor || 0)
+  const [busy, setBusy] = useState(false)
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     if (!total) return
-    const units: InventoryUnit[] = []
+    if (total > 500) return toast.add({ title: "Add at most 500 units at a time", type: "warning" })
+    if (!Number(f.area)) return toast.add({ title: "Enter the area per unit", type: "warning" })
+    const units: Omit<InventoryUnit, "id" | "status">[] = []
     for (let fl = Number(f.from); fl <= Number(f.to); fl++) {
       for (let u = 1; u <= Number(f.perFloor); u++) {
         const unitNo = `${fl}${String(u).padStart(2, "0")}`
-        const id = `${f.tower}-${unitNo}`
-        if (project.units.some((x) => x.id === id)) continue
-        units.push({ id, tower: f.tower, floor: fl, unitNo, category: f.category, areaSqft: Number(f.area), price: Number(f.area) * Number(f.rate), status: "available" })
+        if (project.units.some((x) => x.tower === f.tower && x.unitNo === unitNo)) continue
+        units.push({ tower: f.tower, floor: fl, unitNo, category: f.category, areaSqft: Number(f.area), price: Number(f.area) * Number(f.rate) })
       }
     }
-    seller.addUnits(project.id, units)
-    toast.add({ title: `${units.length} units added to Tower ${f.tower}`, description: units.length < total ? "Existing unit numbers were skipped." : undefined, type: "success" })
-    onClose()
+    if (!units.length) return toast.add({ title: "Those units already exist", type: "info" })
+    setBusy(true)
+    try {
+      await seller.addUnits(project.id, units)
+      toast.add({ title: `${units.length} units added to Tower ${f.tower}`, description: units.length < total ? "Existing unit numbers were skipped." : undefined, type: "success" })
+      onClose()
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -548,7 +593,7 @@ function AddUnitsDialog({ project, open, onClose }: { project: Project; open: bo
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <Field label="Tower" htmlFor="ut">
           <select id="ut" value={f.tower} onChange={(e) => setF({ ...f, tower: e.target.value })} className="field">
-            {project.towers.map((t) => (
+            {(project.towers.length ? project.towers : ["A"]).map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>
@@ -586,7 +631,7 @@ function AddUnitsDialog({ project, open, onClose }: { project: Project; open: bo
           <button type="button" className={btn.outline} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className={btn.primary} disabled={!total}>
+          <button type="submit" className={btn.primary} disabled={!total || busy}>
             Add {total} units
           </button>
         </div>

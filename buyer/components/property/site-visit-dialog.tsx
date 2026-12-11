@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { CalendarCheckIcon, CheckCircle2Icon, MinusIcon, PlusIcon, UsersIcon, VideoIcon } from "lucide-react"
+import { TbCalendarCheck, TbCircleCheck, TbMinus, TbPlus, TbUsers, TbVideo } from "react-icons/tb"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -53,14 +53,14 @@ export function SiteVisitButton({ property, className }: { property: Property; c
           className
         )}
       >
-        <CalendarCheckIcon className="size-4" /> Schedule a site visit
+        <TbCalendarCheck className="size-4" /> Schedule a site visit
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           {done ? (
             <div className="flex flex-col items-center py-4 text-center">
-              <CheckCircle2Icon className="size-14 text-success" />
+              <TbCircleCheck className="size-14 text-success" />
               <DialogTitle className="mt-4 text-lg">Visit requested</DialogTitle>
               <DialogDescription className="mt-2">
                 {done.mode} on{" "}
@@ -103,7 +103,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                           mode === m ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted"
                         )}
                       >
-                        {m === "In person" ? <UsersIcon className="size-4" /> : <VideoIcon className="size-4" />}
+                        {m === "In person" ? <TbUsers className="size-4" /> : <TbVideo className="size-4" />}
                         {m}
                       </button>
                     ))}
@@ -155,11 +155,11 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                     <span className="text-sm font-medium">People attending</span>
                     <div className="flex items-center gap-3">
                       <Button size="icon-sm" variant="outline" aria-label="Fewer" onClick={() => setAttendees((a) => Math.max(1, a - 1))}>
-                        <MinusIcon />
+                        <TbMinus />
                       </Button>
                       <span className="w-4 text-center font-semibold">{attendees}</span>
                       <Button size="icon-sm" variant="outline" aria-label="More" onClick={() => setAttendees((a) => Math.min(10, a + 1))}>
-                        <PlusIcon />
+                        <TbPlus />
                       </Button>
                     </div>
                   </div>

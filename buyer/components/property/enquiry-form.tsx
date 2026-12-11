@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { CheckCircle2Icon, SendIcon } from "lucide-react"
+import { TbCircleCheck, TbSend } from "react-icons/tb"
 
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -43,7 +43,7 @@ export function EnquiryForm({ property }: { property: Property }) {
   if (sent) {
     return (
       <div className="flex flex-col items-center py-4 text-center">
-        <CheckCircle2Icon className="size-12 text-success" />
+        <TbCircleCheck className="size-12 text-success" />
         <h3 className="mt-3 font-bold">Enquiry sent</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Reference <span className="font-mono font-semibold text-foreground">{sent.id}</span>.{" "}
@@ -102,7 +102,7 @@ export function EnquiryForm({ property }: { property: Property }) {
         <Textarea rows={3} value={values.message} aria-invalid={!!errors.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
       </Field>
       <button type="submit" className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand font-semibold text-brand-foreground shadow-md shadow-brand/20 transition hover:bg-brand/90 active:scale-[0.99]">
-        <SendIcon className="size-4" /> Send enquiry
+        <TbSend className="size-4" /> Send enquiry
       </button>
       <p className="text-center text-[0.7rem] text-muted-foreground">
         By sending, you agree to be contacted by the seller and NOETIQ Exchange about this property.

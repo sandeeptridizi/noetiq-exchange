@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Building2Icon } from "lucide-react"
+import { TbBuildings } from "react-icons/tb"
 
 import { cn } from "@/lib/utils"
 
@@ -29,7 +29,7 @@ export function PropertyImage({
           className
         )}
       >
-        <Building2Icon className="size-10" />
+        <TbBuildings className="size-10" />
       </div>
     )
   }

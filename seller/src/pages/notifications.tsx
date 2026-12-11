@@ -1,29 +1,30 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 import {
-  BellIcon,
-  Building2Icon,
-  CalendarCheckIcon,
-  CheckCheckIcon,
-  CreditCardIcon,
-  InfoIcon,
-  Trash2Icon,
-  UsersIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbBell,
+  TbBuildings,
+  TbCalendarCheck,
+  TbChecks,
+  TbCreditCard,
+  TbInfoCircle,
+  TbTrash,
+  TbUsers,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { btn, Card, EmptyState, PageHeader, Tabs } from "@/components/shared"
 import { formatDateTime, timeAgo } from "@/lib/format"
 import { seller, useSeller } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { NotificationKind } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const KIND: Record<NotificationKind, { icon: LucideIcon; className: string; label: string }> = {
-  lead: { icon: UsersIcon, className: "bg-brand-soft text-brand", label: "Leads" },
-  listing: { icon: Building2Icon, className: "bg-primary/8 text-primary dark:text-foreground", label: "Listings" },
-  visit: { icon: CalendarCheckIcon, className: "bg-success-soft text-success", label: "Site visits" },
-  billing: { icon: CreditCardIcon, className: "bg-info-soft text-info", label: "Billing" },
-  system: { icon: InfoIcon, className: "bg-muted text-muted-foreground", label: "Account" },
+const KIND: Record<NotificationKind, { icon: IconType; className: string; label: string }> = {
+  lead: { icon: TbUsers, className: "bg-brand-soft text-brand", label: "Leads" },
+  listing: { icon: TbBuildings, className: "bg-primary/8 text-primary dark:text-foreground", label: "Listings" },
+  visit: { icon: TbCalendarCheck, className: "bg-success-soft text-success", label: "Site visits" },
+  billing: { icon: TbCreditCard, className: "bg-info-soft text-info", label: "Billing" },
+  system: { icon: TbInfoCircle, className: "bg-muted text-muted-foreground", label: "Account" },
 }
 
 export function NotificationsPage() {
@@ -41,7 +42,7 @@ export function NotificationsPage() {
         actions={
           <>
             <button type="button" className={btn.outline} onClick={() => seller.markNotificationsRead()} disabled={!unread}>
-              <CheckCheckIcon /> Mark all read
+              <TbChecks /> Mark all read
             </button>
             <Link to="/profile?tab=settings" className={btn.ghost}>
               Alert settings
@@ -60,7 +61,7 @@ export function NotificationsPage() {
         className="mb-5"
       />
       {list.length === 0 ? (
-        <EmptyState icon={BellIcon} title="Nothing here" body="New notifications will appear as buyers engage with your listings." />
+        <EmptyState icon={TbBell} title="Nothing here" body="New notifications will appear as buyers engage with your listings." />
       ) : (
         <Card>
           <ul className="divide-y">
@@ -88,8 +89,8 @@ export function NotificationsPage() {
                       {timeAgo(n.at)}
                     </span>
                   </button>
-                  <button type="button" onClick={() => seller.deleteNotification(n.id)} className={cn(btn.icon, "opacity-60 group-hover:opacity-100")} aria-label="Delete notification">
-                    <Trash2Icon />
+                  <button type="button" onClick={() => void seller.deleteNotification(n.id).catch(toastError)} className={cn(btn.icon, "opacity-60 group-hover:opacity-100")} aria-label="Delete notification">
+                    <TbTrash />
                   </button>
                 </li>
               )

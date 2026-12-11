@@ -1,34 +1,34 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router"
 import {
-  BadgeCheckIcon,
-  BarChart3Icon,
-  BellIcon,
-  BellRingIcon,
-  Building2Icon,
-  CreditCardIcon,
-  ExternalLinkIcon,
-  FileTextIcon,
-  LayoutDashboardIcon,
-  LockIcon,
-  LogOutIcon,
-  MapPinIcon,
-  MegaphoneIcon,
-  MenuIcon,
-  MoonIcon,
-  ReceiptIcon,
-  RotateCcwIcon,
-  SearchIcon,
-  SettingsIcon,
-  ShapesIcon,
-  ShieldCheckIcon,
-  StoreIcon,
-  SunIcon,
-  UserRoundIcon,
-  UsersIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbRosetteDiscountCheck,
+  TbChartBar,
+  TbBell,
+  TbBellRinging,
+  TbBuildings,
+  TbCreditCard,
+  TbExternalLink,
+  TbFileText,
+  TbLayoutDashboard,
+  TbLock,
+  TbLogout,
+  TbMapPin,
+  TbSpeakerphone,
+  TbMenu2,
+  TbMoon,
+  TbReceipt,
+  TbRotate,
+  TbSearch,
+  TbSettings,
+  TbCategory,
+  TbShieldCheck,
+  TbBuildingStore,
+  TbSun,
+  TbUserCircle,
+  TbUsers,
+  TbX,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { useDismiss } from "@/components/action-menu"
 import { Logo } from "@/components/brand/logo"
@@ -40,7 +40,7 @@ import { admin, currentAdmin, permissionsOf, useAdmin, type AdminState } from "@
 import type { Permission } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type NavItem = { to: string; label: string; icon: LucideIcon; perm: Permission; count?: number; end?: boolean }
+type NavItem = { to: string; label: string; icon: IconType; perm: Permission; count?: number; end?: boolean }
 
 function useNav(s: AdminState): { heading: string; items: NavItem[] }[] {
   const pendingListings = s.listings.filter((l) => l.status === "pending_approval").length
@@ -52,47 +52,47 @@ function useNav(s: AdminState): { heading: string; items: NavItem[] }[] {
     {
       heading: "",
       items: [
-        { to: "/", label: "Dashboard", icon: LayoutDashboardIcon, perm: "dashboard", end: true },
-        { to: "/reports", label: "Reports & analytics", icon: BarChart3Icon, perm: "reports" },
+        { to: "/", label: "Dashboard", icon: TbLayoutDashboard, perm: "dashboard", end: true },
+        { to: "/reports", label: "Reports & analytics", icon: TbChartBar, perm: "reports" },
       ],
     },
     {
       heading: "Users",
       items: [
-        { to: "/sellers", label: "Sellers", icon: StoreIcon, perm: "users" },
-        { to: "/verifications", label: "Developer & broker KYC", icon: BadgeCheckIcon, perm: "users", count: n(pendingKyc) },
-        { to: "/buyers", label: "Buyers", icon: UsersIcon, perm: "users" },
-        { to: "/staff", label: "Staff & roles", icon: ShieldCheckIcon, perm: "settings" },
+        { to: "/sellers", label: "Sellers", icon: TbBuildingStore, perm: "users" },
+        { to: "/verifications", label: "Developer & broker KYC", icon: TbRosetteDiscountCheck, perm: "users", count: n(pendingKyc) },
+        { to: "/buyers", label: "Buyers", icon: TbUsers, perm: "users" },
+        { to: "/staff", label: "Staff & roles", icon: TbShieldCheck, perm: "settings" },
       ],
     },
     {
       heading: "Properties",
       items: [
-        { to: "/listings", label: "Listings & approvals", icon: Building2Icon, perm: "listings", count: n(pendingListings) },
-        { to: "/categories", label: "Categories & amenities", icon: ShapesIcon, perm: "catalog" },
-        { to: "/locations", label: "Cities & localities", icon: MapPinIcon, perm: "catalog" },
+        { to: "/listings", label: "Listings & approvals", icon: TbBuildings, perm: "listings", count: n(pendingListings) },
+        { to: "/categories", label: "Categories & amenities", icon: TbCategory, perm: "catalog" },
+        { to: "/locations", label: "Cities & localities", icon: TbMapPin, perm: "catalog" },
       ],
     },
     {
       heading: "CRM",
-      items: [{ to: "/leads", label: "Leads & enquiries", icon: UserRoundIcon, perm: "leads", count: n(newLeads) }],
+      items: [{ to: "/leads", label: "Leads & enquiries", icon: TbUserCircle, perm: "leads", count: n(newLeads) }],
     },
     {
       heading: "Revenue",
       items: [
-        { to: "/subscriptions", label: "Plans & subscriptions", icon: CreditCardIcon, perm: "billing" },
-        { to: "/payments", label: "Payments & invoices", icon: ReceiptIcon, perm: "billing" },
-        { to: "/ads", label: "Advertisements", icon: MegaphoneIcon, perm: "ads" },
+        { to: "/subscriptions", label: "Plans & subscriptions", icon: TbCreditCard, perm: "billing" },
+        { to: "/payments", label: "Payments & invoices", icon: TbReceipt, perm: "billing" },
+        { to: "/ads", label: "Advertisements", icon: TbSpeakerphone, perm: "ads" },
       ],
     },
     {
       heading: "Website",
       items: [
-        { to: "/content", label: "Content & blog", icon: FileTextIcon, perm: "content", count: n(newMessages) },
-        { to: "/notifications", label: "Notifications", icon: BellRingIcon, perm: "notifications" },
+        { to: "/content", label: "Content & blog", icon: TbFileText, perm: "content", count: n(newMessages) },
+        { to: "/notifications", label: "Notifications", icon: TbBellRinging, perm: "notifications" },
       ],
     },
-    { heading: "System", items: [{ to: "/settings", label: "Settings & audit", icon: SettingsIcon, perm: "settings" }] },
+    { heading: "System", items: [{ to: "/settings", label: "Settings & audit", icon: TbSettings, perm: "settings" }] },
   ]
 }
 
@@ -170,7 +170,7 @@ function NotificationsMenu({ s }: { s: AdminState }) {
   return (
     <div className="relative" ref={ref}>
       <button type="button" className={cn(btn.icon, "relative")} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <BellIcon className="size-5!" />
+        <TbBell className="size-5!" />
         {unread > 0 && (
           <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-brand text-[0.6rem] font-bold text-white ring-2 ring-card">{unread}</span>
         )}
@@ -244,11 +244,11 @@ function AccountMenu({ s }: { s: AdminState }) {
           </div>
           <div className="my-1 h-px bg-border" />
           <a href="http://localhost:3000" target="_blank" rel="noreferrer" className={item}>
-            <ExternalLinkIcon />
+            <TbExternalLink />
             View public website
           </a>
           <button type="button" onClick={() => setTheme(dark ? "light" : "dark")} className={item}>
-            {dark ? <SunIcon /> : <MoonIcon />}
+            {dark ? <TbSun /> : <TbMoon />}
             {dark ? "Light mode" : "Dark mode"}
           </button>
           <button
@@ -260,7 +260,7 @@ function AccountMenu({ s }: { s: AdminState }) {
               toast.add({ title: "Demo data restored", type: "info", timeout: 2000 })
             }}
           >
-            <RotateCcwIcon />
+            <TbRotate />
             Reset demo data
           </button>
           <div className="my-1 h-px bg-border" />
@@ -272,7 +272,7 @@ function AccountMenu({ s }: { s: AdminState }) {
             }}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/8"
           >
-            <LogOutIcon className="size-4" />
+            <TbLogout className="size-4" />
             Log out
           </button>
         </div>
@@ -312,7 +312,7 @@ function GlobalSearch({ s }: { s: AdminState }) {
 
   return (
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <TbSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         value={q}
         onChange={(e) => {
@@ -360,7 +360,7 @@ export function RequirePermission({ perm, children }: { perm: Permission; childr
   if (permissionsOf(s).includes(perm)) return <>{children}</>
   return (
     <EmptyState
-      icon={LockIcon}
+      icon={TbLock}
       title="You don't have access to this module"
       body="Your role doesn't include this section. Ask a Super Admin to update your permissions in Staff & roles."
       action={
@@ -394,7 +394,7 @@ export function AppShell() {
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-sidebar shadow-2xl animate-in slide-in-from-left">
             <button type="button" className={cn(btn.icon, "absolute top-3.5 right-3")} onClick={() => setMobileOpen(false)} aria-label="Close menu">
-              <XIcon />
+              <TbX />
             </button>
             <Sidebar s={s} onNavigate={() => setMobileOpen(false)} />
           </div>
@@ -404,7 +404,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur sm:px-6">
           <button type="button" className={cn(btn.icon, "lg:hidden")} onClick={() => setMobileOpen(true)} aria-label="Open menu">
-            <MenuIcon className="size-5!" />
+            <TbMenu2 className="size-5!" />
           </button>
           <Logo to="/" className="lg:hidden [&_svg]:size-7 [&>span:nth-child(2)]:hidden sm:[&>span:nth-child(2)]:flex" />
           <GlobalSearch s={s} />

@@ -1,6 +1,6 @@
 /**
- * Seller-panel domain types. Enum values mirror backend/src/prisma/contract.prisma
- * so the mock store can be swapped for REST calls without remapping.
+ * Seller-panel domain types, matching the REST responses. Enum values mirror
+ * backend/src/prisma/contract.prisma.
  */
 
 export type Category =
@@ -46,6 +46,7 @@ export interface MediaFile {
   name: string
   sizeKb: number
   kind: "brochure" | "floor_plan" | "document"
+  url: string
 }
 
 export interface PreLeased {
@@ -63,7 +64,10 @@ export interface ListingStats {
 }
 
 export interface Listing {
+  /** Empty until the listing is first saved. */
   id: string
+  /** Short public reference, e.g. NX-7K3M9QD. */
+  code: string
   title: string
   category: Category
   transaction: Transaction
@@ -128,6 +132,7 @@ export interface InventoryUnit {
 export interface Project {
   id: string
   name: string
+  category: Category
   city: string
   locality: string
   stage: ProjectStage
@@ -144,6 +149,10 @@ export interface Project {
 }
 
 export type LeadSource =
+  | "website"
+  | "email"
+  | "social_media"
+  | "other"
   | "property_page"
   | "project_page"
   | "seller_page"
@@ -192,6 +201,7 @@ export interface FollowUp {
 
 export interface Lead {
   id: string
+  code: string
   name: string
   phone: string
   email: string
@@ -240,6 +250,7 @@ export interface Plan {
   tagline: string
   /** Monthly price in rupees, before GST. 0 = free. */
   monthly: number
+  prices: Record<BillingCycle, number>
   listings: number
   featuredCredits: number
   validityDays: number
@@ -247,13 +258,18 @@ export interface Plan {
   popular?: boolean
 }
 
+/** The seller's current allowance; free plans have no start or expiry. */
 export interface Subscription {
   planId: string
+  planName: string
   cycle: BillingCycle
-  startedAt: string
-  expiresAt: string
-  featuredUsed: number
+  startedAt?: string
+  expiresAt?: string
   autoRenew: boolean
+  listingLimit: number
+  featuredLimit: number
+  featuredUsed: number
+  validityDays: number
 }
 
 export interface BoostPack {
@@ -273,11 +289,37 @@ export interface Invoice {
   date: string
   description: string
   amount: number
+  cgst: number
+  sgst: number
+  igst: number
   gst: number
   discount: number
   status: InvoiceStatus
   method: string
-  razorpayId: string
+  paymentRef: string
+}
+
+export type PaymentMethod = "upi" | "card" | "netbanking"
+
+export type Purchase =
+  | { kind: "plan"; planId: string; cycle: BillingCycle }
+  | { kind: "boost"; listingId: string; type: PromotionType }
+
+export interface Quote {
+  description: string
+  amount: number
+  discount: number
+  gst: number
+  total: number
+  coupon: { code: string; label: string } | null
+}
+
+export type DailyPoint = {
+  date: string
+  label: string
+  views: number
+  contacts: number
+  enquiries: number
 }
 
 export type NotificationKind = "lead" | "listing" | "visit" | "billing" | "system"
@@ -322,6 +364,7 @@ export interface SellerProfile {
   logo?: string
   verification: VerificationStatus
   documents: KycDocument[]
+  hasPassword: boolean
   notifyEmail: boolean
   notifySms: boolean
   notifyWhatsapp: boolean

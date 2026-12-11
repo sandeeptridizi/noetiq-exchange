@@ -49,3 +49,5 @@ contract.d.ts
 contract.json
 
 /migrations/
+
+uploads/

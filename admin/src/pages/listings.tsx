@@ -1,21 +1,21 @@
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import {
-  AlertTriangleIcon,
-  CalendarPlusIcon,
-  CheckCircle2Icon,
-  CheckIcon,
-  CircleIcon,
-  DownloadIcon,
-  EyeIcon,
-  FileTextIcon,
-  PauseCircleIcon,
-  PlayCircleIcon,
-  SparklesIcon,
-  VideoIcon,
-  XCircleIcon,
-  XIcon,
-} from "lucide-react"
+  TbAlertTriangle,
+  TbCalendarPlus,
+  TbCircleCheck,
+  TbCheck,
+  TbCircle,
+  TbDownload,
+  TbEye,
+  TbFileText,
+  TbPlayerPause,
+  TbPlayerPlay,
+  TbSparkles,
+  TbVideo,
+  TbCircleX,
+  TbX,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { ListingBadge, PromotionBadge, VerificationBadge } from "@/components/badges"
@@ -131,7 +131,7 @@ export function ListingsPage() {
         description="Review new submissions, moderate live properties and manage promotions."
         actions={
           <button type="button" className={btn.outline} onClick={exportCsv}>
-            <DownloadIcon />
+            <TbDownload />
             Export CSV
           </button>
         }
@@ -159,11 +159,11 @@ export function ListingsPage() {
           {tab === "pending_approval" && (
             <>
               <button type="button" className={cn(btn.success, btn.sm)} onClick={() => approve(sel.selected)}>
-                <CheckIcon />
+                <TbCheck />
                 Approve
               </button>
               <button type="button" className={cn(btn.outline, btn.sm)} onClick={() => setRejecting(sel.selected)}>
-                <XIcon />
+                <TbX />
                 Reject
               </button>
             </>
@@ -178,7 +178,7 @@ export function ListingsPage() {
                 toast.add({ title: "Listings deactivated", type: "info", timeout: 2000 })
               }}
             >
-              <PauseCircleIcon />
+              <TbPlayerPause />
               Deactivate
             </button>
           )}
@@ -234,7 +234,7 @@ export function ListingsPage() {
                         {l.promotion && <PromotionBadge type={l.promotion} />}
                         {l.reportedCount > 0 && (
                           <span className="inline-flex items-center gap-0.5 font-semibold text-destructive">
-                            <AlertTriangleIcon className="size-3" />
+                            <TbAlertTriangle className="size-3" />
                             {l.reportedCount} reports
                           </span>
                         )}
@@ -302,21 +302,21 @@ function RowActions({ l, onReject, onOpen }: { l: Listing; onReject: () => void;
   return (
     <ActionMenu
       actions={[
-        { label: "Review details", icon: EyeIcon, onSelect: onOpen },
+        { label: "Review details", icon: TbEye, onSelect: onOpen },
         ...(l.status === "pending_approval"
           ? [
-              { label: "Approve", icon: CheckCircle2Icon, onSelect: () => admin.approveListings([l.id]) },
-              { label: "Reject", icon: XCircleIcon, onSelect: onReject, danger: true },
+              { label: "Approve", icon: TbCircleCheck, onSelect: () => admin.approveListings([l.id]) },
+              { label: "Reject", icon: TbCircleX, onSelect: onReject, danger: true },
             ]
           : []),
         ...(l.status === "published"
           ? [
-              { label: l.promotion ? "Remove promotion" : "Mark as featured", icon: SparklesIcon, onSelect: () => admin.setPromotion(l.id, l.promotion ? undefined : "featured") },
-              { label: "Deactivate", icon: PauseCircleIcon, onSelect: () => set("deactivated", "Listing deactivated"), danger: true },
+              { label: l.promotion ? "Remove promotion" : "Mark as featured", icon: TbSparkles, onSelect: () => admin.setPromotion(l.id, l.promotion ? undefined : "featured") },
+              { label: "Deactivate", icon: TbPlayerPause, onSelect: () => set("deactivated", "Listing deactivated"), danger: true },
             ]
           : []),
-        ...(l.status === "deactivated" || l.status === "expired" ? [{ label: "Reactivate", icon: PlayCircleIcon, onSelect: () => set("published", "Listing is live again") }] : []),
-        ...(l.status === "rejected" ? [{ label: "Move back to review", icon: PlayCircleIcon, onSelect: () => set("pending_approval", "Moved to approval queue") }] : []),
+        ...(l.status === "deactivated" || l.status === "expired" ? [{ label: "Reactivate", icon: TbPlayerPlay, onSelect: () => set("published", "Listing is live again") }] : []),
+        ...(l.status === "rejected" ? [{ label: "Move back to review", icon: TbPlayerPlay, onSelect: () => set("pending_approval", "Moved to approval queue") }] : []),
       ]}
     />
   )
@@ -346,11 +346,11 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
         l.status === "pending_approval" ? (
           <>
             <button type="button" className={cn(btn.success, "flex-1")} onClick={onApprove}>
-              <CheckIcon />
+              <TbCheck />
               Approve & publish
             </button>
             <button type="button" className={cn(btn.outline, "flex-1 text-destructive")} onClick={onReject}>
-              <XIcon />
+              <TbX />
               Reject
             </button>
           </>
@@ -373,11 +373,11 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
               ))}
             </select>
             <button type="button" className={btn.outline} onClick={() => setExtendOpen(true)}>
-              <CalendarPlusIcon />
+              <TbCalendarPlus />
               Extend
             </button>
             <button type="button" className={cn(btn.outline, "text-destructive")} onClick={() => admin.setListingStatus(l.id, "deactivated", "Deactivated by admin")}>
-              <PauseCircleIcon />
+              <TbPlayerPause />
               Deactivate
             </button>
           </>
@@ -388,11 +388,11 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
         ) : (
           <>
             <button type="button" className={cn(btn.primary, "flex-1")} onClick={() => admin.setListingStatus(l.id, "published", "Reactivated by admin")}>
-              <PlayCircleIcon />
+              <TbPlayerPlay />
               Reactivate
             </button>
             <button type="button" className={btn.outline} onClick={() => setExtendOpen(true)}>
-              <CalendarPlusIcon />
+              <TbCalendarPlus />
               Extend validity
             </button>
           </>
@@ -415,12 +415,12 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
             <span>{l.images.length} photos</span>
             {l.hasVideo && (
               <span className="inline-flex items-center gap-1">
-                <VideoIcon className="size-3.5" /> Video tour
+                <TbVideo className="size-3.5" /> Video tour
               </span>
             )}
             {l.hasBrochure && (
               <span className="inline-flex items-center gap-1">
-                <FileTextIcon className="size-3.5" /> Brochure
+                <TbFileText className="size-3.5" /> Brochure
               </span>
             )}
           </div>
@@ -437,7 +437,7 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
           <ul className="grid gap-1.5 sm:grid-cols-2">
             {checks.map((c) => (
               <li key={c.label} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-sm", c.ok ? "" : "border-warning/40 bg-warning-soft")}>
-                {c.ok ? <CheckCircle2Icon className="size-4 text-success" /> : <CircleIcon className="size-4 text-warning" />}
+                {c.ok ? <TbCircleCheck className="size-4 text-success" /> : <TbCircle className="size-4 text-warning" />}
                 {c.label}
               </li>
             ))}

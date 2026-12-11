@@ -1,6 +1,6 @@
 "use client"
 
-import { GitCompareArrowsIcon, HeartIcon } from "lucide-react"
+import { TbGitCompare, TbHeart } from "react-icons/tb"
 
 import { toast } from "@/components/ui/toast"
 import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
@@ -42,7 +42,7 @@ export function ShortlistButton({
         className
       )}
     >
-      <HeartIcon
+      <TbHeart
         className={cn("size-4.5", active && "fill-brand text-brand")}
       />
       {withLabel && (active ? "Shortlisted" : "Shortlist")}
@@ -84,7 +84,7 @@ export function CompareToggle({
           }
         }}
       />
-      <GitCompareArrowsIcon className="size-3.5" />
+      <TbGitCompare className="size-3.5" />
       Compare
     </label>
   )

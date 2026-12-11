@@ -1,27 +1,28 @@
 import { useState } from "react"
 import { Link } from "react-router"
 import {
-  CalendarCheckIcon,
-  CalendarClockIcon,
-  CheckIcon,
-  MapPinIcon,
-  PhoneIcon,
-  UserXIcon,
-  UsersIcon,
-  VideoIcon,
-  XIcon,
-} from "lucide-react"
+  TbCalendarCheck,
+  TbCalendarClock,
+  TbCheck,
+  TbMapPin,
+  TbPhone,
+  TbUserX,
+  TbUsers,
+  TbVideo,
+  TbX,
+} from "react-icons/tb"
 
 import { Modal } from "@/components/modal"
 import { btn, Card, EmptyState, Field, PageHeader, Tabs, VisitStatusBadge } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { dayFromToday, formatDate, maskPhone } from "@/lib/format"
+import { dayFromToday, formatDate, localDate, maskPhone } from "@/lib/format"
 import { seller, useSeller } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { SiteVisit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const SLOTS = ["10:00 AM", "11:00 AM", "12:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM"]
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 export function SiteVisitsPage() {
   const s = useSeller()
@@ -42,13 +43,17 @@ export function SiteVisitsPage() {
 
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = dayFromToday(i)
-    const iso = d.toISOString().slice(0, 10)
+    const iso = localDate(d)
     return { iso, d, n: upcoming.filter((v) => v.date === iso).length }
   })
 
-  function setStatus(v: SiteVisit, status: SiteVisit["status"], msg: string) {
-    seller.updateVisit(v.id, { status })
-    toast.add({ title: msg, type: status === "cancelled" || status === "no_show" ? "info" : "success" })
+  async function setStatus(v: SiteVisit, status: "confirmed" | "completed" | "cancelled" | "no_show", msg: string) {
+    try {
+      await seller.updateVisit(v.id, { status })
+      toast.add({ title: msg, type: status === "cancelled" || status === "no_show" ? "info" : "success" })
+    } catch (error) {
+      toastError(error)
+    }
   }
 
   return (
@@ -97,7 +102,7 @@ export function SiteVisitsPage() {
 
       {list.length === 0 ? (
         <EmptyState
-          icon={CalendarCheckIcon}
+          icon={TbCalendarCheck}
           title={tab === "upcoming" ? "No upcoming site visits" : "No past visits yet"}
           body="Schedule a visit from any lead, or buyers can request one from your listing page."
           action={
@@ -135,17 +140,17 @@ export function SiteVisitsPage() {
                           </div>
                           <p className="truncate text-sm text-muted-foreground">{lead?.company ?? lead?.email}</p>
                           <p className="mt-2 flex items-center gap-1.5 truncate text-sm">
-                            <MapPinIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                            <TbMapPin className="size-3.5 shrink-0 text-muted-foreground" />
                             {listing?.title ?? project?.name ?? "Property"}
                           </p>
                           <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                             <span className="flex items-center gap-1">
-                              {v.mode === "video" ? <VideoIcon className="size-3.5" /> : <UsersIcon className="size-3.5" />}
+                              {v.mode === "video" ? <TbVideo className="size-3.5" /> : <TbUsers className="size-3.5" />}
                               {v.mode === "video" ? "Video tour" : `In person · ${v.attendees} attending`}
                             </span>
                             {lead && (
                               <a href={`tel:+91${lead.phone}`} className="flex items-center gap-1 hover:text-foreground">
-                                <PhoneIcon className="size-3.5" /> {maskPhone(lead.phone)}
+                                <TbPhone className="size-3.5" /> {maskPhone(lead.phone)}
                               </a>
                             )}
                           </p>
@@ -155,25 +160,25 @@ export function SiteVisitsPage() {
                       {tab === "upcoming" && (
                         <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
                           {v.status === "requested" && (
-                            <button type="button" onClick={() => setStatus(v, "confirmed", "Visit confirmed · buyer notified by SMS")} className={cn(btn.primary, btn.sm)}>
-                              <CheckIcon /> Confirm
+                            <button type="button" onClick={() => setStatus(v, "confirmed", "Visit confirmed")} className={cn(btn.primary, btn.sm)}>
+                              <TbCheck /> Confirm
                             </button>
                           )}
                           {v.status !== "requested" && (
                             <button type="button" onClick={() => setStatus(v, "completed", "Marked as completed")} className={cn(btn.primary, btn.sm)}>
-                              <CheckIcon /> Completed
+                              <TbCheck /> Completed
                             </button>
                           )}
                           <button type="button" onClick={() => setResched(v)} className={cn(btn.outline, btn.sm)}>
-                            <CalendarClockIcon /> Reschedule
+                            <TbCalendarClock /> Reschedule
                           </button>
                           {v.status !== "requested" && (
                             <button type="button" onClick={() => setStatus(v, "no_show", "Marked as no-show")} className={cn(btn.ghost, btn.sm)}>
-                              <UserXIcon /> No-show
+                              <TbUserX /> No-show
                             </button>
                           )}
-                          <button type="button" onClick={() => setStatus(v, "cancelled", "Visit cancelled · buyer notified")} className={cn(btn.ghost, btn.sm, "ml-auto text-destructive hover:bg-destructive/8 hover:text-destructive")}>
-                            <XIcon /> Cancel
+                          <button type="button" onClick={() => setStatus(v, "cancelled", "Visit cancelled")} className={cn(btn.ghost, btn.sm, "ml-auto text-destructive hover:bg-destructive/8 hover:text-destructive")}>
+                            <TbX /> Cancel
                           </button>
                         </div>
                       )}
@@ -199,7 +204,7 @@ function RescheduleDialog({ visit, onClose }: { visit: SiteVisit | null; onClose
       open={!!visit}
       onClose={onClose}
       title="Reschedule visit"
-      description="The buyer gets the new time by SMS and email."
+      description="Remember to share the new time with the buyer."
       footer={
         <>
           <button type="button" className={btn.outline} onClick={onClose}>
@@ -209,11 +214,15 @@ function RescheduleDialog({ visit, onClose }: { visit: SiteVisit | null; onClose
             type="button"
             className={btn.primary}
             disabled={!date}
-            onClick={() => {
-              seller.updateVisit(visit!.id, { date, slot, status: "rescheduled" })
-              toast.add({ title: "Visit rescheduled", type: "success" })
-              setDate("")
-              onClose()
+            onClick={async () => {
+              try {
+                await seller.updateVisit(visit!.id, { date, slot, status: "rescheduled" })
+                toast.add({ title: "Visit rescheduled", type: "success" })
+                setDate("")
+                onClose()
+              } catch (error) {
+                toastError(error)
+              }
             }}
           >
             Save new time

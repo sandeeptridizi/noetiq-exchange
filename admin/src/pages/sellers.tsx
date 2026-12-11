@@ -1,20 +1,20 @@
 import { useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import {
-  BadgeCheckIcon,
-  BanIcon,
-  CheckIcon,
-  DownloadIcon,
-  EyeIcon,
-  FileTextIcon,
-  MailIcon,
-  PauseCircleIcon,
-  PhoneIcon,
-  PlayCircleIcon,
-  SparklesIcon,
-  StarIcon,
-  XIcon,
-} from "lucide-react"
+  TbRosetteDiscountCheck,
+  TbBan,
+  TbCheck,
+  TbDownload,
+  TbEye,
+  TbFileText,
+  TbMail,
+  TbPlayerPause,
+  TbPhone,
+  TbPlayerPlay,
+  TbSparkles,
+  TbStar,
+  TbX,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { AccountBadge, ListingBadge, SubscriptionBadge, VerificationBadge } from "@/components/badges"
@@ -89,7 +89,7 @@ export function SellersPage() {
               ])
             }
           >
-            <DownloadIcon />
+            <TbDownload />
             Export
           </button>
         }
@@ -139,7 +139,7 @@ export function SellersPage() {
                     name={
                       <span className="inline-flex items-center gap-1.5">
                         {x.company || x.name}
-                        {x.featured && <StarIcon className="size-3.5 fill-brand text-brand" aria-label="Featured" />}
+                        {x.featured && <TbStar className="size-3.5 fill-brand text-brand" aria-label="Featured" />}
                       </span>
                     }
                     sub={`${x.id} · ${x.company ? x.name : x.email}`}
@@ -218,15 +218,15 @@ function SellerActions({ x, onOpen }: { x: Seller; onOpen: () => void }) {
     <>
       <ActionMenu
         actions={[
-          { label: "View profile", icon: EyeIcon, onSelect: onOpen },
-          ...(x.type === "developer" ? [{ label: x.featured ? "Remove from featured" : "Feature on homepage", icon: SparklesIcon, onSelect: () => admin.toggleFeaturedSeller(x.id) }] : []),
+          { label: "View profile", icon: TbEye, onSelect: onOpen },
+          ...(x.type === "developer" ? [{ label: x.featured ? "Remove from featured" : "Feature on homepage", icon: TbSparkles, onSelect: () => admin.toggleFeaturedSeller(x.id) }] : []),
           "separator" as const,
           ...(x.status === "active"
             ? [
-                { label: "Suspend", icon: PauseCircleIcon, onSelect: () => change.ask(x.id, "suspended"), danger: true },
-                { label: "Block", icon: BanIcon, onSelect: () => change.ask(x.id, "blocked"), danger: true },
+                { label: "Suspend", icon: TbPlayerPause, onSelect: () => change.ask(x.id, "suspended"), danger: true },
+                { label: "Block", icon: TbBan, onSelect: () => change.ask(x.id, "blocked"), danger: true },
               ]
-            : [{ label: "Reactivate", icon: PlayCircleIcon, onSelect: () => admin.setSellerStatus(x.id, "active") }]),
+            : [{ label: "Reactivate", icon: TbPlayerPlay, onSelect: () => admin.setSellerStatus(x.id, "active") }]),
         ]}
       />
       {change.modal}
@@ -257,11 +257,11 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
         x.status === "active" ? (
           <>
             <button type="button" className={cn(btn.outline, "flex-1")} onClick={() => change.ask(x.id, "suspended")}>
-              <PauseCircleIcon />
+              <TbPlayerPause />
               Suspend
             </button>
             <button type="button" className={cn(btn.outline, "flex-1 text-destructive")} onClick={() => change.ask(x.id, "blocked")}>
-              <BanIcon />
+              <TbBan />
               Block
             </button>
           </>
@@ -274,7 +274,7 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
               toast.add({ title: "Seller reactivated", type: "success", timeout: 2000 })
             }}
           >
-            <PlayCircleIcon />
+            <TbPlayerPlay />
             Reactivate account
           </button>
         )
@@ -295,14 +295,14 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
               [
                 "Email",
                 <a key="e" href={`mailto:${x.email}`} className="inline-flex items-center gap-1 hover:underline">
-                  <MailIcon className="size-3.5" />
+                  <TbMail className="size-3.5" />
                   {x.email}
                 </a>,
               ],
               [
                 "Phone",
                 <a key="p" href={`tel:+91${x.phone}`} className="inline-flex items-center gap-1 hover:underline">
-                  <PhoneIcon className="size-3.5" />
+                  <TbPhone className="size-3.5" />
                   {formatPhone(x.phone)}
                 </a>,
               ],
@@ -391,7 +391,7 @@ function DocumentList({ x }: { x: Seller }) {
     <ul className="divide-y rounded-lg border">
       {x.documents.map((d) => (
         <li key={d.id} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 text-sm">
-          <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+          <TbFileText className="size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <p className="font-medium">{d.kind}</p>
             <p className="truncate text-xs text-muted-foreground">
@@ -409,7 +409,7 @@ function DocumentList({ x }: { x: Seller }) {
                   toast.add({ title: `${d.kind} verified`, type: "success", timeout: 1600 })
                 }}
               >
-                <CheckIcon />
+                <TbCheck />
                 Verify
               </button>
               <button
@@ -420,7 +420,7 @@ function DocumentList({ x }: { x: Seller }) {
                   toast.add({ title: `${d.kind} rejected`, type: "info", timeout: 1600 })
                 }}
               >
-                <XIcon />
+                <TbX />
                 Reject
               </button>
             </div>
@@ -456,7 +456,7 @@ export function VerificationsPage() {
             ]}
           />
           {rows.length === 0 ? (
-            <EmptyState icon={BadgeCheckIcon} title="Queue is clear" body="No sellers in this state right now." />
+            <EmptyState icon={TbRosetteDiscountCheck} title="Queue is clear" body="No sellers in this state right now." />
           ) : (
             <div className="space-y-4">
               {rows.slice(0, tab === "verified" ? 8 : undefined).map((x) => {
@@ -516,7 +516,7 @@ export function VerificationsPage() {
                               toast.add({ title: `${x.company || x.name} verified`, description: "Verified badge is now shown on their profile.", type: "success", timeout: 2500 })
                             }}
                           >
-                            <BadgeCheckIcon />
+                            <TbRosetteDiscountCheck />
                             Approve & verify
                           </button>
                         </div>

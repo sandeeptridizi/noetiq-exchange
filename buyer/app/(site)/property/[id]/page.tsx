@@ -2,29 +2,28 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
-  BadgeCheckIcon,
-  BuildingIcon,
-  CalendarIcon,
-  CarIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  EyeIcon,
-  HospitalIcon,
-  KeyRoundIcon,
-  LayersIcon,
-  LockIcon,
-  MapPinIcon,
-  PlaneIcon,
-  RouteIcon,
-  RulerIcon,
-  ShieldCheckIcon,
-  SofaIcon,
-  TrainFrontIcon,
-  TrainIcon,
-  TrendingUpIcon,
-  WalletIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbRosetteDiscountCheck,
+  TbBuilding,
+  TbCalendar,
+  TbCar,
+  TbCheck,
+  TbChevronRight,
+  TbEye,
+  TbBuildingHospital,
+  TbKey,
+  TbStack2,
+  TbLock,
+  TbMapPin,
+  TbPlane,
+  TbRoute,
+  TbRuler2,
+  TbShieldCheck,
+  TbSofa,
+  TbTrain,
+  TbTrendingUp,
+  TbWallet,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { CompareChip, RecordView, ShareButton } from "@/components/property/detail-client"
 import { EnquiryForm } from "@/components/property/enquiry-form"
@@ -57,13 +56,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   }
 }
 
-const LANDMARK_ICONS: Record<Landmark["kind"], LucideIcon> = {
-  metro: TrainFrontIcon,
-  airport: PlaneIcon,
-  highway: RouteIcon,
-  hub: BuildingIcon,
-  hospital: HospitalIcon,
-  railway: TrainIcon,
+const LANDMARK_ICONS: Record<Landmark["kind"], IconType> = {
+  metro: TbTrain,
+  airport: TbPlane,
+  highway: TbRoute,
+  hub: TbBuilding,
+  hospital: TbBuildingHospital,
+  railway: TbTrain,
 }
 
 export default async function PropertyPage({ params }: Params) {
@@ -72,20 +71,20 @@ export default async function PropertyPage({ params }: Params) {
   if (!p) notFound()
   const similar = await getSimilar(p)
 
-  const specs: { icon: LucideIcon; label: string; value: string }[] = [
-    { icon: RulerIcon, label: "Super built-up area", value: formatArea(p.areaSqft) },
-    { icon: RulerIcon, label: "Carpet area", value: formatArea(p.carpetSqft) },
-    { icon: SofaIcon, label: "Furnishing", value: p.furnishing },
-    { icon: KeyRoundIcon, label: "Possession", value: p.possessionDate ? `${p.possession} · ${formatDate(p.possessionDate, { month: "short", year: "numeric" })}` : p.possession },
-    { icon: LayersIcon, label: "Floor", value: p.totalFloors ? `${p.floor} of ${p.totalFloors}` : p.floor },
-    { icon: CarIcon, label: "Parking", value: p.parking ? `${p.parking} slots` : "—" },
-    { icon: CalendarIcon, label: "Property age", value: p.ageYears ? `${p.ageYears} years` : "New" },
-    { icon: WalletIcon, label: "Maintenance", value: p.maintenancePerSqft ? `₹${p.maintenancePerSqft}/sq.ft/mo` : "—" },
+  const specs: { icon: IconType; label: string; value: string }[] = [
+    { icon: TbRuler2, label: "Super built-up area", value: formatArea(p.areaSqft) },
+    { icon: TbRuler2, label: "Carpet area", value: formatArea(p.carpetSqft) },
+    { icon: TbSofa, label: "Furnishing", value: p.furnishing },
+    { icon: TbKey, label: "Possession", value: p.possessionDate ? `${p.possession} · ${formatDate(p.possessionDate, { month: "short", year: "numeric" })}` : p.possession },
+    { icon: TbStack2, label: "Floor", value: p.totalFloors ? `${p.floor} of ${p.totalFloors}` : p.floor },
+    { icon: TbCar, label: "Parking", value: p.parking ? `${p.parking} slots` : "—" },
+    { icon: TbCalendar, label: "Property age", value: p.ageYears ? `${p.ageYears} years` : "New" },
+    { icon: TbWallet, label: "Maintenance", value: p.maintenancePerSqft ? `₹${p.maintenancePerSqft}/sq.ft/mo` : "—" },
   ]
   if (p.transaction !== "buy") {
     specs.push(
-      { icon: LockIcon, label: "Lock-in period", value: p.lockInMonths ? `${p.lockInMonths} months` : "—" },
-      { icon: WalletIcon, label: "Security deposit", value: p.securityDepositMonths ? `${p.securityDepositMonths} months' rent` : "—" }
+      { icon: TbLock, label: "Lock-in period", value: p.lockInMonths ? `${p.lockInMonths} months` : "—" },
+      { icon: TbWallet, label: "Security deposit", value: p.securityDepositMonths ? `${p.securityDepositMonths} months' rent` : "—" }
     )
   }
 
@@ -95,13 +94,13 @@ export default async function PropertyPage({ params }: Params) {
 
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <Link href="/" className="hover:text-foreground">Home</Link>
-        <ChevronRightIcon className="size-3" />
+        <TbChevronRight className="size-3" />
         <Link href={`/search?city=${encodeURIComponent(p.city)}`} className="hover:text-foreground">{p.city}</Link>
-        <ChevronRightIcon className="size-3" />
+        <TbChevronRight className="size-3" />
         <Link href={`/search?city=${encodeURIComponent(p.city)}&type=${p.category}`} className="hover:text-foreground">
           {CATEGORY_LABELS[p.category]}
         </Link>
-        <ChevronRightIcon className="size-3" />
+        <TbChevronRight className="size-3" />
         <span className="text-foreground">{p.id}</span>
       </nav>
 
@@ -112,18 +111,18 @@ export default async function PropertyPage({ params }: Params) {
             <span className="rounded-full bg-primary px-2.5 py-1 text-primary-foreground uppercase">{TRANSACTION_LABELS[p.transaction]}</span>
             {p.verified && (
               <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-success">
-                <ShieldCheckIcon className="size-3.5" /> NOETIQ verified
+                <TbShieldCheck className="size-3.5" /> NOETIQ verified
               </span>
             )}
             {p.preLeased && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-brand">
-                <TrendingUpIcon className="size-3.5" /> Pre-leased · {p.preLeased.roi}% yield
+                <TbTrendingUp className="size-3.5" /> Pre-leased · {p.preLeased.roi}% yield
               </span>
             )}
           </div>
           <h1 className="mt-3 text-2xl leading-tight font-bold sm:text-3xl">{p.title}</h1>
           <p className="mt-2 flex items-center gap-1.5 text-muted-foreground">
-            <MapPinIcon className="size-4 shrink-0" /> {p.address}
+            <TbMapPin className="size-4 shrink-0" /> {p.address}
           </p>
         </div>
         <div className="text-left sm:text-right">
@@ -137,7 +136,7 @@ export default async function PropertyPage({ params }: Params) {
         <CompareChip id={p.id} />
         <ShareButton title={p.title} />
         <span className="ml-auto flex items-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1"><EyeIcon className="size-3.5" /> {p.views.toLocaleString("en-IN")} views</span>
+          <span className="flex items-center gap-1"><TbEye className="size-3.5" /> {p.views.toLocaleString("en-IN")} views</span>
           <span>Posted {timeAgo(p.postedOn)}</span>
           <span className="font-mono">{p.id}</span>
         </span>
@@ -220,7 +219,7 @@ export default async function PropertyPage({ params }: Params) {
               {p.amenities.map((a) => (
                 <li key={a} className="flex items-center gap-2 text-sm">
                   <span className="flex size-6 items-center justify-center rounded-full bg-success-soft text-success">
-                    <CheckIcon className="size-3.5" />
+                    <TbCheck className="size-3.5" />
                   </span>
                   {a}
                 </li>
@@ -242,7 +241,7 @@ export default async function PropertyPage({ params }: Params) {
                 </svg>
                 <div className="relative flex flex-col items-center">
                   <span className="flex size-12 items-center justify-center rounded-full bg-brand text-white shadow-xl ring-8 ring-brand/20">
-                    <MapPinIcon className="size-6" />
+                    <TbMapPin className="size-6" />
                   </span>
                   <span className="mt-2 rounded-full bg-card px-3 py-1 text-xs font-semibold shadow">
                     {p.locality}, {p.city}
@@ -276,7 +275,7 @@ export default async function PropertyPage({ params }: Params) {
                 <div className="min-w-0">
                   <p className="flex items-center gap-1 truncate font-semibold">
                     {p.poster.company ?? p.poster.name}
-                    {p.poster.verified && <BadgeCheckIcon className="size-4 shrink-0 text-success" />}
+                    {p.poster.verified && <TbRosetteDiscountCheck className="size-4 shrink-0 text-success" />}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {p.poster.type}

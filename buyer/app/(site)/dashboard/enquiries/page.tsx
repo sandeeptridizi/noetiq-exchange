@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { CheckIcon, MessageSquareTextIcon } from "lucide-react"
+import { TbCheck, TbMessageDots } from "react-icons/tb"
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { StatusBadge } from "@/components/dashboard/status-badge"
@@ -27,7 +27,7 @@ export default function EnquiriesPage() {
       <PageTitle title="My enquiries" description="Every enquiry you've sent, and the seller's response." />
       {enquiries.length === 0 ? (
         <EmptyState
-          icon={MessageSquareTextIcon}
+          icon={TbMessageDots}
           title="No enquiries yet"
           body="Found something interesting? Send the seller an enquiry from the property page and track it here."
           action={<Link href="/search" className={ctaClass}>Find properties</Link>}
@@ -101,7 +101,7 @@ function EnquiryCard({ e }: { e: Enquiry }) {
                         i <= reached ? "border-success bg-success text-white" : "border-border text-muted-foreground"
                       )}
                     >
-                      {i <= reached && <CheckIcon className="size-3" />}
+                      {i <= reached && <TbCheck className="size-3" />}
                     </span>
                     <span className={cn("text-xs font-medium", i <= reached ? "text-foreground" : "text-muted-foreground")}>{step}</span>
                   </span>

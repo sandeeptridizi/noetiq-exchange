@@ -1,63 +1,64 @@
 import { useEffect, useState } from "react"
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router"
 import {
-  BarChart3Icon,
-  BellIcon,
-  Building2Icon,
-  CalendarCheckIcon,
-  CreditCardIcon,
-  ExternalLinkIcon,
-  HeadsetIcon,
-  LayoutDashboardIcon,
-  LayersIcon,
-  LogOutIcon,
-  MenuIcon,
-  MoonIcon,
-  PlusIcon,
-  SearchIcon,
-  SunIcon,
-  UserCogIcon,
-  UsersIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbChartBar,
+  TbBell,
+  TbBuildings,
+  TbCalendarCheck,
+  TbCreditCard,
+  TbExternalLink,
+  TbHeadset,
+  TbLayoutDashboard,
+  TbStack2,
+  TbLogout,
+  TbMenu2,
+  TbMoon,
+  TbPlus,
+  TbSearch,
+  TbSun,
+  TbUserCog,
+  TbUsers,
+  TbX,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { useDismiss } from "@/components/action-menu"
 import { Logo } from "@/components/brand/logo"
+import { SessionGate } from "@/components/session-gate"
 import { btn, Progress } from "@/components/shared"
 import { useTheme } from "@/components/theme-provider"
 import { daysUntil, initials, SELLER_TYPE_LABELS, timeAgo } from "@/lib/format"
 import { activeListingCount, currentPlan, seller, useSeller, type SellerState } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-type NavItem = { to: string; label: string; icon: LucideIcon; count?: number; alert?: boolean; end?: boolean }
+type NavItem = { to: string; label: string; icon: IconType; count?: number; alert?: boolean; end?: boolean }
 
 function useNav(s: SellerState): { heading: string; items: NavItem[] }[] {
   const newLeads = s.leads.filter((l) => l.status === "new").length
-  const upcoming = s.visits.filter((v) => v.status === "requested" || v.status === "confirmed").length
+  const upcoming = s.visits.filter((v) => ["requested", "confirmed", "rescheduled"].includes(v.status)).length
   const needsAction = s.listings.filter((l) => l.status === "rejected" || l.status === "expired").length
   return [
-    { heading: "", items: [{ to: "/", label: "Dashboard", icon: LayoutDashboardIcon, end: true }] },
+    { heading: "", items: [{ to: "/", label: "Dashboard", icon: TbLayoutDashboard, end: true }] },
     {
       heading: "Properties",
       items: [
-        { to: "/listings", label: "My listings", icon: Building2Icon, count: needsAction || undefined, alert: needsAction > 0 },
-        ...(s.user?.sellerType !== "owner" ? [{ to: "/projects", label: "Projects & inventory", icon: LayersIcon }] : []),
+        { to: "/listings", label: "My listings", icon: TbBuildings, count: needsAction || undefined, alert: needsAction > 0 },
+        ...(s.user?.sellerType !== "owner" ? [{ to: "/projects", label: "Projects & inventory", icon: TbStack2 }] : []),
       ],
     },
     {
       heading: "Leads",
       items: [
-        { to: "/leads", label: "Leads & enquiries", icon: UsersIcon, count: newLeads || undefined, alert: newLeads > 0 },
-        { to: "/site-visits", label: "Site visits", icon: CalendarCheckIcon, count: upcoming || undefined },
+        { to: "/leads", label: "Leads & enquiries", icon: TbUsers, count: newLeads || undefined, alert: newLeads > 0 },
+        { to: "/site-visits", label: "Site visits", icon: TbCalendarCheck, count: upcoming || undefined },
       ],
     },
-    { heading: "Insights", items: [{ to: "/analytics", label: "Performance", icon: BarChart3Icon }] },
+    { heading: "Insights", items: [{ to: "/analytics", label: "Performance", icon: TbChartBar }] },
     {
       heading: "Account",
       items: [
-        { to: "/subscription", label: "Plans & billing", icon: CreditCardIcon },
-        { to: "/profile", label: "Profile & company", icon: UserCogIcon },
+        { to: "/subscription", label: "Plans & billing", icon: TbCreditCard },
+        { to: "/profile", label: "Profile & company", icon: TbUserCog },
       ],
     },
   ]
@@ -67,7 +68,8 @@ function Sidebar({ s, onNavigate }: { s: SellerState; onNavigate?: () => void })
   const nav = useNav(s)
   const plan = currentPlan(s)
   const used = activeListingCount(s)
-  const days = daysUntil(s.subscription.expiresAt)
+  const { expiresAt } = s.subscription
+  const days = expiresAt ? daysUntil(expiresAt) : null
 
   return (
     <div className="flex h-full flex-col">
@@ -127,9 +129,11 @@ function Sidebar({ s, onNavigate }: { s: SellerState; onNavigate?: () => void })
         <div className="rounded-xl bg-gradient-to-br from-primary to-navy p-4 text-white">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-white/70">Current plan</p>
-            <span className={cn("rounded-full px-2 py-0.5 text-[0.65rem] font-bold", days <= 7 ? "bg-brand" : "bg-white/15")}>
-              {days > 0 ? `${days} days left` : "Expired"}
-            </span>
+            {days !== null && (
+              <span className={cn("rounded-full px-2 py-0.5 text-[0.65rem] font-bold", days <= 7 ? "bg-brand" : "bg-white/15")}>
+                {days > 0 ? `${days} days left` : "Expired"}
+              </span>
+            )}
           </div>
           <p className="mt-0.5 font-heading text-lg font-bold">{plan.name}</p>
           <div className="mt-3 flex justify-between text-xs text-white/80">
@@ -151,7 +155,7 @@ function Sidebar({ s, onNavigate }: { s: SellerState; onNavigate?: () => void })
           href="mailto:support@noetiq.exchange"
           className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <HeadsetIcon className="size-4" />
+          <TbHeadset className="size-4" />
           Seller support · Mon–Sat
         </a>
       </div>
@@ -174,7 +178,7 @@ function NotificationsMenu({ s }: { s: SellerState }) {
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <BellIcon className="size-5!" />
+        <TbBell className="size-5!" />
         {unread > 0 && (
           <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-brand text-[0.6rem] font-bold text-white ring-2 ring-card">
             {unread}
@@ -232,9 +236,9 @@ function AccountMenu({ s }: { s: SellerState }) {
   const dark = theme === "dark"
 
   const items = [
-    { to: "/profile", label: "Profile & company", icon: UserCogIcon },
-    { to: "/subscription", label: "Plans & billing", icon: CreditCardIcon },
-    { to: "/notifications", label: "Notifications", icon: BellIcon },
+    { to: "/profile", label: "Profile & company", icon: TbUserCog },
+    { to: "/subscription", label: "Plans & billing", icon: TbCreditCard },
+    { to: "/notifications", label: "Notifications", icon: TbBell },
   ]
 
   return (
@@ -258,7 +262,7 @@ function AccountMenu({ s }: { s: SellerState }) {
           <div className="px-3 py-2.5">
             <p className="truncate font-semibold">{user.company || user.name}</p>
             <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Seller ID · {user.id}</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">Seller ID · {user.id.slice(0, 8).toUpperCase()}</p>
           </div>
           <div className="my-1 h-px bg-border" />
           {items.map((it) => (
@@ -281,7 +285,7 @@ function AccountMenu({ s }: { s: SellerState }) {
             rel="noreferrer"
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-muted"
           >
-            <ExternalLinkIcon className="size-4 text-muted-foreground" />
+            <TbExternalLink className="size-4 text-muted-foreground" />
             View public website
           </a>
           <button
@@ -289,19 +293,19 @@ function AccountMenu({ s }: { s: SellerState }) {
             onClick={() => setTheme(dark ? "light" : "dark")}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-muted"
           >
-            {dark ? <SunIcon className="size-4 text-muted-foreground" /> : <MoonIcon className="size-4 text-muted-foreground" />}
+            {dark ? <TbSun className="size-4 text-muted-foreground" /> : <TbMoon className="size-4 text-muted-foreground" />}
             {dark ? "Light mode" : "Dark mode"}
           </button>
           <div className="my-1 h-px bg-border" />
           <button
             type="button"
-            onClick={() => {
-              seller.logout()
+            onClick={async () => {
+              await seller.logout()
               navigate("/login")
             }}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/8"
           >
-            <LogOutIcon className="size-4" />
+            <TbLogout className="size-4" />
             Log out
           </button>
         </div>
@@ -320,19 +324,19 @@ function GlobalSearch({ s }: { s: SellerState }) {
   const results = term
     ? [
         ...s.listings
-          .filter((l) => l.title.toLowerCase().includes(term) || l.id.toLowerCase().includes(term) || l.locality.toLowerCase().includes(term))
+          .filter((l) => l.title.toLowerCase().includes(term) || l.code.toLowerCase().includes(term) || l.locality.toLowerCase().includes(term))
           .slice(0, 4)
-          .map((l) => ({ key: l.id, label: l.title, meta: `Listing · ${l.id}`, to: `/listings/${l.id}/edit` })),
+          .map((l) => ({ key: l.id, label: l.title, meta: `Listing · ${l.code}`, to: `/listings/${l.id}/edit` })),
         ...s.leads
-          .filter((l) => l.name.toLowerCase().includes(term) || l.id.toLowerCase().includes(term) || l.phone.includes(term))
+          .filter((l) => l.name.toLowerCase().includes(term) || l.code.toLowerCase().includes(term) || l.phone.includes(term))
           .slice(0, 4)
-          .map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${l.id}`, to: `/leads?lead=${l.id}` })),
+          .map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${l.code}`, to: `/leads?lead=${l.id}` })),
       ]
     : []
 
   return (
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <TbSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <input
         value={q}
         onChange={(e) => {
@@ -383,6 +387,8 @@ export function AppShell() {
     window.scrollTo(0, 0)
   }, [location.pathname])
 
+  if (s.status !== "ready") return <SessionGate />
+
   if (!s.user) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
   }
@@ -398,7 +404,7 @@ export function AppShell() {
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-sidebar shadow-2xl animate-in slide-in-from-left">
             <button type="button" className={cn(btn.icon, "absolute top-3.5 right-3")} onClick={() => setMobileOpen(false)} aria-label="Close menu">
-              <XIcon />
+              <TbX />
             </button>
             <Sidebar s={s} onNavigate={() => setMobileOpen(false)} />
           </div>
@@ -408,13 +414,13 @@ export function AppShell() {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur sm:px-6">
           <button type="button" className={cn(btn.icon, "lg:hidden")} onClick={() => setMobileOpen(true)} aria-label="Open menu">
-            <MenuIcon className="size-5!" />
+            <TbMenu2 className="size-5!" />
           </button>
           <Logo to="/" className="lg:hidden [&_svg]:size-7 [&>span:nth-child(2)]:hidden sm:[&>span:nth-child(2)]:flex" />
           <GlobalSearch s={s} />
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
             <Link to="/listings/new" className={cn(btn.brand, "h-9 rounded-full px-3 sm:px-4")}>
-              <PlusIcon />
+              <TbPlus />
               <span className="hidden sm:inline">Post property</span>
               <span className="hidden rounded bg-white/25 px-1 text-[0.6rem] font-bold tracking-wide uppercase md:inline">Free</span>
             </Link>

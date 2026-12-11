@@ -3,23 +3,23 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  BellIcon,
-  BookmarkIcon,
-  CalendarCheckIcon,
-  GitCompareArrowsIcon,
-  HeartIcon,
-  LayoutDashboardIcon,
-  LockIcon,
-  MessageSquareTextIcon,
-  UserIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbBell,
+  TbBookmark,
+  TbCalendarCheck,
+  TbGitCompare,
+  TbHeart,
+  TbLayoutDashboard,
+  TbLock,
+  TbMessageDots,
+  TbUser,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { initials } from "@/lib/format"
 import { useBuyer, useHydrated } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-type NavItem = { href: string; label: string; icon: LucideIcon; count?: number }
+type NavItem = { href: string; label: string; icon: IconType; count?: number }
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -47,7 +47,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="container-page flex flex-col items-center py-24 text-center">
         <span className="flex size-16 items-center justify-center rounded-2xl bg-primary/8 text-primary dark:text-foreground">
-          <LockIcon className="size-7" />
+          <TbLock className="size-7" />
         </span>
         <h1 className="mt-5 text-2xl font-bold">Log in to see your dashboard</h1>
         <p className="mt-2 max-w-md text-muted-foreground">
@@ -69,14 +69,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const upcoming = s.visits.filter((v) => v.status === "Requested" || v.status === "Confirmed").length
   const unread = s.notifications.filter((n) => !n.read).length
   const nav: NavItem[] = [
-    { href: "/dashboard", label: "Overview", icon: LayoutDashboardIcon },
-    { href: "/dashboard/shortlist", label: "Shortlisted", icon: HeartIcon, count: s.shortlist.length },
-    { href: "/compare", label: "Compare", icon: GitCompareArrowsIcon, count: s.compare.length },
-    { href: "/dashboard/saved-searches", label: "Saved searches", icon: BookmarkIcon, count: s.savedSearches.length },
-    { href: "/dashboard/enquiries", label: "My enquiries", icon: MessageSquareTextIcon, count: s.enquiries.length },
-    { href: "/dashboard/site-visits", label: "Site visits", icon: CalendarCheckIcon, count: upcoming },
-    { href: "/dashboard/notifications", label: "Notifications", icon: BellIcon, count: unread },
-    { href: "/dashboard/profile", label: "Profile & settings", icon: UserIcon },
+    { href: "/dashboard", label: "Overview", icon: TbLayoutDashboard },
+    { href: "/dashboard/shortlist", label: "Shortlisted", icon: TbHeart, count: s.shortlist.length },
+    { href: "/compare", label: "Compare", icon: TbGitCompare, count: s.compare.length },
+    { href: "/dashboard/saved-searches", label: "Saved searches", icon: TbBookmark, count: s.savedSearches.length },
+    { href: "/dashboard/enquiries", label: "My enquiries", icon: TbMessageDots, count: s.enquiries.length },
+    { href: "/dashboard/site-visits", label: "Site visits", icon: TbCalendarCheck, count: upcoming },
+    { href: "/dashboard/notifications", label: "Notifications", icon: TbBell, count: unread },
+    { href: "/dashboard/profile", label: "Profile & settings", icon: TbUser },
   ]
   const isActive = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href))
 
@@ -151,7 +151,7 @@ export function EmptyState({
   body,
   action,
 }: {
-  icon: LucideIcon
+  icon: IconType
   title: string
   body: string
   action?: React.ReactNode

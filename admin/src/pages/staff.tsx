@@ -1,5 +1,15 @@
 import { useState } from "react"
-import { CheckIcon, LockIcon, PauseCircleIcon, PencilIcon, PlayCircleIcon, PlusIcon, ShieldIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
+import {
+  TbCheck,
+  TbLock,
+  TbPlayerPause,
+  TbPencil,
+  TbPlayerPlay,
+  TbPlus,
+  TbShield,
+  TbTrash,
+  TbUserPlus,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { AccountBadge } from "@/components/badges"
@@ -29,12 +39,12 @@ export function StaffPage() {
         actions={
           tab === "staff" ? (
             <button type="button" className={btn.primary} onClick={() => setEditing(blankStaff())}>
-              <UserPlusIcon />
+              <TbUserPlus />
               Add staff
             </button>
           ) : (
             <button type="button" className={btn.primary} onClick={() => setRole(blankRole())}>
-              <PlusIcon />
+              <TbPlus />
               New role
             </button>
           )
@@ -71,7 +81,7 @@ export function StaffPage() {
                 </td>
                 <td>
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">
-                    <ShieldIcon className="size-3.5" />
+                    <TbShield className="size-3.5" />
                     {s.roles.find((r) => r.id === a.roleId)?.name ?? "No role"}
                   </span>
                 </td>
@@ -84,10 +94,10 @@ export function StaffPage() {
                   {a.id !== me.id && (
                     <ActionMenu
                       actions={[
-                        { label: "Edit", icon: PencilIcon, onSelect: () => setEditing(a) },
+                        { label: "Edit", icon: TbPencil, onSelect: () => setEditing(a) },
                         a.status === "active"
-                          ? { label: "Suspend access", icon: PauseCircleIcon, danger: true, onSelect: () => admin.setAdminStatus(a.id, "suspended") }
-                          : { label: "Restore access", icon: PlayCircleIcon, onSelect: () => admin.setAdminStatus(a.id, "active") },
+                          ? { label: "Suspend access", icon: TbPlayerPause, danger: true, onSelect: () => admin.setAdminStatus(a.id, "suspended") }
+                          : { label: "Restore access", icon: TbPlayerPlay, onSelect: () => admin.setAdminStatus(a.id, "active") },
                       ]}
                     />
                   )}
@@ -105,7 +115,7 @@ export function StaffPage() {
                   title={
                     <span className="flex items-center gap-2">
                       {r.name}
-                      {r.isSystem && <LockIcon className="size-3.5 text-muted-foreground" aria-label="System role" />}
+                      {r.isSystem && <TbLock className="size-3.5 text-muted-foreground" aria-label="System role" />}
                     </span>
                   }
                   description={r.description}
@@ -113,10 +123,10 @@ export function StaffPage() {
                     !r.isSystem && (
                       <ActionMenu
                         actions={[
-                          { label: "Edit permissions", icon: PencilIcon, onSelect: () => setRole(r) },
+                          { label: "Edit permissions", icon: TbPencil, onSelect: () => setRole(r) },
                           {
                             label: "Delete role",
-                            icon: Trash2Icon,
+                            icon: TbTrash,
                             danger: true,
                             disabled: s.admins.some((a) => a.roleId === r.id),
                             onSelect: () => {
@@ -165,7 +175,7 @@ export function StaffPage() {
                   </td>
                   {s.roles.map((r) => (
                     <td key={r.id} className="text-center">
-                      {r.permissions.includes(p) ? <CheckIcon className="mx-auto size-4 text-success" aria-label="Allowed" /> : <span className="text-muted-foreground/40">—</span>}
+                      {r.permissions.includes(p) ? <TbCheck className="mx-auto size-4 text-success" aria-label="Allowed" /> : <span className="text-muted-foreground/40">—</span>}
                     </td>
                   ))}
                 </tr>

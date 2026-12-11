@@ -1,30 +1,30 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import {
-  AlertCircleIcon,
-  BadgeCheckIcon,
-  Building2Icon,
-  CalendarClockIcon,
-  CopyIcon,
-  EyeIcon,
-  HeartIcon,
-  ImageIcon,
-  LayoutGridIcon,
-  ListIcon,
-  MapPinIcon,
-  MessageSquareIcon,
-  PauseCircleIcon,
-  PencilIcon,
-  PhoneIcon,
-  PlayCircleIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  RocketIcon,
-  SearchIcon,
-  SparklesIcon,
-  TagIcon,
-  Trash2Icon,
-} from "lucide-react"
+  TbAlertCircle,
+  TbRosetteDiscountCheck,
+  TbBuildings,
+  TbCalendarClock,
+  TbCopy,
+  TbEye,
+  TbHeart,
+  TbPhoto,
+  TbLayoutGrid,
+  TbList,
+  TbMapPin,
+  TbMessage,
+  TbPlayerPause,
+  TbPencil,
+  TbPhone,
+  TbPlayerPlay,
+  TbPlus,
+  TbRefresh,
+  TbRocket,
+  TbSearch,
+  TbSparkles,
+  TbTag,
+  TbTrash,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { Modal } from "@/components/modal"
@@ -52,8 +52,8 @@ import {
   TRANSACTION_BADGE,
 } from "@/lib/format"
 import { listingScore, scoreTone } from "@/lib/listing-score"
-import { BOOST_PACKS } from "@/lib/mock-data"
 import { activeListingCount, currentPlan, seller, useSeller } from "@/lib/store"
+import { toastError } from "@/lib/toast-error"
 import type { Availability, Category, Listing, ListingStatus, PromotionType, Transaction } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -99,7 +99,7 @@ export function ListingsPage() {
       .filter((l) => tab === "all" || l.status === tab)
       .filter((l) => !category || l.category === category)
       .filter((l) => !transaction || l.transaction === transaction)
-      .filter((l) => !term || [l.title, l.id, l.locality, l.city].some((v) => v.toLowerCase().includes(term)))
+      .filter((l) => !term || [l.title, l.code, l.locality, l.city].some((v) => v.toLowerCase().includes(term)))
       .sort((a, b) => {
         if (sort === "views") return b.stats.views - a.stats.views
         if (sort === "enquiries") return b.stats.enquiries - a.stats.enquiries
@@ -108,27 +108,33 @@ export function ListingsPage() {
       })
   }, [s.listings, tab, category, transaction, q, sort])
 
-  function act(l: Listing, kind: "activate" | "deactivate" | "renew" | "duplicate" | "submit") {
-    if (kind === "deactivate") {
-      seller.setListingStatus(l.id, "deactivated")
-      toast.add({ title: "Listing deactivated", description: "It's hidden from buyers. Reactivate any time.", type: "info" })
-    } else if (kind === "activate" || kind === "renew") {
-      if (used >= plan.listings && l.status !== "published") {
-        toast.add({ title: "Plan limit reached", description: `Your ${plan.name} plan allows ${plan.listings} active listings. Upgrade to add more.`, type: "warning" })
-        return navigate("/subscription")
+  async function act(l: Listing, kind: "activate" | "deactivate" | "renew" | "duplicate" | "submit") {
+    if ((kind === "activate" || kind === "renew") && used >= plan.listings && l.status !== "published") {
+      toast.add({ title: "Plan limit reached", description: `Your ${plan.name} plan allows ${plan.listings} active listings. Upgrade to add more.`, type: "warning" })
+      return navigate("/subscription")
+    }
+    try {
+      if (kind === "deactivate") {
+        await seller.deactivateListing(l.id)
+        toast.add({ title: "Listing deactivated", description: "It's hidden from buyers. Reactivate any time.", type: "info" })
+      } else if (kind === "activate" || kind === "renew") {
+        // A listing that was never approved goes back to review instead.
+        const saved = await seller.renewListing(l.id)
+        toast.add(
+          saved.status === "pending_approval"
+            ? { title: "Submitted for review", description: "We'll verify it within 24 hours.", type: "success" }
+            : { title: kind === "renew" ? "Listing renewed" : "Listing is live again", description: `Active for ${plan.validityDays} days.`, type: "success" }
+        )
+      } else if (kind === "duplicate") {
+        const copy = await seller.duplicateListing(l.id)
+        toast.add({ title: "Draft copy created", type: "success" })
+        navigate(`/listings/${copy.id}/edit`)
+      } else if (kind === "submit") {
+        await seller.saveListing(l, true)
+        toast.add({ title: "Submitted for review", description: "We'll verify it within 24 hours.", type: "success" })
       }
-      seller.renewListing(l.id)
-      toast.add({ title: kind === "renew" ? "Listing renewed" : "Listing is live again", description: `Active for ${plan.validityDays} days.`, type: "success" })
-    } else if (kind === "duplicate") {
-      const copy = seller.saveListing(
-        { ...l, id: `NX-${10500 + s.listings.length}`, title: `${l.title} (copy)`, promotion: undefined, availability: "available", stats: { views: 0, contactViews: 0, enquiries: 0, shortlists: 0 } },
-        false
-      )
-      toast.add({ title: "Draft copy created", type: "success" })
-      navigate(`/listings/${copy.id}/edit`)
-    } else if (kind === "submit") {
-      seller.saveListing(l, true)
-      toast.add({ title: "Submitted for review", description: "We'll verify it within 24 hours.", type: "success" })
+    } catch (error) {
+      toastError(error)
     }
   }
 
@@ -146,7 +152,7 @@ export function ListingsPage() {
         }
         actions={
           <Link to="/listings/new" className={btn.brand}>
-            <PlusIcon /> Post property
+            <TbPlus /> Post property
           </Link>
         }
       />
@@ -161,7 +167,7 @@ export function ListingsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-3 sm:px-5">
           <div className="relative min-w-56 flex-1">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <TbSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title, ID or locality" className="field pl-9" aria-label="Search listings" />
           </div>
           <select value={category} onChange={(e) => setCategory(e.target.value as Category | "")} className="field w-auto" aria-label="Property type">
@@ -194,7 +200,7 @@ export function ListingsPage() {
                 aria-pressed={view === v}
                 className={cn("rounded-md p-1.5", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
               >
-                {v === "list" ? <ListIcon className="size-4" /> : <LayoutGridIcon className="size-4" />}
+                {v === "list" ? <TbList className="size-4" /> : <TbLayoutGrid className="size-4" />}
               </button>
             ))}
           </div>
@@ -203,12 +209,12 @@ export function ListingsPage() {
         {rows.length === 0 ? (
           <div className="p-5">
             <EmptyState
-              icon={Building2Icon}
+              icon={TbBuildings}
               title={s.listings.length ? "No listings match these filters" : "You haven't posted a property yet"}
               body={s.listings.length ? "Try a different status tab or clear the search." : "Post your first property free. Listings with 5+ photos get 3× more enquiries."}
               action={
                 <Link to="/listings/new" className={btn.brand}>
-                  <PlusIcon /> Post property
+                  <TbPlus /> Post property
                 </Link>
               }
             />
@@ -234,7 +240,7 @@ export function ListingsPage() {
         open={!!remove}
         onClose={() => setRemove(null)}
         title="Delete this listing?"
-        description={remove ? `“${remove.title}” and its stats will be permanently removed. Leads already received stay in your inbox.` : undefined}
+        description={remove ? `“${remove.title}” and its stats will be removed from your account. Leads already received stay in your inbox.` : undefined}
         footer={
           <>
             <button type="button" className={btn.outline} onClick={() => setRemove(null)}>
@@ -243,13 +249,17 @@ export function ListingsPage() {
             <button
               type="button"
               className={btn.danger}
-              onClick={() => {
-                seller.deleteListing(remove!.id)
-                toast.add({ title: "Listing deleted", type: "info" })
-                setRemove(null)
+              onClick={async () => {
+                try {
+                  await seller.deleteListing(remove!.id)
+                  toast.add({ title: "Listing deleted", type: "info" })
+                  setRemove(null)
+                } catch (error) {
+                  toastError(error)
+                }
               }}
             >
-              <Trash2Icon /> Delete permanently
+              <TbTrash /> Delete permanently
             </button>
           </>
         }
@@ -283,11 +293,11 @@ function ListingRow({
         <Link to={`/listings/${l.id}/edit`} className="relative block shrink-0 overflow-hidden rounded-lg md:w-52">
           <PropertyImage src={l.images[0]} alt={l.title} className="aspect-[16/10] w-full" />
           <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.7rem] font-medium text-white">
-            <ImageIcon className="size-3" /> {l.images.length}
+            <TbPhoto className="size-3" /> {l.images.length}
           </span>
           {l.promotion && daysUntil(l.promotion.until) > 0 && (
             <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[0.65rem] font-bold text-white uppercase">
-              <SparklesIcon className="size-3" /> {PROMOTION_LABELS[l.promotion.type]}
+              <TbSparkles className="size-3" /> {PROMOTION_LABELS[l.promotion.type]}
             </span>
           )}
         </Link>
@@ -300,13 +310,13 @@ function ListingRow({
               <span className="rounded-full bg-navy px-2 py-0.5 text-xs font-semibold text-white capitalize">{l.availability}</span>
             )}
             {l.preLeased && <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">Pre-leased</span>}
-            <span className="ml-auto text-xs text-muted-foreground">ID {l.id}</span>
+            <span className="ml-auto text-xs text-muted-foreground">{l.code}</span>
           </div>
           <Link to={`/listings/${l.id}/edit`} className="mt-2 block truncate text-base font-bold hover:text-primary dark:hover:text-foreground/80">
             {l.title || "Untitled listing"}
           </Link>
           <p className="mt-0.5 flex items-center gap-1 truncate text-sm text-muted-foreground">
-            <MapPinIcon className="size-3.5 shrink-0" />
+            <TbMapPin className="size-3.5 shrink-0" />
             {[l.locality, l.city].filter(Boolean).join(", ")} · {CATEGORY_LABELS[l.category]} · {formatArea(l.areaSqft)}
           </p>
           <p className="mt-1.5 font-heading text-lg font-bold">
@@ -316,7 +326,7 @@ function ListingRow({
 
           {l.status === "rejected" && l.rejectionReason && (
             <div className="mt-3 flex gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm">
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <TbAlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
               <p>
                 <span className="font-semibold text-destructive">Reason: </span>
                 {l.rejectionReason}
@@ -326,10 +336,10 @@ function ListingRow({
 
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             {[
-              { icon: EyeIcon, label: "Views", v: l.stats.views },
-              { icon: PhoneIcon, label: "Contact views", v: l.stats.contactViews },
-              { icon: MessageSquareIcon, label: "Enquiries", v: l.stats.enquiries },
-              { icon: HeartIcon, label: "Shortlists", v: l.stats.shortlists },
+              { icon: TbEye, label: "Views", v: l.stats.views },
+              { icon: TbPhone, label: "Contact views", v: l.stats.contactViews },
+              { icon: TbMessage, label: "Enquiries", v: l.stats.enquiries },
+              { icon: TbHeart, label: "Shortlists", v: l.stats.shortlists },
             ].map((m) => (
               <span key={m.label} className="flex items-center gap-1.5 text-muted-foreground" title={m.label}>
                 <m.icon className="size-4" />
@@ -351,7 +361,7 @@ function ListingRow({
             <Progress value={score} tone={tone.tone} className="mt-1.5 h-1.5" />
           </div>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CalendarClockIcon className="size-3.5" />
+            <TbCalendarClock className="size-3.5" />
             {live && expiresIn !== undefined ? (
               <span className={cn(expiresIn <= 7 && "font-semibold text-brand")}>Expires {formatDate(l.expiresAt!)} ({expiresIn}d)</span>
             ) : l.status === "expired" ? (
@@ -363,44 +373,44 @@ function ListingRow({
           <div className="mt-auto flex items-center gap-2">
             {l.status === "draft" || l.status === "rejected" ? (
               <Link to={`/listings/${l.id}/edit`} className={cn(btn.primary, btn.sm, "flex-1")}>
-                <PencilIcon /> {l.status === "draft" ? "Complete" : "Fix & resubmit"}
+                <TbPencil /> {l.status === "draft" ? "Complete" : "Fix & resubmit"}
               </Link>
             ) : l.status === "expired" ? (
               <button type="button" onClick={() => onAct(l, "renew")} className={cn(btn.brand, btn.sm, "flex-1")}>
-                <RefreshCwIcon /> Renew
+                <TbRefresh /> Renew
               </button>
             ) : l.status === "deactivated" ? (
               <button type="button" onClick={() => onAct(l, "activate")} className={cn(btn.outline, btn.sm, "flex-1")}>
-                <PlayCircleIcon /> Reactivate
+                <TbPlayerPlay /> Reactivate
               </button>
             ) : (
               <>
                 <Link to={`/listings/${l.id}/edit`} className={cn(btn.outline, btn.sm, "flex-1")}>
-                  <PencilIcon /> Edit
+                  <TbPencil /> Edit
                 </Link>
                 {live && (
                   <button type="button" onClick={() => onBoost(l)} className={cn(btn.brand, btn.sm, "flex-1")}>
-                    <RocketIcon /> Boost
+                    <TbRocket /> Boost
                   </button>
                 )}
               </>
             )}
             <ActionMenu
               actions={[
-                { label: "Edit details", icon: PencilIcon, onSelect: () => navigate(`/listings/${l.id}/edit`) },
-                { label: "View performance", icon: EyeIcon, onSelect: () => navigate(`/analytics?listing=${l.id}`) },
-                { label: "Duplicate as draft", icon: CopyIcon, onSelect: () => onAct(l, "duplicate") },
+                { label: "Edit details", icon: TbPencil, onSelect: () => navigate(`/listings/${l.id}/edit`) },
+                { label: "View performance", icon: TbEye, onSelect: () => navigate(`/analytics?listing=${l.id}`) },
+                { label: "Duplicate as draft", icon: TbCopy, onSelect: () => onAct(l, "duplicate") },
                 "separator",
                 ...(live
                   ? [
-                      { label: "Mark as sold / leased", icon: TagIcon, onSelect: () => onCloseOut(l) },
-                      { label: "Renew now", icon: RefreshCwIcon, onSelect: () => onAct(l, "renew") },
-                      { label: "Deactivate", icon: PauseCircleIcon, onSelect: () => onAct(l, "deactivate") },
+                      { label: "Mark as sold / leased", icon: TbTag, onSelect: () => onCloseOut(l) },
+                      { label: "Renew now", icon: TbRefresh, onSelect: () => onAct(l, "renew") },
+                      { label: "Deactivate", icon: TbPlayerPause, onSelect: () => onAct(l, "deactivate") },
                     ]
                   : []),
-                ...(l.status === "draft" ? [{ label: "Submit for review", icon: BadgeCheckIcon, onSelect: () => onAct(l, "submit") }] : []),
+                ...(l.status === "draft" ? [{ label: "Submit for review", icon: TbRosetteDiscountCheck, onSelect: () => onAct(l, "submit") }] : []),
                 "separator",
-                { label: "Delete listing", icon: Trash2Icon, danger: true, onSelect: () => onRemove(l) },
+                { label: "Delete listing", icon: TbTrash, danger: true, onSelect: () => onRemove(l) },
               ]}
             />
           </div>
@@ -451,10 +461,25 @@ export function BoostDialog({ listing, onClose }: { listing: Listing | null; onC
   const s = useSeller()
   const navigate = useNavigate()
   const [type, setType] = useState<PromotionType>("featured")
+  const [busy, setBusy] = useState(false)
   const plan = currentPlan(s)
   const credits = Math.max(0, plan.featuredCredits - s.subscription.featuredUsed)
-  const pack = BOOST_PACKS.find((b) => b.type === type)!
+  const pack = s.boosts.find((b) => b.type === type)
   const canUseCredit = type === "featured" && credits > 0
+  if (!pack) return null
+
+  async function spendCredit() {
+    setBusy(true)
+    try {
+      await seller.featureListing(listing!.id)
+      toast.add({ title: "Listing is now Featured", description: `Boost active for ${pack!.days} days. ${credits - 1} credits left.`, type: "success" })
+      onClose()
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Modal
@@ -472,13 +497,10 @@ export function BoostDialog({ listing, onClose }: { listing: Listing | null; onC
             <button
               type="button"
               className={btn.brand}
-              onClick={() => {
-                seller.promoteListing(listing!.id, "featured", pack.days, true)
-                toast.add({ title: "Listing is now Featured", description: `Boost active for ${pack.days} days. ${credits - 1} credits left.`, type: "success" })
-                onClose()
-              }}
+              disabled={busy}
+              onClick={() => void spendCredit()}
             >
-              <RocketIcon /> Use 1 credit ({credits} left)
+              <TbRocket /> Use 1 credit ({credits} left)
             </button>
           ) : (
             <button
@@ -496,7 +518,7 @@ export function BoostDialog({ listing, onClose }: { listing: Listing | null; onC
       }
     >
       <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Boost type">
-        {BOOST_PACKS.map((b) => (
+        {s.boosts.map((b) => (
           <button
             key={b.type}
             type="button"
@@ -517,7 +539,7 @@ export function BoostDialog({ listing, onClose }: { listing: Listing | null; onC
             <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
               {b.perks.map((p) => (
                 <li key={p} className="flex gap-1.5">
-                  <BadgeCheckIcon className="mt-0.5 size-3.5 shrink-0 text-success" />
+                  <TbRosetteDiscountCheck className="mt-0.5 size-3.5 shrink-0 text-success" />
                   {p}
                 </li>
               ))}
@@ -526,7 +548,7 @@ export function BoostDialog({ listing, onClose }: { listing: Listing | null; onC
         ))}
       </div>
       <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-        Your {plan.name} plan includes {plan.featuredCredits} Featured credits a month. {credits} remaining.
+        Your {plan.name} plan includes {plan.featuredCredits} Featured credits. {credits} remaining.
       </p>
     </Modal>
   )
@@ -556,12 +578,19 @@ function CloseOutDialog({ listing, onClose }: { listing: Listing | null; onClose
           <button
             type="button"
             className={btn.primary}
-            onClick={() => {
+            onClick={async () => {
               const chosen = options.some((o) => o.v === value) ? value : options[0].v
-              seller.setAvailability(listing!.id, chosen)
-              if (leadId) seller.updateLead(leadId, { status: "converted" }, { type: "note", text: `Deal closed on ${listing!.id}` })
-              toast.add({ title: "Listing closed", description: via === "noetiq" ? "Congratulations on the deal!" : undefined, type: "success" })
-              onClose()
+              try {
+                await seller.setAvailability(listing!.id, chosen)
+                if (leadId) {
+                  await seller.updateLead(leadId, { status: "converted" })
+                  await seller.logActivity(leadId, "note", `Deal closed on ${listing!.code}`)
+                }
+                toast.add({ title: "Listing closed", description: via === "noetiq" ? "Congratulations on the deal!" : undefined, type: "success" })
+                onClose()
+              } catch (error) {
+                toastError(error)
+              }
             }}
           >
             Confirm
@@ -596,7 +625,7 @@ function CloseOutDialog({ listing, onClose }: { listing: Listing | null; onClose
               <option value="">Select lead</option>
               {leads.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.name} · {l.id}
+                  {l.name} · {l.code}
                 </option>
               ))}
             </select>

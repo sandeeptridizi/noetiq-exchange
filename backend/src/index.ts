@@ -1,16 +1,6 @@
-import express from "express";
-import { config } from "dotenv";
+import { app } from "./app.js";
+import { env } from "./config/env.js";
 
-const app = express();
-config({ quiet: true });
-const port = process.env.PORT || 5000;
-
-app.use(express.json());
-
-app.get("/", (req, res) => {
-  res.json({ message: "Server healthy!" });
-});
-
-app.listen(port, () => {
-  console.log(`Server is running at Port ${port}`);
+app.listen(env.PORT, () => {
+  console.log(`Server is running at Port ${env.PORT}`);
 });

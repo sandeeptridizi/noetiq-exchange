@@ -1,6 +1,17 @@
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
-import { BanknoteIcon, CheckCircle2Icon, DownloadIcon, FileTextIcon, IndianRupeeIcon, PlusIcon, PrinterIcon, ReceiptIcon, Undo2Icon, XCircleIcon } from "lucide-react"
+import {
+  TbCashBanknote,
+  TbCircleCheck,
+  TbDownload,
+  TbFileText,
+  TbCurrencyRupee,
+  TbPlus,
+  TbPrinter,
+  TbReceipt,
+  TbArrowBackUp,
+  TbCircleX,
+} from "react-icons/tb"
 
 import { LogoMark } from "@/components/brand/logo"
 import { PaymentBadge } from "@/components/badges"
@@ -85,7 +96,7 @@ export function PaymentsPage() {
         actions={
           <>
             <button type="button" className={btn.outline} onClick={() => setManual(true)}>
-              <PlusIcon />
+              <TbPlus />
               Record offline payment
             </button>
             <button
@@ -98,17 +109,17 @@ export function PaymentsPage() {
                 ])
               }
             >
-              <DownloadIcon />
+              <TbDownload />
               Export
             </button>
           </>
         }
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Collected" value={formatINR(collected)} icon={IndianRupeeIcon} tone="success" hint={range === "all" ? "all time" : `last ${range} days`} />
-        <StatCard label="Refunded" value={formatINR(refunded)} icon={Undo2Icon} tone="brand" hint={`${inRange.filter((p) => p.refundedAmount > 0).length} refunds`} />
-        <StatCard label="Failed payments" value={failedN} icon={XCircleIcon} tone="danger" hint="needs follow-up" />
-        <StatCard label="Success rate" value={`${success}%`} icon={CheckCircle2Icon} tone="info" hint={`${inRange.length} attempts`} />
+        <StatCard label="Collected" value={formatINR(collected)} icon={TbCurrencyRupee} tone="success" hint={range === "all" ? "all time" : `last ${range} days`} />
+        <StatCard label="Refunded" value={formatINR(refunded)} icon={TbArrowBackUp} tone="brand" hint={`${inRange.filter((p) => p.refundedAmount > 0).length} refunds`} />
+        <StatCard label="Failed payments" value={failedN} icon={TbCircleX} tone="danger" hint="needs follow-up" />
+        <StatCard label="Success rate" value={`${success}%`} icon={TbCircleCheck} tone="info" hint={`${inRange.length} attempts`} />
       </div>
 
       <Tabs
@@ -247,7 +258,7 @@ function Invoices({ onView }: { onView: (i: Invoice) => void }) {
             <td className="text-xs whitespace-nowrap">{formatDate(i.issuedAt)}</td>
             <td>
               <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => onView(i)}>
-                <FileTextIcon />
+                <TbFileText />
                 View
               </button>
             </td>
@@ -282,13 +293,13 @@ function PaymentDrawer({ p, onClose, onInvoice }: { p: Payment; onClose: () => v
         <>
           {inv && (
             <button type="button" className={cn(btn.outline, "flex-1")} onClick={() => onInvoice(inv)}>
-              <ReceiptIcon />
+              <TbReceipt />
               View invoice
             </button>
           )}
           {canRefund && (
             <button type="button" className={cn(btn.outline, "flex-1 text-destructive")} onClick={() => setRefund(true)}>
-              <Undo2Icon />
+              <TbArrowBackUp />
               Refund
             </button>
           )}
@@ -417,7 +428,7 @@ function InvoiceModal({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
             Close
           </button>
           <button type="button" className={btn.primary} onClick={() => window.print()}>
-            <PrinterIcon />
+            <TbPrinter />
             Print / save PDF
           </button>
         </>
@@ -538,7 +549,7 @@ function ManualPaymentModal({ onClose }: { onClose: () => void }) {
               onClose()
             }}
           >
-            <BanknoteIcon />
+            <TbCashBanknote />
             Record {formatRupees((plan?.price ?? 0) + tax)}
           </button>
         </>

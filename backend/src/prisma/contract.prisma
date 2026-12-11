@@ -581,6 +581,9 @@ model Seller {
   verifiedByType     AccountType?
   verifiedById       Uuid?
   rejectionReason    String?
+  designation        String?
+  // Panel-only profile extras: operating cities, specialisations, alert settings
+  preferences        Json(storage: jsonb)?
   isFeatured         Boolean            @default(false)
   +Seo
   +LoginMeta
@@ -997,6 +1000,8 @@ model Project {
   approvedByType     AccountType?
   approvedById       Uuid?
   rejectionReason    String?
+  // Tower names and other project-level facts
+  specifications     Json(storage: jsonb)?
   publishedAt        DateTime?
   viewCount          Int                               @default(0)
   enquiryCount       Int                               @default(0)
@@ -1161,6 +1166,8 @@ model Lead {
   name            String
   email           String?
   phone           String
+  companyName     String?
+  buyerType       BuyerType                         @default(INDIVIDUAL)
   source          LeadSource
   status          LeadStatus                        @default(NEW)
   priority        LeadPriority                      @default(MEDIUM)
@@ -1239,6 +1246,8 @@ model SiteVisit {
   contactPhone    String
   preferredAt     DateTime
   scheduledAt     DateTime?
+  mode            String          @default("in_person")
+  attendees       Int             @default(1)
   status          SiteVisitStatus @default(REQUESTED)
   buyerNote       String?
   sellerNote      String?

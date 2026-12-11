@@ -1,5 +1,16 @@
 import { useMemo, useState } from "react"
-import { BanIcon, CalendarPlusIcon, CheckIcon, CopyIcon, PencilIcon, PlusIcon, RefreshCwIcon, TicketPercentIcon, Trash2Icon, XIcon } from "lucide-react"
+import {
+  TbBan,
+  TbCalendarPlus,
+  TbCheck,
+  TbCopy,
+  TbPencil,
+  TbPlus,
+  TbRefresh,
+  TbTicket,
+  TbTrash,
+  TbX,
+} from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { SubscriptionBadge } from "@/components/badges"
@@ -53,12 +64,12 @@ export function SubscriptionsPage() {
         actions={
           tab === "coupons" ? (
             <button type="button" className={btn.primary} onClick={() => setCoupon(blankCoupon())}>
-              <TicketPercentIcon />
+              <TbTicket />
               New coupon
             </button>
           ) : (
             <button type="button" className={btn.primary} onClick={() => setPlan(blankPlan())}>
-              <PlusIcon />
+              <TbPlus />
               New plan
             </button>
           )
@@ -150,7 +161,7 @@ function Plans({ onEdit }: { onEdit: (p: Plan) => void }) {
                     <ul className="mt-3 flex-1 space-y-1.5 text-sm">
                       {p.features.map((f) => (
                         <li key={f} className="flex gap-2">
-                          <CheckIcon className="mt-0.5 size-4 shrink-0 text-success" />
+                          <TbCheck className="mt-0.5 size-4 shrink-0 text-success" />
                           {f}
                         </li>
                       ))}
@@ -159,7 +170,7 @@ function Plans({ onEdit }: { onEdit: (p: Plan) => void }) {
                     <div className="mt-4 flex items-center justify-between border-t pt-3">
                       <span className="text-xs text-muted-foreground">{g === "subscription" ? `${subs} active subscribers` : "Purchased per use"}</span>
                       <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => onEdit(p)}>
-                        <PencilIcon />
+                        <TbPencil />
                         Edit
                       </button>
                     </div>
@@ -245,9 +256,9 @@ function Subscribers() {
               <td>
                 <ActionMenu
                   actions={[
-                    { label: "Extend validity", icon: CalendarPlusIcon, onSelect: () => setExtend(x.id) },
-                    ...(x.status !== "active" ? [{ label: "Reactivate", icon: RefreshCwIcon, onSelect: () => admin.updateSubscription(x.id, { status: "active", expiresAt: ahead(p?.validityDays ?? 30) }, "Reactivated subscription") }] : []),
-                    ...(x.status === "active" ? [{ label: "Cancel subscription", icon: BanIcon, danger: true, onSelect: () => admin.updateSubscription(x.id, { status: "cancelled", autoRenew: false }, "Cancelled subscription") }] : []),
+                    { label: "Extend validity", icon: TbCalendarPlus, onSelect: () => setExtend(x.id) },
+                    ...(x.status !== "active" ? [{ label: "Reactivate", icon: TbRefresh, onSelect: () => admin.updateSubscription(x.id, { status: "active", expiresAt: ahead(p?.validityDays ?? 30) }, "Reactivated subscription") }] : []),
+                    ...(x.status === "active" ? [{ label: "Cancel subscription", icon: TbBan, danger: true, onSelect: () => admin.updateSubscription(x.id, { status: "cancelled", autoRenew: false }, "Cancelled subscription") }] : []),
                   ]}
                 />
               </td>
@@ -314,7 +325,7 @@ function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
                   }}
                 >
                   {c.code}
-                  <CopyIcon className="size-3" />
+                  <TbCopy className="size-3" />
                 </button>
                 <p className="mt-1 text-xs text-muted-foreground">{c.description}</p>
               </td>
@@ -344,8 +355,8 @@ function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
               <td>
                 <ActionMenu
                   actions={[
-                    { label: "Edit", icon: PencilIcon, onSelect: () => onEdit(c) },
-                    { label: "Delete", icon: Trash2Icon, danger: true, onSelect: () => admin.deleteCoupon(c.id) },
+                    { label: "Edit", icon: TbPencil, onSelect: () => onEdit(c) },
+                    { label: "Delete", icon: TbTrash, danger: true, onSelect: () => admin.deleteCoupon(c.id) },
                   ]}
                 />
               </td>
@@ -459,7 +470,7 @@ function PlanModal({ value, onClose }: { value: Plan; onClose: () => void }) {
               <li key={i} className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1 text-sm">
                 {x}
                 <button type="button" aria-label={`Remove ${x}`} onClick={() => setF({ ...f, features: f.features.filter((_, j) => j !== i) })} className="text-muted-foreground hover:text-destructive">
-                  <XIcon className="size-3.5" />
+                  <TbX className="size-3.5" />
                 </button>
               </li>
             ))}

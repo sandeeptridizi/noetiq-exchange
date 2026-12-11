@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { BellPlusIcon } from "lucide-react"
+import { TbBellPlus } from "react-icons/tb"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -34,7 +34,7 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
         }}
         className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium hover:bg-muted"
       >
-        <BellPlusIcon className="size-4 text-brand" />
+        <TbBellPlus className="size-4 text-brand" />
         <span className="hidden sm:inline">Save search & get alerts</span>
         <span className="sm:hidden">Save</span>
       </button>

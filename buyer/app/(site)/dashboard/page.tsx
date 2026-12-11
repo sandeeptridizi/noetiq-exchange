@@ -2,14 +2,14 @@
 
 import Link from "next/link"
 import {
-  ArrowRightIcon,
-  BookmarkIcon,
-  CalendarCheckIcon,
-  HeartIcon,
-  MessageSquareTextIcon,
-  SparklesIcon,
-  type LucideIcon,
-} from "lucide-react"
+  TbArrowRight,
+  TbBookmark,
+  TbCalendarCheck,
+  TbHeart,
+  TbMessageDots,
+  TbSparkles,
+} from "react-icons/tb"
+import type { IconType } from "react-icons"
 
 import { PageTitle } from "@/components/dashboard/dashboard-shell"
 import { StatusBadge } from "@/components/dashboard/status-badge"
@@ -45,10 +45,10 @@ export default function DashboardOverview() {
       <PageTitle title={`${greet}, ${user.name.split(" ")[0]}`} description="Here's what's happening with your property search." />
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard icon={HeartIcon} label="Shortlisted" value={s.shortlist.length} href="/dashboard/shortlist" tone="brand" />
-        <StatCard icon={MessageSquareTextIcon} label="Enquiries" value={s.enquiries.length} href="/dashboard/enquiries" note={`${s.enquiries.filter((e) => e.status === "Responded").length} replied`} />
-        <StatCard icon={CalendarCheckIcon} label="Upcoming visits" value={upcoming.length} href="/dashboard/site-visits" />
-        <StatCard icon={BookmarkIcon} label="Saved searches" value={s.savedSearches.length} href="/dashboard/saved-searches" note={newMatches ? `${newMatches} new matches` : undefined} />
+        <StatCard icon={TbHeart} label="Shortlisted" value={s.shortlist.length} href="/dashboard/shortlist" tone="brand" />
+        <StatCard icon={TbMessageDots} label="Enquiries" value={s.enquiries.length} href="/dashboard/enquiries" note={`${s.enquiries.filter((e) => e.status === "Responded").length} replied`} />
+        <StatCard icon={TbCalendarCheck} label="Upcoming visits" value={upcoming.length} href="/dashboard/site-visits" />
+        <StatCard icon={TbBookmark} label="Saved searches" value={s.savedSearches.length} href="/dashboard/saved-searches" note={newMatches ? `${newMatches} new matches` : undefined} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -125,7 +125,7 @@ export default function DashboardOverview() {
             </p>
             {pct < 100 && (
               <Link href="/dashboard/profile" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary dark:text-foreground">
-                Complete profile <ArrowRightIcon className="size-3.5" />
+                Complete profile <TbArrowRight className="size-3.5" />
               </Link>
             )}
           </section>
@@ -135,7 +135,7 @@ export default function DashboardOverview() {
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-lg font-bold">
-            <SparklesIcon className="size-5 text-brand" /> Recommended for you
+            <TbSparkles className="size-5 text-brand" /> Recommended for you
           </h2>
           <Link
             href={`/search?${filtersToQuery({ city: user.city, categories: user.interests.length ? user.interests : undefined })}`}
@@ -179,7 +179,7 @@ function StatCard({
   note,
   tone,
 }: {
-  icon: LucideIcon
+  icon: IconType
   label: string
   value: number
   href: string

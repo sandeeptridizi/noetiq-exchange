@@ -1,4 +1,4 @@
-import { BellRingIcon, GitCompareArrowsIcon, ShieldCheckIcon } from "lucide-react"
+import { TbBellRinging, TbGitCompare, TbShieldCheck } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
 import { PropertyImage } from "@/components/property/property-image"
@@ -17,9 +17,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </h2>
           <ul className="mt-8 space-y-5">
             {[
-              { icon: ShieldCheckIcon, title: "Verified listings", body: "Every property is reviewed before it goes live." },
-              { icon: GitCompareArrowsIcon, title: "Shortlist & compare", body: "Line up to four properties side by side." },
-              { icon: BellRingIcon, title: "Instant alerts", body: "New matches and price drops, the moment they happen." },
+              { icon: TbShieldCheck, title: "Verified listings", body: "Every property is reviewed before it goes live." },
+              { icon: TbGitCompare, title: "Shortlist & compare", body: "Line up to four properties side by side." },
+              { icon: TbBellRinging, title: "Instant alerts", body: "New matches and price drops, the moment they happen." },
             ].map((f) => (
               <li key={f.title} className="flex gap-4">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-brand">

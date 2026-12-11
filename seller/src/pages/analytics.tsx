@@ -1,23 +1,14 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router"
-import {
-  EyeIcon,
-  HeartIcon,
-  LightbulbIcon,
-  MessageSquareIcon,
-  MousePointerClickIcon,
-  PercentIcon,
-  PhoneIcon,
-  TimerIcon,
-} from "lucide-react"
+import { TbEye, TbHeart, TbBulb, TbMessage, TbPercentage, TbPhone } from "react-icons/tb"
 
 import { DonutChart, HBarChart, Legend, TrendChart } from "@/components/charts"
 import { btn, Card, CardHeader, PageHeader, Progress, PropertyImage, StatCard } from "@/components/shared"
 import { CATEGORY_LABELS, formatNumber, formatPrice, SOURCE_LABELS } from "@/lib/format"
 import { listingScore } from "@/lib/listing-score"
-import { dailySeries } from "@/lib/mock-data"
 import { useSeller } from "@/lib/store"
 import type { LeadSource } from "@/lib/types"
+import { useAnalytics } from "@/lib/use-analytics"
 import { cn } from "@/lib/utils"
 
 const SERIES = [
@@ -36,24 +27,11 @@ export function AnalyticsPage() {
 
   const tracked = s.listings.filter((l) => l.stats.views > 0)
   const selected = s.listings.find((l) => l.id === listingId)
-  const totalViews = tracked.reduce((a, l) => a + l.stats.views, 0) || 1
-  const share = selected ? selected.stats.views / totalViews : 1
-
-  const series = useMemo(
-    () =>
-      dailySeries(range).map((d) => ({
-        ...d,
-        views: Math.round(d.views * share),
-        contacts: Math.round(d.contacts * share),
-        enquiries: Math.max(0, Math.round(d.enquiries * share)),
-      })),
-    [range, share]
-  )
+  const { series, shortlists } = useAnalytics(range, selected?.id)
   const sum = (k: "views" | "contacts" | "enquiries") => series.reduce((a, d) => a + d[k], 0)
   const views = sum("views")
   const contacts = sum("contacts")
   const enquiries = sum("enquiries")
-  const shortlists = Math.round((selected ? selected.stats.shortlists : tracked.reduce((a, l) => a + l.stats.shortlists, 0)) * (range / 60))
 
   const leads = s.leads.filter((l) => !selected || l.listingId === selected.id)
   const bySource = Object.entries(
@@ -120,7 +98,7 @@ export function AnalyticsPage() {
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">{selected.title}</p>
             <p className="text-sm text-muted-foreground">
-              {selected.id} · {formatPrice(selected)} · {selected.locality}
+              {selected.code} · {formatPrice(selected)} · {selected.locality}
             </p>
           </div>
           <Link to={`/listings/${selected.id}/edit`} className={cn(btn.outline, btn.sm)}>
@@ -129,17 +107,16 @@ export function AnalyticsPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
-        <StatCard label="Views" value={formatNumber(views)} icon={EyeIcon} delta={18} tone="info" />
-        <StatCard label="Contact views" value={formatNumber(contacts)} icon={PhoneIcon} delta={9} />
-        <StatCard label="Enquiries" value={enquiries} icon={MessageSquareIcon} delta={12} tone="brand" />
-        <StatCard label="Enquiry rate" value={`${((enquiries / Math.max(1, views)) * 100).toFixed(2)}%`} icon={PercentIcon} delta={-3} hint="enquiries ÷ views" />
-        <StatCard label="Shortlisted" value={shortlists} icon={HeartIcon} delta={6} tone="success" />
-        <StatCard label="Avg. first response" value="42 min" icon={TimerIcon} hint="Target under 60 min" tone="success" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
+        <StatCard label="Views" value={formatNumber(views)} icon={TbEye} tone="info" />
+        <StatCard label="Contact views" value={formatNumber(contacts)} icon={TbPhone} />
+        <StatCard label="Enquiries" value={enquiries} icon={TbMessage} tone="brand" />
+        <StatCard label="Enquiry rate" value={`${((enquiries / Math.max(1, views)) * 100).toFixed(2)}%`} icon={TbPercentage} hint="enquiries ÷ views" />
+        <StatCard label="Shortlisted" value={shortlists} icon={TbHeart} tone="success" />
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Traffic and enquiries" description={`Last ${range} days${selected ? ` · ${selected.id}` : " · all listings"}`} action={<Legend series={SERIES} />} />
+        <CardHeader title="Traffic and enquiries" description={`Last ${range} days${selected ? ` · ${selected.code}` : " · all listings"}`} action={<Legend series={SERIES} />} />
         <div className="p-5">
           <TrendChart data={series} series={SERIES} rightKey="enquiries" height={300} />
         </div>
@@ -169,13 +146,12 @@ export function AnalyticsPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Buyer funnel" description="From search result to enquiry" />
+          <CardHeader title="Buyer funnel" description="From listing view to enquiry" />
           <div className="space-y-4 p-5">
             {[
-              { label: "Impressions in search", v: views * 6, icon: MousePointerClickIcon },
-              { label: "Listing views", v: views, icon: EyeIcon },
-              { label: "Contact number viewed", v: contacts, icon: PhoneIcon },
-              { label: "Enquiries sent", v: enquiries, icon: MessageSquareIcon },
+              { label: "Listing views", v: views, icon: TbEye },
+              { label: "Contact number viewed", v: contacts, icon: TbPhone },
+              { label: "Enquiries sent", v: enquiries, icon: TbMessage },
             ].map((f, i, arr) => (
               <div key={f.label}>
                 <div className="mb-1 flex items-center justify-between text-sm">
@@ -184,7 +160,7 @@ export function AnalyticsPage() {
                   </span>
                   <span className="font-semibold tabular-nums">{formatNumber(f.v)}</span>
                 </div>
-                <Progress value={(f.v / arr[0].v) * 100 * (i === 0 ? 1 : 4)} tone={i === arr.length - 1 ? "brand" : "primary"} />
+                <Progress value={(f.v / Math.max(1, arr[0].v)) * 100} tone={i === arr.length - 1 ? "brand" : "primary"} />
                 {i > 0 && <p className="mt-0.5 text-right text-[0.7rem] text-muted-foreground">{((f.v / Math.max(1, arr[i - 1].v)) * 100).toFixed(1)}% of previous step</p>}
               </div>
             ))}
@@ -206,7 +182,7 @@ export function AnalyticsPage() {
             {tips.map(({ l, text }) => (
               <li key={l.id} className="flex items-start gap-3 px-5 py-4">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
-                  <LightbulbIcon className="size-4.5" />
+                  <TbBulb className="size-4.5" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{l.title}</p>
@@ -249,7 +225,7 @@ export function AnalyticsPage() {
                           <span className="min-w-0">
                             <span className="block max-w-72 truncate font-semibold hover:underline">{l.title}</span>
                             <span className="text-xs text-muted-foreground">
-                              {l.id} · {l.locality}
+                              {l.code} · {l.locality}
                             </span>
                           </span>
                         </button>
