@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Create account" }
 export default async function RegisterPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>
+  searchParams: Promise<{ next?: string; phone?: string }>
 }) {
-  const { next } = await searchParams
-  return <RegisterForm next={safeNext(next, "/dashboard")} />
+  const { next, phone } = await searchParams
+  return <RegisterForm next={safeNext(next, "/dashboard")} phone={/^[6-9]\d{9}$/.test(phone ?? "") ? phone : undefined} />
 }

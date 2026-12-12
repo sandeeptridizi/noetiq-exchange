@@ -1,100 +1,282 @@
 /**
- * API facade for the buyer panel. Each function mirrors a REST endpoint the
- * Express backend will expose; today they resolve against mock data. Swap the
- * bodies for `fetch(`${API_URL}/...`)` calls without touching any page.
+ * Buyer-site API calls and the translation between the backend's vocabulary
+ * (`sale`, `bare_shell`, …) and what the pages display. Works in server and
+ * client components; logged-in buyer data lives in lib/store.ts.
  */
-import { PROPERTIES } from "./mock-data"
-import type { Property, SearchFilters } from "./types"
+import { api, ApiError, assetUrl } from "./http"
+import type {
+  AppNotification,
+  BuyerUser,
+  Category,
+  Enquiry,
+  Furnishing,
+  Meta,
+  Possession,
+  PosterType,
+  Property,
+  SavedSearch,
+  SearchFilters,
+  SearchResult,
+  SiteVisit,
+  Transaction,
+} from "./types"
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"
+// ---------------------------------------------------------------------------
+// Vocabulary
+// ---------------------------------------------------------------------------
+type Dict<K extends string, V extends string> = Record<K, V>
 
-/** GET /properties?… — pure so the search page can re-filter instantly. */
-export function filterProperties(
-  filters: SearchFilters,
-  source: Property[] = PROPERTIES
-): Property[] {
-  const q = filters.q?.trim().toLowerCase()
-  const result = source.filter((p) => {
-    if (filters.city && p.city !== filters.city) return false
-    if (filters.transaction && p.transaction !== filters.transaction) return false
-    if (filters.categories?.length && !filters.categories.includes(p.category)) return false
-    if (filters.minPrice != null && p.price < filters.minPrice) return false
-    if (filters.maxPrice != null && p.price > filters.maxPrice) return false
-    if (filters.minArea != null && p.areaSqft < filters.minArea) return false
-    if (filters.maxArea != null && p.areaSqft > filters.maxArea) return false
-    if (filters.furnishing?.length && !filters.furnishing.includes(p.furnishing)) return false
-    if (filters.possession && p.possession !== filters.possession) return false
-    if (filters.postedBy?.length && !filters.postedBy.includes(p.poster.type)) return false
-    if (filters.verifiedOnly && !p.verified) return false
-    if (filters.preLeasedOnly && !p.preLeased) return false
-    if (q) {
-      const hay = [p.title, p.locality, p.city, p.projectName, p.poster.company, p.address]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-      if (!q.split(/\s+/).every((word) => hay.includes(word))) return false
-    }
-    return true
-  })
+function invert<K extends string, V extends string>(map: Dict<K, V>) {
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k])) as Dict<V, K>
+}
 
-  switch (filters.sort) {
-    case "newest":
-      return result.sort((a, b) => +new Date(b.postedOn) - +new Date(a.postedOn))
-    case "price-asc":
-      return result.sort((a, b) => a.price - b.price)
-    case "price-desc":
-      return result.sort((a, b) => b.price - a.price)
-    case "area-desc":
-      return result.sort((a, b) => b.areaSqft - a.areaSqft)
-    default:
-      return result.sort((a, b) => Number(b.featured) - Number(a.featured) || b.views - a.views)
+const TRANSACTION: Dict<string, Transaction> = { sale: "buy", lease: "lease", rent: "rent" }
+const FURNISHING: Dict<string, Furnishing> = {
+  bare_shell: "Bare shell",
+  warm_shell: "Warm shell",
+  unfurnished: "Unfurnished",
+  semi_furnished: "Semi furnished",
+  fully_furnished: "Fully furnished",
+  plug_and_play: "Plug & play",
+}
+const POSSESSION: Dict<string, Possession> = {
+  ready_to_move: "Ready to move",
+  under_construction: "Under construction",
+}
+const POSTER: Dict<string, PosterType> = { owner: "Owner", broker: "Broker", developer: "Developer" }
+const BUYER_TYPE: Dict<string, BuyerUser["buyerType"]> = {
+  individual: "End user",
+  investor: "Investor",
+  corporate: "Corporate",
+}
+const PURPOSE: Dict<string, Enquiry["purpose"]> = { self_use: "Self use", investment: "Investment" }
+const ENQUIRY_STATUS: Dict<string, Enquiry["status"]> = { sent: "Sent", responded: "Responded", closed: "Closed" }
+const VISIT_STATUS: Dict<string, SiteVisit["status"]> = {
+  requested: "Requested",
+  confirmed: "Confirmed",
+  completed: "Completed",
+  cancelled: "Cancelled",
+}
+const VISIT_MODE: Dict<string, SiteVisit["mode"]> = { in_person: "In person", video: "Video tour" }
+
+const TRANSACTION_API = invert(TRANSACTION)
+const FURNISHING_API = invert(FURNISHING)
+const POSSESSION_API = invert(POSSESSION)
+const POSTER_API = invert(POSTER)
+export const BUYER_TYPE_API = invert(BUYER_TYPE)
+export const PURPOSE_API = invert(PURPOSE)
+export const VISIT_MODE_API = invert(VISIT_MODE)
+
+// ---------------------------------------------------------------------------
+// Properties
+// ---------------------------------------------------------------------------
+interface ApiProperty extends Omit<Property, "category" | "transaction" | "furnishing" | "possession" | "poster"> {
+  category: string
+  transaction: string
+  furnishing: string
+  possession: string
+  poster: Omit<Property["poster"], "type"> & { type: string }
+}
+
+function toProperty(p: ApiProperty): Property {
+  return {
+    ...p,
+    category: p.category as Category,
+    transaction: TRANSACTION[p.transaction] ?? "buy",
+    furnishing: FURNISHING[p.furnishing] ?? "Bare shell",
+    possession: POSSESSION[p.possession] ?? "Ready to move",
+    images: p.images.map(assetUrl),
+    poster: { ...p.poster, type: POSTER[p.poster.type] ?? "Owner" },
   }
 }
 
-/** GET /properties/:id */
+/** Filters as the API expects them; also the shape stored for a saved search. */
+export function toApiFilters(f: SearchFilters): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (f.q?.trim()) out.q = f.q.trim()
+  if (f.city) out.city = f.city
+  if (f.transaction) out.transaction = TRANSACTION_API[f.transaction]
+  if (f.categories?.length) out.categories = f.categories
+  if (f.minPrice != null) out.minPrice = f.minPrice
+  if (f.maxPrice != null) out.maxPrice = f.maxPrice
+  if (f.minArea != null) out.minArea = f.minArea
+  if (f.maxArea != null) out.maxArea = f.maxArea
+  if (f.furnishing?.length) out.furnishing = f.furnishing.map((x) => FURNISHING_API[x])
+  if (f.possession) out.possession = POSSESSION_API[f.possession]
+  if (f.postedBy?.length) out.postedBy = f.postedBy.map((x) => POSTER_API[x])
+  if (f.verifiedOnly) out.verified = true
+  if (f.preLeasedOnly) out.preLeased = true
+  if (f.sort && f.sort !== "relevance") out.sort = f.sort
+  return out
+}
+
+interface ApiFilters {
+  q?: string
+  city?: string
+  transaction?: string
+  categories?: string[]
+  minPrice?: number
+  maxPrice?: number
+  minArea?: number
+  maxArea?: number
+  furnishing?: string[]
+  possession?: string
+  postedBy?: string[]
+  verified?: boolean
+  preLeased?: boolean
+  sort?: SearchFilters["sort"]
+}
+
+function fromApiFilters(f: ApiFilters): SearchFilters {
+  return {
+    q: f.q,
+    city: f.city,
+    transaction: f.transaction ? TRANSACTION[f.transaction] : undefined,
+    categories: f.categories as Category[] | undefined,
+    minPrice: f.minPrice,
+    maxPrice: f.maxPrice,
+    minArea: f.minArea,
+    maxArea: f.maxArea,
+    furnishing: f.furnishing?.map((x) => FURNISHING[x]).filter(Boolean),
+    possession: f.possession ? POSSESSION[f.possession] : undefined,
+    postedBy: f.postedBy?.map((x) => POSTER[x]).filter(Boolean),
+    verifiedOnly: f.verified || undefined,
+    preLeasedOnly: f.preLeased || undefined,
+    sort: f.sort,
+  }
+}
+
+interface SearchOptions {
+  page?: number
+  pageSize?: number
+  /** Only listings with a running Featured promotion. */
+  featured?: boolean
+  revalidate?: number
+}
+
+/** GET /public/properties */
+export async function searchProperties(filters: SearchFilters, options: SearchOptions = {}): Promise<SearchResult> {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(toApiFilters(filters))) {
+    params.set(key, Array.isArray(value) ? value.join(",") : String(value))
+  }
+  if (options.featured) params.set("featured", "1")
+  if (options.page) params.set("page", String(options.page))
+  if (options.pageSize) params.set("pageSize", String(options.pageSize))
+  const result = await api<Omit<SearchResult, "items"> & { items: ApiProperty[] }>(
+    "GET",
+    `/public/properties?${params}`,
+    undefined,
+    { revalidate: options.revalidate }
+  )
+  return { ...result, items: result.items.map(toProperty) }
+}
+
+/** GET /public/properties?ids= — in the order asked for; unknown ids are left out. */
+export async function getPropertiesByIds(ids: string[]): Promise<Property[]> {
+  if (!ids.length) return []
+  const { items } = await api<{ items: ApiProperty[] }>("GET", `/public/properties?ids=${ids.join(",")}`)
+  return items.map(toProperty)
+}
+
+/** GET /public/properties/:id — undefined when there is no such listing. */
 export async function getProperty(id: string): Promise<Property | undefined> {
-  return PROPERTIES.find((p) => p.id === id)
+  try {
+    return toProperty(await api<ApiProperty>("GET", `/public/properties/${encodeURIComponent(id)}`))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined
+    throw error
+  }
 }
 
-export function getPropertySync(id: string): Property | undefined {
-  return PROPERTIES.find((p) => p.id === id)
+/** GET /public/properties/:id/similar */
+export async function getSimilar(id: string, limit = 4): Promise<Property[]> {
+  const items = await api<ApiProperty[]>("GET", `/public/properties/${id}/similar?limit=${limit}`)
+  return items.map(toProperty)
 }
 
-/** GET /properties/:id/similar */
-export async function getSimilar(p: Property, limit = 4): Promise<Property[]> {
-  return PROPERTIES.filter((x) => x.id !== p.id)
-    .map((x) => ({
-      x,
-      score:
-        (x.category === p.category ? 3 : 0) +
-        (x.city === p.city ? 2 : 0) +
-        (x.transaction === p.transaction ? 1 : 0),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map(({ x }) => x)
+/** POST /public/properties/:id/view */
+export function recordView(id: string) {
+  return api("POST", `/public/properties/${id}/view`).catch(() => {})
 }
 
-/** GET /properties?featured=true */
-export async function getFeatured(): Promise<Property[]> {
-  return PROPERTIES.filter((p) => p.featured)
+export const EMPTY_META: Meta = { categories: [], cities: [], projects: [] }
+
+/** GET /public/meta */
+export async function getMeta(): Promise<Meta> {
+  const meta = await api<Meta>("GET", "/public/meta", undefined, { revalidate: 60 })
+  return { ...meta, projects: meta.projects.map((p) => ({ ...p, image: p.image && assetUrl(p.image) })) }
 }
 
-/** GET /properties?preLeased=true */
-export async function getInvestments(): Promise<Property[]> {
-  return PROPERTIES.filter((p) => p.preLeased)
+// ---------------------------------------------------------------------------
+// Buyer data (shapes returned by /buyer/* and /auth/buyer/*)
+// ---------------------------------------------------------------------------
+export interface ApiBuyer extends Omit<BuyerUser, "buyerType" | "interests"> {
+  buyerType: string
+  interests: string[]
 }
 
-export async function getRecent(limit = 8): Promise<Property[]> {
-  return filterProperties({ sort: "newest" }).slice(0, limit)
+export function toBuyer(b: ApiBuyer): BuyerUser {
+  return { ...b, buyerType: BUYER_TYPE[b.buyerType] ?? "End user", interests: b.interests as Category[] }
 }
 
-export function countByCategory() {
-  const counts: Record<string, number> = {}
-  for (const p of PROPERTIES) counts[p.category] = (counts[p.category] ?? 0) + 1
-  return counts
+export interface ApiEnquiry extends Omit<Enquiry, "purpose" | "status"> {
+  purpose: string
+  status: string
 }
 
+export function toEnquiry(e: ApiEnquiry): Enquiry {
+  return { ...e, purpose: PURPOSE[e.purpose] ?? "Self use", status: ENQUIRY_STATUS[e.status] ?? "Sent" }
+}
+
+export interface ApiVisit {
+  id: string
+  propertyId: string
+  at: string
+  slot: string
+  mode: string
+  attendees: number
+  notes?: string
+  status: string
+  createdAt: string
+}
+
+/** "11:00 AM" → "11:00 AM – 12:00 PM": visits are booked in one-hour windows. */
+export function slotWindow(start: string) {
+  const match = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(start)
+  if (!match) return start
+  const hour24 = (Number(match[1]) % 12) + (match[3] === "PM" ? 12 : 0)
+  const end = (hour24 + 1) % 24
+  return `${start} – ${end % 12 || 12}:${match[2]} ${end >= 12 ? "PM" : "AM"}`
+}
+
+export function toVisit(v: ApiVisit): SiteVisit {
+  return {
+    id: v.id,
+    propertyId: v.propertyId,
+    date: v.at,
+    slot: slotWindow(v.slot),
+    mode: VISIT_MODE[v.mode] ?? "In person",
+    attendees: v.attendees,
+    notes: v.notes,
+    status: VISIT_STATUS[v.status] ?? "Requested",
+    createdAt: v.createdAt,
+  }
+}
+
+export interface ApiSavedSearch extends Omit<SavedSearch, "filters"> {
+  filters: ApiFilters
+}
+
+export function toSavedSearch(s: ApiSavedSearch): SavedSearch {
+  return { ...s, filters: fromApiFilters(s.filters) }
+}
+
+export type ApiNotification = AppNotification
+
+// ---------------------------------------------------------------------------
+// Search URLs
+// ---------------------------------------------------------------------------
 /** Serialise filters to a /search query string and back. */
 export function filtersToQuery(f: SearchFilters): string {
   const params = new URLSearchParams()
@@ -117,33 +299,40 @@ export function filtersToQuery(f: SearchFilters): string {
 
 type RawParams = Record<string, string | string[] | undefined>
 
+const SORTS = ["relevance", "newest", "price-asc", "price-desc", "area-desc"] as const
+
 export function queryToFilters(raw: RawParams): SearchFilters {
   const get = (k: string) => {
     const v = raw[k]
     return Array.isArray(v) ? v[0] : v
   }
-  const list = <T extends string>(k: string) =>
-    get(k)?.split(",").filter(Boolean) as T[] | undefined
+  // Values come from the address bar, so anything unrecognised is dropped rather than sent on.
+  const list = <T extends string>(k: string, allowed: Record<string, unknown>) => {
+    const values = get(k)?.split(",").filter((v) => v in allowed) as T[] | undefined
+    return values?.length ? values : undefined
+  }
   const num = (k: string) => {
     const v = get(k)
-    return v != null && v !== "" && !Number.isNaN(Number(v)) ? Number(v) : undefined
+    return v != null && v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : undefined
   }
   const tx = get("tx")
+  const possession = get("possession")
+  const sort = get("sort") as SearchFilters["sort"]
   return {
     q: get("q"),
     city: get("city"),
     transaction: tx === "buy" || tx === "lease" || tx === "rent" ? tx : undefined,
-    categories: list("type"),
+    categories: get("type")?.split(",").filter(Boolean) as Category[] | undefined,
     minPrice: num("minPrice"),
     maxPrice: num("maxPrice"),
     minArea: num("minArea"),
     maxArea: num("maxArea"),
-    furnishing: list("furnishing"),
-    possession: get("possession") as SearchFilters["possession"],
-    postedBy: list("postedBy"),
+    furnishing: list<Furnishing>("furnishing", FURNISHING_API),
+    possession: possession && possession in POSSESSION_API ? (possession as Possession) : undefined,
+    postedBy: list<PosterType>("postedBy", POSTER_API),
     verifiedOnly: get("verified") === "1",
     preLeasedOnly: get("preLeased") === "1",
-    sort: (get("sort") as SearchFilters["sort"]) ?? "relevance",
+    sort: sort && SORTS.includes(sort) ? sort : "relevance",
   }
 }
 

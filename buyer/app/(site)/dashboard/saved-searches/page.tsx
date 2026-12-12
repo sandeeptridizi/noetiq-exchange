@@ -5,8 +5,9 @@ import { TbBell, TbBellOff, TbBookmark, TbSearch, TbTrash } from "react-icons/tb
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { toast } from "@/components/ui/toast"
-import { filterProperties, filtersToQuery } from "@/lib/api"
+import { filtersToQuery } from "@/lib/api"
 import { CATEGORY_LABELS, TRANSACTION_LABELS, formatDate, formatINR } from "@/lib/format"
+import { attempt } from "@/lib/feedback"
 import { buyer, useBuyer } from "@/lib/store"
 import type { SavedSearch, SearchFilters } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -22,6 +23,7 @@ function tags(f: SearchFilters): string[] {
   if (f.maxArea != null) out.push(`≤ ${f.maxArea.toLocaleString("en-IN")} sq.ft`)
   f.furnishing?.forEach((x) => out.push(x))
   if (f.possession) out.push(f.possession)
+  f.postedBy?.forEach((x) => out.push(`By ${x.toLowerCase()}`))
   if (f.preLeasedOnly) out.push("Pre-leased")
   if (f.verifiedOnly) out.push("Verified only")
   if (f.q) out.push(`“${f.q}”`)
@@ -57,7 +59,6 @@ export default function SavedSearchesPage() {
 }
 
 function SavedSearchCard({ s }: { s: SavedSearch }) {
-  const total = filterProperties(s.filters).length
 
   return (
     <div className="rounded-2xl border bg-card p-5">
@@ -69,12 +70,15 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
               <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-white">{s.newMatches} new</span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">Saved {formatDate(s.createdAt)} · {total} matching now</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Saved {formatDate(s.createdAt)} · {s.matches.toLocaleString("en-IN")} matching now</p>
         </div>
         <div className="flex items-center gap-2">
           <Link
             href={`/search?${filtersToQuery(s.filters)}`}
-            onClick={() => buyer.updateSavedSearch(s.id, { newMatches: 0 })}
+            onClick={() => {
+              // Opening the results marks the new matches as seen.
+              if (s.newMatches > 0) buyer.updateSavedSearch(s.id, { seen: true }).catch(() => {})
+            }}
             className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             View results
@@ -82,9 +86,10 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
           <button
             type="button"
             aria-label="Delete saved search"
-            onClick={() => {
-              buyer.removeSavedSearch(s.id)
-              toast.add({ title: "Saved search deleted", type: "info", timeout: 2000 })
+            onClick={async () => {
+              if (await attempt(buyer.removeSavedSearch(s.id), "Couldn't delete this search")) {
+                toast.add({ title: "Saved search deleted", type: "info", timeout: 2000 })
+              }
             }}
             className="flex size-9 items-center justify-center rounded-full border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
           >
@@ -102,7 +107,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
         <button
           type="button"
-          onClick={() => buyer.updateSavedSearch(s.id, { alerts: !s.alerts })}
+          onClick={() => void attempt(buyer.updateSavedSearch(s.id, { alerts: !s.alerts }), "Couldn't update alerts")}
           className={cn(
             "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition",
             s.alerts ? "bg-success-soft text-success" : "bg-muted text-muted-foreground"
@@ -117,7 +122,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
               <button
                 key={f}
                 type="button"
-                onClick={() => buyer.updateSavedSearch(s.id, { frequency: f })}
+                onClick={() => void attempt(buyer.updateSavedSearch(s.id, { frequency: f }), "Couldn't update alerts")}
                 className={cn("rounded-full px-3 py-1 font-medium capitalize", s.frequency === f ? "bg-card shadow-sm" : "text-muted-foreground")}
               >
                 {f}
@@ -125,7 +130,6 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
             ))}
           </div>
         )}
-        <span className="text-xs text-muted-foreground">via email{s.alerts ? " & SMS" : ""}</span>
       </div>
     </div>
   )

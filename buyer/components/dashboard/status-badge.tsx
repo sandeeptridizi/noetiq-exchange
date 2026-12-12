@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils"
 
 const STYLES: Record<EnquiryStatus | VisitStatus, string> = {
   Sent: "bg-secondary text-secondary-foreground",
-  Viewed: "bg-warning-soft text-warning",
   Responded: "bg-success-soft text-success",
   Closed: "bg-muted text-muted-foreground",
   Requested: "bg-warning-soft text-warning",

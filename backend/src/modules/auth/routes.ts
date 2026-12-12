@@ -9,7 +9,7 @@ import { email, parse, password, phone } from "../../lib/validate.js";
 import { db } from "../../prisma/db.js";
 import { cityByName } from "../meta/service.js";
 import { checkOtp, sendOtp } from "./otp.js";
-import { endSession, refreshSession, startSession } from "./sessions.js";
+import { sellerSessions } from "./sessions.js";
 
 export const authRouter = Router();
 
@@ -31,7 +31,7 @@ function assertActive(seller: { status: string; deletedAt: Date | null }) {
 
 authRouter.post("/otp/request", attempts, async (req, res) => {
   const body = parse(z.object({ phone, purpose: z.enum(["login", "register", "reset_password"]) }), req.body);
-  res.json(await sendOtp(body.phone, body.purpose));
+  res.json(await sendOtp("seller", body.phone, body.purpose));
 });
 
 // Whether a number is registered is only revealed to someone who received its code.
@@ -39,7 +39,7 @@ const noAccount = () => new ApiError(404, "NO_ACCOUNT", "No seller account uses 
 
 authRouter.post("/otp/verify", attempts, async (req, res) => {
   const body = parse(z.object({ phone, code }), req.body);
-  const otp = await checkOtp(body.phone, "login", body.code);
+  const otp = await checkOtp("seller", body.phone, "login", body.code);
   const seller = await db.orm.public.Seller.where({ phone: body.phone }).first();
   await otp.consume();
   if (!seller) throw noAccount();
@@ -47,7 +47,7 @@ authRouter.post("/otp/verify", attempts, async (req, res) => {
   if (!seller.phoneVerifiedAt) {
     await db.orm.public.Seller.where({ id: seller.id }).update({ phoneVerifiedAt: new Date() });
   }
-  await startSession(req, res, seller.id);
+  await sellerSessions.start(req, res, seller.id);
 });
 
 const registerSchema = z
@@ -66,7 +66,7 @@ const registerSchema = z
 
 authRouter.post("/register", attempts, async (req, res) => {
   const body = parse(registerSchema, req.body);
-  const otp = await checkOtp(body.phone, "register", body.code);
+  const otp = await checkOtp("seller", body.phone, "register", body.code);
 
   if (await db.orm.public.Seller.where({ phone: body.phone }).first()) {
     throw conflict("This mobile number already has an account. Log in instead.", { phone: "Already registered." });
@@ -96,7 +96,7 @@ authRouter.post("/register", attempts, async (req, res) => {
     body: "Complete your profile and upload KYC documents to get the Verified Seller badge.",
     href: "/profile?tab=verification",
   });
-  await startSession(req, res, seller.id, 201);
+  await sellerSessions.start(req, res, seller.id, 201);
 });
 
 // Compared against when no account exists, so both outcomes take the same time.
@@ -110,12 +110,12 @@ authRouter.post("/login", attempts, async (req, res) => {
     throw new ApiError(401, "INVALID_CREDENTIALS", "Incorrect email or password.");
   }
   assertActive(seller);
-  await startSession(req, res, seller.id);
+  await sellerSessions.start(req, res, seller.id);
 });
 
 authRouter.post("/password/reset", attempts, async (req, res) => {
   const body = parse(z.object({ phone, code, password }), req.body);
-  const otp = await checkOtp(body.phone, "reset_password", body.code);
+  const otp = await checkOtp("seller", body.phone, "reset_password", body.code);
   const seller = await db.orm.public.Seller.where({ phone: body.phone }).first();
   await otp.consume();
   if (!seller) throw noAccount();
@@ -124,8 +124,8 @@ authRouter.post("/password/reset", attempts, async (req, res) => {
   await db.orm.public.Session.where({ accountType: "seller", accountId: seller.id })
     .where((s) => s.revokedAt.isNull())
     .updateAll({ revokedAt: new Date() });
-  await startSession(req, res, seller.id);
+  await sellerSessions.start(req, res, seller.id);
 });
 
-authRouter.post("/refresh", limiter(300), refreshSession);
-authRouter.post("/logout", endSession);
+authRouter.post("/refresh", limiter(300), sellerSessions.refresh);
+authRouter.post("/logout", sellerSessions.end);

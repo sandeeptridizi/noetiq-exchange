@@ -10,7 +10,13 @@ export type Category =
 
 export type Transaction = "buy" | "lease" | "rent"
 
-export type Furnishing = "Bare shell" | "Warm shell" | "Fully furnished"
+export type Furnishing =
+  | "Bare shell"
+  | "Warm shell"
+  | "Unfurnished"
+  | "Semi furnished"
+  | "Fully furnished"
+  | "Plug & play"
 
 export type Possession = "Ready to move" | "Under construction"
 
@@ -24,7 +30,8 @@ export interface Poster {
   verified: boolean
   memberSince: string
   activeListings: number
-  responseRate: number
+  /** Share of enquiries the seller has acted on; null until they have received any. */
+  responseRate: number | null
 }
 
 export interface PreLeased {
@@ -35,14 +42,10 @@ export interface PreLeased {
   lockInYears: number
 }
 
-export interface Landmark {
-  label: string
-  distance: string
-  kind: "metro" | "airport" | "highway" | "hub" | "hospital" | "railway"
-}
-
 export interface Property {
   id: string
+  /** Human-readable listing code, e.g. NX-7K2MQ9A. */
+  code: string
   title: string
   category: Category
   transaction: Transaction
@@ -53,6 +56,7 @@ export interface Property {
   city: string
   locality: string
   address: string
+  landmark?: string
   projectName?: string
   images: string[]
   furnishing: Furnishing
@@ -69,12 +73,46 @@ export interface Property {
   amenities: string[]
   highlights: string[]
   description: string
-  landmarks: Landmark[]
   poster: Poster
   postedOn: string
   verified: boolean
   featured: boolean
   views: number
+  /** False once the listing is sold, leased, deactivated or expired. */
+  available: boolean
+}
+
+export interface SearchResult {
+  items: Property[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface CityMeta {
+  name: string
+  listings: number
+  localities: string[]
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  developer: string
+  city: string
+  locality: string
+  priceFrom?: number
+  stage: string
+  possessionDate?: string
+  units?: string
+  image?: string
+}
+
+/** Reference data and live listing counts from GET /api/public/meta. */
+export interface Meta {
+  categories: { slug: Category; name: string; listings: number }[]
+  cities: CityMeta[]
+  projects: ProjectSummary[]
 }
 
 export interface SearchFilters {
@@ -103,19 +141,23 @@ export interface SavedSearch {
   alerts: boolean
   frequency: "instant" | "daily" | "weekly"
   createdAt: string
+  /** Live listings matching right now. */
+  matches: number
+  /** Matches published since the buyer last opened this search. */
   newMatches: number
 }
 
-export type EnquiryStatus = "Sent" | "Viewed" | "Responded" | "Closed"
+export type EnquiryStatus = "Sent" | "Responded" | "Closed"
 
 export interface Enquiry {
   id: string
+  /** Reference shared with the seller, e.g. LD-4HX9K2M. */
+  code: string
   propertyId: string
   message: string
   purpose: "Self use" | "Investment"
   createdAt: string
   status: EnquiryStatus
-  reply?: { from: string; message: string; at: string }
 }
 
 export type VisitStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
@@ -123,7 +165,9 @@ export type VisitStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
 export interface SiteVisit {
   id: string
   propertyId: string
+  /** Start of the visit, ISO timestamp. */
   date: string
+  /** One-hour window in India time, e.g. "11:00 AM – 12:00 PM". */
   slot: string
   mode: "In person" | "Video tour"
   attendees: number
@@ -159,4 +203,6 @@ export interface BuyerUser {
   notifySms: boolean
   notifyWhatsapp: boolean
   joinedAt: string
+  /** False for accounts that have only ever logged in by OTP. */
+  hasPassword: boolean
 }

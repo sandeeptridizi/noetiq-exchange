@@ -1,23 +1,26 @@
+"use client"
+
 import Link from "next/link"
 import { TbArrowUpRight } from "react-icons/tb"
 
 import { CATEGORY_ICONS } from "@/components/property/category-icon"
 import { PropertyImage } from "@/components/property/property-image"
 import { CATEGORY_LABELS } from "@/lib/format"
-import { IMAGE_POOL } from "@/lib/mock-data"
+import { useMeta } from "@/lib/meta"
+import { IMAGE_POOL } from "@/lib/site-content"
 import type { Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-/** Display copy and marketplace counts per category (from the listings API later). */
-const META: Record<Category, { blurb: string; count: number; image: string }> = {
-  office: { blurb: "Grade-A towers, IT parks & business centres", count: 4820, image: IMAGE_POOL.office[4] },
-  retail: { blurb: "High-street, mall & main-road shops", count: 2310, image: IMAGE_POOL.retail[0] },
-  warehouse: { blurb: "Logistics, 3PL & e-commerce hubs", count: 1140, image: IMAGE_POOL.warehouse[0] },
-  industrial: { blurb: "Sheds, factories & manufacturing units", count: 860, image: IMAGE_POOL.industrial[0] },
-  land: { blurb: "Plots for commercial development", count: 1290, image: IMAGE_POOL.land[0] },
-  coworking: { blurb: "Managed offices & flexible seats", count: 970, image: IMAGE_POOL.coworking[0] },
-  showroom: { blurb: "Auto, lifestyle & brand flagships", count: 540, image: IMAGE_POOL.retail[1] },
-  hospitality: { blurb: "Hotels, resorts & serviced stays", count: 410, image: IMAGE_POOL.hospitality[0] },
+/** Display copy per category; live listing counts come from the API. */
+const META: Record<Category, { blurb: string; image: string }> = {
+  office: { blurb: "Grade-A towers, IT parks & business centres", image: IMAGE_POOL.office[4] },
+  retail: { blurb: "High-street, mall & main-road shops", image: IMAGE_POOL.retail[0] },
+  warehouse: { blurb: "Logistics, 3PL & e-commerce hubs", image: IMAGE_POOL.warehouse[0] },
+  industrial: { blurb: "Sheds, factories & manufacturing units", image: IMAGE_POOL.industrial[0] },
+  land: { blurb: "Plots for commercial development", image: IMAGE_POOL.land[0] },
+  coworking: { blurb: "Managed offices & flexible seats", image: IMAGE_POOL.coworking[0] },
+  showroom: { blurb: "Auto, lifestyle & brand flagships", image: IMAGE_POOL.retail[1] },
+  hospitality: { blurb: "Hotels, resorts & serviced stays", image: IMAGE_POOL.hospitality[0] },
 }
 
 /** Bento order: one hero tile, one wide tile, six standard tiles. */
@@ -35,6 +38,9 @@ const LAYOUT: { c: Category; size: "hero" | "wide" | "tile" }[] = [
 const TOP_SEARCHES = ["HITEC City", "Outer Ring Road", "BKC", "Cyber City"]
 
 export function CategoryShowcase() {
+  const { categories } = useMeta()
+  const count = (c: Category) => categories.find((x) => x.slug === c)?.listings ?? 0
+
   return (
     <div className="grid auto-rows-[11rem] grid-cols-2 gap-3 sm:auto-rows-[12rem] sm:gap-4 lg:grid-cols-4 lg:auto-rows-[13.5rem]">
       {LAYOUT.map(({ c, size }) => {
@@ -92,7 +98,7 @@ export function CategoryShowcase() {
               </p>
               <p className={cn("flex items-center gap-2 font-semibold", hero ? "mt-4 text-sm" : "mt-2 text-xs")}>
                 <span className="size-1.5 rounded-full bg-brand" />
-                {meta.count.toLocaleString("en-IN")}+ properties
+                {count(c) ? `${count(c).toLocaleString("en-IN")} ${count(c) === 1 ? "property" : "properties"}` : "Be the first to list"}
               </p>
               {hero && (
                 <div className="mt-4 hidden flex-wrap gap-2 sm:flex">

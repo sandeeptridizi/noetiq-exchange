@@ -29,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import { CITIES } from "@/lib/mock-data"
+import { useMeta } from "@/lib/meta"
 import { initials } from "@/lib/format"
 import { buyer, useBuyer } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -48,6 +48,7 @@ export function SiteHeader() {
   const pathname = usePathname()
   const router = useRouter()
   const { user, city, shortlist, notifications } = useBuyer()
+  const { cities: CITIES } = useMeta()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const overHero = pathname === "/" && !scrolled
@@ -77,7 +78,8 @@ export function SiteHeader() {
         pathname === "/" && "-mb-[4.25rem]"
       )}
     >
-      <div className="container-page flex h-[4.25rem] items-center gap-3">
+      {/* Below 360px the row is tightened so the menu button keeps its full size. */}
+      <div className="container-page flex h-[4.25rem] items-center gap-3 max-[359px]:gap-2">
         <button
           type="button"
           aria-label="Open menu"
@@ -125,13 +127,14 @@ export function SiteHeader() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <nav className="ml-auto hidden items-center gap-1 lg:flex">
+        {/* Tighter spacing between lg and xl, where the full bar only just fits. */}
+        <nav className="ml-auto hidden items-center gap-0.5 lg:flex xl:gap-1">
           {NAV.map((item) => (
             <Link
               key={item.label}
               href={item.href}
               className={cn(
-                "rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
+                "rounded-full px-2.5 py-2 text-sm font-medium transition-colors xl:px-3.5",
                 overHero ? "text-white/90 hover:bg-white/10 hover:text-white" : "text-foreground/80 hover:bg-muted hover:text-foreground"
               )}
             >
@@ -195,7 +198,7 @@ export function SiteHeader() {
                 <DropdownMenuItem
                   variant="destructive"
                   onClick={() => {
-                    buyer.logout()
+                    void buyer.logout()
                     router.push("/")
                   }}
                 >
@@ -211,21 +214,21 @@ export function SiteHeader() {
                 overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
               )}
             >
-              <TbUser className="size-4" /> Login
+              <TbUser className="size-4 max-[359px]:hidden" /> Login
             </Link>
           )}
 
           <a
             href={SELLER_URL}
             className={cn(
-              "ml-1 hidden h-10 items-center gap-2 rounded-full border pr-1.5 pl-4 text-sm font-semibold transition-colors sm:inline-flex",
+              "ml-1 hidden h-10 shrink-0 items-center gap-2 rounded-full border pr-1.5 pl-4 text-sm font-semibold transition-colors sm:inline-flex lg:pr-4 xl:pr-1.5",
               overHero
                 ? "border-white/30 bg-white text-primary hover:bg-white/90"
                 : "border-border bg-background hover:bg-muted"
             )}
           >
             Post property
-            <span className="rounded-full bg-success px-2 py-0.5 text-[0.65rem] font-bold text-white">
+            <span className="rounded-full bg-success px-2 py-0.5 text-[0.65rem] font-bold text-white lg:hidden xl:inline">
               FREE
             </span>
           </a>

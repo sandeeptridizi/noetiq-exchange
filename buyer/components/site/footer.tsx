@@ -1,17 +1,22 @@
+"use client"
+
 import Link from "next/link"
 import { TbMail, TbMapPin, TbPhone } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
-import { CITIES } from "@/lib/mock-data"
 import { CATEGORY_LABELS } from "@/lib/format"
+import { useMeta } from "@/lib/meta"
 import type { Category } from "@/lib/types"
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
 
 export function SiteFooter() {
+  // Cities with the most live listings first.
+  const cities = [...useMeta().cities].sort((a, b) => b.listings - a.listings).slice(0, 6)
+
   return (
     <footer className="mt-24 bg-navy text-navy-foreground">
-      <div className="container-page grid gap-10 py-14 md:grid-cols-2 lg:grid-cols-5">
+      <div className="container-page grid grid-cols-1 gap-10 py-14 md:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <Logo inverted />
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/65">
@@ -41,7 +46,7 @@ export function SiteFooter() {
         </FooterCol>
 
         <FooterCol title="Top cities">
-          {CITIES.map((c) => (
+          {cities.map((c) => (
             <FooterLink key={c.name} href={`/search?city=${encodeURIComponent(c.name)}`}>
               Commercial property in {c.name}
             </FooterLink>
@@ -67,6 +72,8 @@ export function SiteFooter() {
           </div>
         </div>
       </div>
+      {/* Room for the compare tray, so it never covers the last row. */}
+      <div aria-hidden className="h-(--compare-tray,0px)" />
     </footer>
   )
 }

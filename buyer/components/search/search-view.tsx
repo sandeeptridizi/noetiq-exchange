@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
@@ -17,10 +17,13 @@ import { PropertyCard, PropertyListItem } from "@/components/property/property-c
 import { FilterPanel } from "@/components/search/filter-panel"
 import { SaveSearchButton } from "@/components/search/save-search-dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import { filterProperties, filtersToQuery, queryToFilters } from "@/lib/api"
+import { toast } from "@/components/ui/toast"
+import { filtersToQuery, queryToFilters, searchProperties } from "@/lib/api"
 import { CATEGORY_LABELS, formatINR, TRANSACTION_LABELS } from "@/lib/format"
-import { CITIES } from "@/lib/mock-data"
-import type { SearchFilters, SortKey } from "@/lib/types"
+import { errorMessage } from "@/lib/http"
+import { useMeta } from "@/lib/meta"
+import { primeProperties } from "@/lib/properties"
+import type { Property, SearchFilters, SortKey } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const SORTS: { value: SortKey; label: string }[] = [
@@ -31,6 +34,17 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: "area-desc", label: "Largest area" },
 ]
 
+const PAGE_SIZE = 12
+
+/** What the API last returned, tagged with the query it answers. */
+interface Loaded {
+  key: string
+  items: Property[]
+  total: number
+  page: number
+  error?: string
+}
+
 export function SearchView() {
   const pathname = usePathname()
   const params = useSearchParams()
@@ -40,7 +54,61 @@ export function SearchView() {
   const [mobileFilters, setMobileFilters] = useState(false)
   const [q, setQ] = useState(filters.q ?? "")
 
-  const results = useMemo(() => filterProperties(filters), [filters])
+  const { cities } = useMeta()
+
+  const key = useMemo(() => filtersToQuery(filters), [filters])
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let stale = false
+    // A short pause so dragging through filters doesn't fire a request per step.
+    const timer = setTimeout(() => {
+      searchProperties(queryToFilters(Object.fromEntries(new URLSearchParams(key))), { pageSize: PAGE_SIZE })
+        .then((r) => {
+          if (stale) return
+          primeProperties(r.items)
+          setLoaded({ key, items: r.items, total: r.total, page: 1 })
+        })
+        .catch((error) => {
+          if (!stale) setLoaded({ key, items: [], total: 0, page: 1, error: errorMessage(error) })
+        })
+    }, 150)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [key, attempt])
+
+  // While a new query is in flight the previous results stay on screen, dimmed.
+  const loading = loaded?.key !== key
+  const results = loaded?.items ?? []
+  const total = loaded?.total ?? 0
+  const error = !loading ? loaded?.error : undefined
+
+  async function loadMore() {
+    if (!loaded || loading || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const next = await searchProperties(filters, { pageSize: PAGE_SIZE, page: loaded.page + 1 })
+      primeProperties(next.items)
+      setLoaded((current) => {
+        if (!current || current.key !== loaded.key) return current
+        const seen = new Set(current.items.map((p) => p.id))
+        return {
+          ...current,
+          items: [...current.items, ...next.items.filter((p) => !seen.has(p.id))],
+          total: next.total,
+          page: next.page,
+        }
+      })
+    } catch (e) {
+      toast.add({ title: "Couldn't load more properties", description: errorMessage(e), type: "error" })
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   function update(patch: Partial<SearchFilters>) {
     const qs = filtersToQuery({ ...filters, ...patch })
@@ -99,7 +167,7 @@ export function SearchView() {
           className="h-11 cursor-pointer rounded-xl bg-muted px-3 text-sm font-medium outline-none sm:w-44"
         >
           <option value="">All cities</option>
-          {CITIES.map((c) => (
+          {cities.map((c) => (
             <option key={c.name} value={c.name}>
               {c.name}
             </option>
@@ -120,7 +188,7 @@ export function SearchView() {
         </button>
       </form>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[17.5rem_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[17.5rem_1fr]">
         <aside className="hidden lg:block">
           <div className="sticky top-24 max-h-[calc(100svh-7rem)] overflow-y-auto rounded-2xl border bg-card p-5">
             <FilterPanel filters={filters} onChange={update} onReset={reset} />
@@ -132,8 +200,14 @@ export function SearchView() {
             <div>
               <h1 className="text-xl font-bold sm:text-2xl">{heading}</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                {results.length} {results.length === 1 ? "property" : "properties"} found
-                {filters.q ? ` for “${filters.q}”` : ""}
+                {!loaded ? (
+                  "Searching…"
+                ) : (
+                  <>
+                    {total.toLocaleString("en-IN")} {total === 1 ? "property" : "properties"} found
+                    {filters.q ? ` for “${filters.q}”` : ""}
+                  </>
+                )}
               </p>
             </div>
             <SaveSearchButton filters={filters} />
@@ -196,7 +270,29 @@ export function SearchView() {
             </div>
           </div>
 
-          {results.length === 0 ? (
+          {!loaded ? (
+            <div className="mt-5 flex flex-col gap-4" aria-busy="true" aria-label="Loading properties">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-48 animate-pulse rounded-2xl border bg-muted/60" />
+              ))}
+            </div>
+          ) : error ? (
+            <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-16 text-center">
+              <TbSearchOff className="size-10 text-muted-foreground" />
+              <h2 className="mt-4 text-lg font-semibold">We couldn&apos;t load properties</h2>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">{error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoaded(null)
+                  setAttempt((n) => n + 1)
+                }}
+                className="mt-5 h-10 rounded-full border px-5 text-sm font-medium hover:bg-muted"
+              >
+                Try again
+              </button>
+            </div>
+          ) : results.length === 0 ? (
             <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-16 text-center">
               <span className="flex size-14 items-center justify-center rounded-2xl bg-muted">
                 <TbSearchOff className="size-7 text-muted-foreground" />
@@ -214,32 +310,52 @@ export function SearchView() {
               </div>
             </div>
           ) : view === "list" ? (
-            <div className="mt-5 flex flex-col gap-4">
+            <div className={cn("mt-5 flex flex-col gap-4 transition-opacity", loading && "opacity-50")}>
               {results.map((p) => (
                 <PropertyListItem key={p.id} property={p} />
               ))}
             </div>
           ) : (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={cn("mt-5 grid grid-cols-1 gap-5 transition-opacity sm:grid-cols-2 xl:grid-cols-3", loading && "opacity-50")}>
               {results.map((p) => (
                 <PropertyCard key={p.id} property={p} />
               ))}
+            </div>
+          )}
+
+          {loaded && !error && results.length < total && (
+            <div className="mt-8 flex flex-col items-center gap-2">
+              <p className="text-xs text-muted-foreground">
+                Showing {results.length} of {total.toLocaleString("en-IN")}
+              </p>
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loadingMore || loading}
+                className="h-10 rounded-full border bg-card px-6 text-sm font-medium hover:bg-muted disabled:opacity-60"
+              >
+                {loadingMore ? "Loading…" : "Show more properties"}
+              </button>
             </div>
           )}
         </div>
       </div>
 
       <Sheet open={mobileFilters} onOpenChange={setMobileFilters}>
-        <SheetContent side="left" className="w-[22rem] overflow-y-auto p-5">
+        {/* No corner close button: it would sit on top of the panel's "Clear all". The footer button closes the sheet. */}
+        <SheetContent side="left" showCloseButton={false} className="overflow-y-auto p-5">
           <SheetTitle className="sr-only">Filters</SheetTitle>
           <FilterPanel filters={filters} onChange={update} onReset={reset} />
-          <button
-            type="button"
-            onClick={() => setMobileFilters(false)}
-            className="sticky bottom-0 mt-4 h-11 rounded-full bg-primary font-semibold text-primary-foreground"
-          >
-            Show {results.length} properties
-          </button>
+          {/* -bottom-5 and -mb-5 cancel the sheet's padding, so the bar sits flush with its bottom edge. */}
+          <div className="sticky -bottom-5 -mx-5 mt-4 -mb-5 shrink-0 border-t bg-popover p-3">
+            <button
+              type="button"
+              onClick={() => setMobileFilters(false)}
+              className="h-11 w-full rounded-full bg-primary font-semibold text-primary-foreground"
+            >
+              {loading ? "Searching…" : `Show ${total.toLocaleString("en-IN")} ${total === 1 ? "property" : "properties"}`}
+            </button>
+          </div>
         </SheetContent>
       </Sheet>
     </div>

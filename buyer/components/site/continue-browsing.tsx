@@ -4,14 +4,14 @@ import Link from "next/link"
 import { TbClock, TbHeart, TbMapPin } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
-import { getPropertySync } from "@/lib/api"
 import { formatPrice } from "@/lib/format"
+import { useProperties } from "@/lib/properties"
 import { useBuyer } from "@/lib/store"
 
 /** "Continue browsing" strip, shown only once the buyer has some activity. */
 export function ContinueBrowsing() {
   const { recentlyViewed, shortlist, user } = useBuyer()
-  const items = recentlyViewed.map(getPropertySync).filter((p) => p != null).slice(0, 6)
+  const { items } = useProperties(recentlyViewed.slice(0, 6))
 
   if (!items.length && !shortlist.length) return null
 

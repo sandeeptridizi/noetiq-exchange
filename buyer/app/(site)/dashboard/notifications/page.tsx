@@ -14,6 +14,7 @@ import {
 import type { IconType } from "react-icons"
 
 import { EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
+import { attempt } from "@/lib/feedback"
 import { timeAgo } from "@/lib/format"
 import { buyer, useBuyer } from "@/lib/store"
 import type { NotificationKind } from "@/lib/types"
@@ -41,7 +42,7 @@ export default function NotificationsPage() {
         description={unread ? `${unread} unread` : "You're all caught up"}
         action={
           unread > 0 && (
-            <button type="button" onClick={() => buyer.markAllRead()} className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-muted">
+            <button type="button" onClick={() => void attempt(buyer.markAllRead(), "Couldn't mark notifications as read")} className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-muted">
               <TbChecks className="size-4" /> Mark all as read
             </button>
           )
@@ -65,13 +66,13 @@ export default function NotificationsPage() {
           </div>
           <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
             {list.map((n) => {
-              const k = KIND[n.kind]
+              const k = KIND[n.kind] ?? KIND.system
               return (
                 <li key={n.id}>
                   <button
                     type="button"
                     onClick={() => {
-                      buyer.markRead(n.id)
+                      void buyer.markRead(n.id)
                       if (n.href) router.push(n.href)
                     }}
                     className={cn("flex w-full items-start gap-4 p-4 text-left transition-colors hover:bg-muted/50 sm:p-5", !n.read && "bg-primary/[0.03]")}

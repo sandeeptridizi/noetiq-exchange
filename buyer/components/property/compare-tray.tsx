@@ -5,24 +5,41 @@ import { usePathname } from "next/navigation"
 import { TbGitCompare, TbPlus, TbX } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
-import { getPropertySync } from "@/lib/api"
 import { formatPrice } from "@/lib/format"
+import { useProperties } from "@/lib/properties"
 import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
 import { cn } from "@/lib/utils"
+
+/**
+ * Publishes the tray's height as `--compare-tray`, so the footer and any
+ * bottom-pinned bar can keep clear of it instead of sitting underneath.
+ */
+function trackHeight(el: HTMLDivElement | null) {
+  if (!el) return
+  const root = document.documentElement
+  const sync = () => root.style.setProperty("--compare-tray", `${el.offsetHeight}px`)
+  const observer = new ResizeObserver(sync)
+  observer.observe(el)
+  sync()
+  return () => {
+    observer.disconnect()
+    root.style.removeProperty("--compare-tray")
+  }
+}
 
 export function CompareTray() {
   const { compare } = useBuyer()
   const pathname = usePathname()
+  const { items } = useProperties(compare)
 
   if (!compare.length || pathname.startsWith("/compare") || pathname.startsWith("/login") || pathname.startsWith("/register")) {
     return null
   }
 
-  const items = compare.map(getPropertySync).filter((p) => p != null)
-  const slots = Array.from({ length: MAX_COMPARE - items.length })
+  const slots = Array.from({ length: Math.max(0, MAX_COMPARE - compare.length) })
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-3 animate-in slide-in-from-bottom-4 fade-in-0 sm:px-6 sm:pb-5">
+    <div ref={trackHeight} className="fixed inset-x-0 bottom-0 z-40 px-3 pb-3 animate-in slide-in-from-bottom-4 fade-in-0 sm:px-6 sm:pb-5">
       <div className="mx-auto flex max-w-5xl items-center gap-3 rounded-2xl border bg-card/95 p-3 shadow-2xl shadow-primary/15 backdrop-blur-md">
         <div className="hidden items-center gap-2 pl-1 md:flex">
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -31,7 +48,7 @@ export function CompareTray() {
           <div className="leading-tight">
             <p className="text-sm font-semibold">Compare</p>
             <p className="text-xs text-muted-foreground">
-              {items.length} of {MAX_COMPARE}
+              {compare.length} of {MAX_COMPARE}
             </p>
           </div>
         </div>
@@ -78,17 +95,17 @@ export function CompareTray() {
           </button>
           <Link
             href="/compare"
-            aria-disabled={items.length < 2}
+            aria-disabled={compare.length < 2}
             className={cn(
               "inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90",
-              items.length < 2 && "pointer-events-none opacity-50"
+              compare.length < 2 && "pointer-events-none opacity-50"
             )}
           >
-            Compare {items.length > 1 ? `(${items.length})` : ""}
+            Compare {compare.length > 1 ? `(${compare.length})` : ""}
           </Link>
         </div>
       </div>
-      {items.length < 2 && (
+      {compare.length < 2 && (
         <p className="mx-auto mt-1.5 max-w-5xl text-center text-xs text-muted-foreground">
           Add at least 2 properties to compare
         </p>

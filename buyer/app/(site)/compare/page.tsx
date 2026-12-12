@@ -4,8 +4,8 @@ import Link from "next/link"
 import { TbCheck, TbGitCompare, TbMinus, TbPlus, TbTrophy, TbX } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
-import { getPropertySync } from "@/lib/api"
 import { CATEGORY_LABELS, TRANSACTION_LABELS, formatArea, formatPrice } from "@/lib/format"
+import { useProperties } from "@/lib/properties"
 import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
 import type { Property } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -40,14 +40,14 @@ const ROWS: { group: string; rows: Row[] }[] = [
       { label: "Type", value: (p) => CATEGORY_LABELS[p.category] },
       { label: "Transaction", value: (p) => TRANSACTION_LABELS[p.transaction] },
       { label: "Super area", value: (p) => formatArea(p.areaSqft), best: (p) => p.areaSqft },
-      { label: "Carpet area", value: (p) => formatArea(p.carpetSqft) },
+      { label: "Carpet area", value: (p) => (p.carpetSqft ? formatArea(p.carpetSqft) : "—") },
       {
         label: "Efficiency",
-        value: (p) => `${Math.round((p.carpetSqft / p.areaSqft) * 100)}%`,
-        best: (p) => p.carpetSqft / p.areaSqft,
+        value: (p) => (p.carpetSqft ? `${Math.round((p.carpetSqft / p.areaSqft) * 100)}%` : "—"),
+        best: (p) => (p.carpetSqft ? p.carpetSqft / p.areaSqft : undefined),
       },
       { label: "Furnishing", value: (p) => p.furnishing },
-      { label: "Floor", value: (p) => (p.totalFloors ? `${p.floor} of ${p.totalFloors}` : p.floor) },
+      { label: "Floor", value: (p) => (p.floor ? (p.totalFloors ? `${p.floor} of ${p.totalFloors}` : p.floor) : "—") },
       { label: "Parking", value: (p) => p.parking || "—", best: (p) => p.parking },
     ],
   },
@@ -70,8 +70,17 @@ const ROWS: { group: string; rows: Row[] }[] = [
 
 export default function ComparePage() {
   const { compare } = useBuyer()
-  const items = compare.map(getPropertySync).filter((p) => p != null)
+  const { items, loading } = useProperties(compare)
   const amenities = [...new Set(items.flatMap((p) => p.amenities))]
+
+  if (loading && items.length === 0) {
+    return (
+      <div className="container-page py-8" aria-busy="true" aria-label="Loading comparison">
+        <div className="h-9 w-64 animate-pulse rounded-lg bg-muted" />
+        <div className="mt-6 h-[32rem] animate-pulse rounded-2xl bg-muted" />
+      </div>
+    )
+  }
 
   if (items.length === 0) {
     return (
@@ -99,7 +108,14 @@ export default function ComparePage() {
     return new Set(scored.filter((x) => x.s === top).map((x) => x.id))
   }
 
-  const cols = `minmax(9rem,12rem) repeat(${items.length + (items.length < MAX_COMPARE ? 1 : 0)}, minmax(13rem,1fr))`
+  const canAdd = items.length < MAX_COMPARE
+  // A label column, then one column per property and a trailing "add" column.
+  // The widths come from CSS variables set on the table: on a phone the columns
+  // are narrow enough for two properties to sit side by side and the "add"
+  // column is dropped (--add is 0 below `sm`).
+  const cols = `minmax(var(--label),12rem) repeat(${items.length}, minmax(var(--col),1fr))${canAdd ? " var(--add)" : ""}`
+  // The label column stays put while the properties scroll sideways under it.
+  const labelCell = "sticky left-0 z-20 bg-card shadow-[1px_0_0_var(--border)]"
 
   return (
     <div className="container-page py-8">
@@ -113,41 +129,51 @@ export default function ComparePage() {
             </span>
           </p>
         </div>
-        <button type="button" onClick={() => buyer.clearCompare()} className="text-sm font-medium text-muted-foreground hover:text-foreground">
-          Clear all
-        </button>
+        <div className="flex items-center gap-4">
+          {canAdd && (
+            <Link href="/search" className="inline-flex items-center gap-1 text-sm font-semibold text-primary sm:hidden dark:text-foreground">
+              <TbPlus className="size-4" /> Add property
+            </Link>
+          )}
+          <button type="button" onClick={() => buyer.clearCompare()} className="text-sm font-medium text-muted-foreground hover:text-foreground">
+            Clear all
+          </button>
+        </div>
       </div>
+      {items.length > 2 && (
+        <p className="mt-2 text-xs text-muted-foreground sm:hidden">Swipe sideways to see every property.</p>
+      )}
 
       <div className="mt-6 overflow-x-auto rounded-2xl border bg-card">
-        <div className="min-w-fit">
+        <div className="min-w-fit [--add:0px] [--col:7.4rem] [--label:5.5rem] sm:[--add:minmax(13rem,1fr)] sm:[--col:13rem] sm:[--label:9rem]">
           {/* Header row */}
           <div className="grid border-b" style={{ gridTemplateColumns: cols }}>
-            <div className="p-4" />
+            <div className={cn("p-2.5 sm:p-4", labelCell)} />
             {items.map((p) => (
-              <div key={p.id} className="relative border-l p-4">
+              <div key={p.id} className="relative min-w-0 border-l p-2 sm:p-4">
                 <button
                   type="button"
                   aria-label={`Remove ${p.title}`}
                   onClick={() => buyer.toggleCompare(p.id)}
-                  className="absolute top-6 right-6 z-10 flex size-7 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
+                  className="absolute top-3.5 right-3.5 z-10 flex size-7 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 sm:top-6 sm:right-6"
                 >
                   <TbX className="size-4" />
                 </button>
                 <PropertyImage src={p.images[0]} alt={p.title} className="aspect-[4/3] w-full rounded-xl" />
-                <Link href={`/property/${p.id}`} className="mt-3 line-clamp-2 block font-semibold hover:text-primary">
+                <Link href={`/property/${p.id}`} className="mt-2 line-clamp-3 block text-sm leading-snug font-semibold hover:text-primary sm:mt-3 sm:line-clamp-2 sm:text-base">
                   {p.title}
                 </Link>
-                <p className="mt-1 text-lg font-extrabold">{formatPrice(p)}</p>
+                <p className="mt-1 text-base font-extrabold sm:text-lg">{formatPrice(p)}</p>
                 <Link
                   href={`/property/${p.id}#contact`}
-                  className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand/90"
+                  className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand/90 sm:mt-3"
                 >
-                  Contact {p.poster.type.toLowerCase()}
+                  Contact<span className="hidden sm:inline">&nbsp;{p.poster.type.toLowerCase()}</span>
                 </Link>
               </div>
             ))}
-            {items.length < MAX_COMPARE && (
-              <div className="border-l p-4">
+            {canAdd && (
+              <div className="hidden border-l p-4 sm:block">
                 <Link
                   href="/search"
                   className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary"
@@ -160,29 +186,33 @@ export default function ComparePage() {
 
           {ROWS.map((g) => (
             <div key={g.group}>
-              <div className="bg-muted/60 px-4 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">{g.group}</div>
+              <div className="bg-muted/60 px-2.5 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase sm:px-4">
+                <span className="sticky left-2.5 inline-block sm:left-4">{g.group}</span>
+              </div>
               {g.rows.map((row) => {
                 const best = bestIds(row)
                 return (
                   <div key={row.label} className="grid border-t text-sm" style={{ gridTemplateColumns: cols }}>
-                    <div className="p-4 font-medium text-muted-foreground">{row.label}</div>
+                    <div className={cn("flex items-center p-2.5 text-xs font-medium text-muted-foreground sm:p-4 sm:text-sm", labelCell)}>{row.label}</div>
                     {items.map((p) => (
-                      <div key={p.id} className={cn("flex items-center justify-center gap-1.5 border-l p-4 text-center font-semibold", best.has(p.id) && "bg-success-soft text-success")}>
+                      <div key={p.id} className={cn("flex min-w-0 items-center justify-center gap-1.5 border-l p-2.5 text-center text-[0.8125rem] leading-snug font-semibold sm:p-4 sm:text-sm", best.has(p.id) && "bg-success-soft text-success")}>
                         {row.value(p)}
-                        {best.has(p.id) && <TbTrophy className="size-3.5 text-brand" />}
+                        {best.has(p.id) && <TbTrophy className="size-3.5 shrink-0 text-brand" />}
                       </div>
                     ))}
-                    {items.length < MAX_COMPARE && <div className="border-l" />}
+                    {canAdd && <div className="hidden border-l sm:block" />}
                   </div>
                 )
               })}
             </div>
           ))}
 
-          <div className="bg-muted/60 px-4 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">Amenities</div>
+          <div className="bg-muted/60 px-2.5 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase sm:px-4">
+            <span className="sticky left-2.5 inline-block sm:left-4">Amenities</span>
+          </div>
           {amenities.map((a) => (
             <div key={a} className="grid border-t text-sm" style={{ gridTemplateColumns: cols }}>
-              <div className="p-3 px-4 text-muted-foreground">{a}</div>
+              <div className={cn("flex items-center p-2.5 text-xs text-muted-foreground sm:px-4 sm:py-3 sm:text-sm", labelCell)}>{a}</div>
               {items.map((p) => (
                 <div key={p.id} className="flex items-center justify-center border-l p-3">
                   {p.amenities.includes(a) ? (
@@ -192,7 +222,7 @@ export default function ComparePage() {
                   )}
                 </div>
               ))}
-              {items.length < MAX_COMPARE && <div className="border-l" />}
+              {canAdd && <div className="hidden border-l sm:block" />}
             </div>
           ))}
         </div>

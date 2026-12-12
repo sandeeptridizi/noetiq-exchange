@@ -54,3 +54,13 @@ export async function amenityIds(names: string[]) {
   if (unknown.length) throw badRequest(`Unknown amenity: ${unknown[0]}`, { amenities: `Unknown amenity: ${unknown[0]}` });
   return rows.map((r) => r.id);
 }
+
+/** Keeps only slugs of active categories, in the order given. */
+export async function categorySlugs(slugs: string[]) {
+  const unique = [...new Set(slugs)];
+  if (!unique.length) return [];
+  const rows = await db.orm.public.PropertyCategory.where({ isActive: true })
+    .where((c) => c.slug.in(unique))
+    .all();
+  return unique.filter((slug) => rows.some((r) => r.slug === slug));
+}

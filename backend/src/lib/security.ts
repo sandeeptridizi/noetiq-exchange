@@ -17,15 +17,18 @@ export function safeEqual(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+export type TokenAccount = "seller" | "buyer";
+
 export interface AccessClaims {
-  sellerId: string;
+  accountType: TokenAccount;
+  accountId: string;
   sessionId: string;
 }
 
-export function signAccessToken({ sellerId, sessionId }: AccessClaims) {
-  return new SignJWT({ sid: sessionId, typ: "seller" })
+export function signAccessToken({ accountType, accountId, sessionId }: AccessClaims) {
+  return new SignJWT({ sid: sessionId, typ: accountType })
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(sellerId)
+    .setSubject(accountId)
     .setIssuedAt()
     .setExpirationTime(`${env.ACCESS_TOKEN_MINUTES}m`)
     .sign(key);
@@ -34,8 +37,9 @@ export function signAccessToken({ sellerId, sessionId }: AccessClaims) {
 export async function verifyAccessToken(token: string): Promise<AccessClaims | null> {
   try {
     const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
-    if (payload["typ"] !== "seller" || !payload.sub || typeof payload["sid"] !== "string") return null;
-    return { sellerId: payload.sub, sessionId: payload["sid"] };
+    const typ = payload["typ"];
+    if ((typ !== "seller" && typ !== "buyer") || !payload.sub || typeof payload["sid"] !== "string") return null;
+    return { accountType: typ, accountId: payload.sub, sessionId: payload["sid"] };
   } catch {
     return null;
   }

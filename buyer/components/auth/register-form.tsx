@@ -4,53 +4,59 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
-import { demoUser } from "@/components/auth/login-form"
 import { isValidPhone, OtpStep } from "@/components/auth/otp-step"
 import { Chip } from "@/components/search/filter-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
 import { CATEGORY_LABELS } from "@/lib/format"
-import { CITIES } from "@/lib/mock-data"
+import { ApiError, errorMessage } from "@/lib/http"
+import { useMeta } from "@/lib/meta"
 import { buyer } from "@/lib/store"
 import type { BuyerUser, Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type Errors = Partial<Record<"name" | "email" | "phone" | "terms", string>>
+type Errors = Partial<Record<"name" | "email" | "phone" | "terms" | "form", string>>
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({ next, phone }: { next: string; phone?: string }) {
   const router = useRouter()
+  const { cities } = useMeta()
   const [step, setStep] = useState<"form" | "otp">("form")
   const [errors, setErrors] = useState<Errors>({})
   const [terms, setTerms] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [devCode, setDevCode] = useState<string>()
   const [form, setForm] = useState({
     name: "",
     email: "",
-    phone: "",
+    phone: phone ?? "",
     city: "Hyderabad",
     buyerType: "End user" as BuyerUser["buyerType"],
     interests: [] as Category[],
   })
 
+  async function sendCode() {
+    setDevCode(await buyer.requestOtp(form.phone, "register"))
+  }
+
   if (step === "otp") {
     return (
       <OtpStep
         phone={form.phone}
+        devCode={devCode}
         onBack={() => setStep("form")}
-        onVerified={() => {
-          buyer.login(
-            demoUser({
-              id: `B-${Date.now().toString().slice(-5)}`,
-              name: form.name.trim(),
-              email: form.email.trim(),
-              phone: form.phone,
-              city: form.city,
-              buyerType: form.buyerType,
-              company: undefined,
-              interests: form.interests,
-            })
-          )
-          buyer.setCity(form.city)
+        onResend={sendCode}
+        onVerify={async (code) => {
+          try {
+            await buyer.register({ ...form, name: form.name.trim(), email: form.email.trim(), code })
+          } catch (e) {
+            // A taken number or email is fixed on the form, not by retyping the code.
+            if (e instanceof ApiError && e.status === 409) {
+              setErrors({ ...e.fields, form: e.message })
+              return setStep("form")
+            }
+            throw e
+          }
           toast.add({ title: "Account created", description: "Welcome to NOETIQ Exchange.", type: "success" })
           router.push(next)
         }}
@@ -73,7 +79,12 @@ export function RegisterForm({ next }: { next: string }) {
           if (!isValidPhone(form.phone)) errs.phone = "Enter a valid 10-digit mobile number"
           if (!terms) errs.terms = "Please accept the terms to continue"
           setErrors(errs)
-          if (!Object.keys(errs).length) setStep("otp")
+          if (Object.keys(errs).length) return
+          setBusy(true)
+          sendCode()
+            .then(() => setStep("otp"))
+            .catch((error) => setErrors({ form: errorMessage(error) }))
+            .finally(() => setBusy(false))
         }}
         className="mt-8 space-y-4"
       >
@@ -101,7 +112,7 @@ export function RegisterForm({ next }: { next: string }) {
         <FieldRow id="email" label="Work email" error={errors.email}>
           <Input id="email" type="email" autoComplete="email" value={form.email} aria-invalid={!!errors.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="h-11" />
         </FieldRow>
-        <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_10rem]">
           <FieldRow id="phone" label="Mobile number" error={errors.phone}>
             <div className="flex gap-2">
               <span className="flex h-11 items-center rounded-3xl bg-input/50 px-3 text-sm">+91</span>
@@ -110,7 +121,7 @@ export function RegisterForm({ next }: { next: string }) {
           </FieldRow>
           <FieldRow id="city" label="City">
             <select id="city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="h-11 w-full rounded-3xl bg-input/50 px-3 text-sm outline-none">
-              {CITIES.map((c) => (
+              {(cities.length ? cities : [{ name: form.city }]).map((c) => (
                 <option key={c.name}>{c.name}</option>
               ))}
             </select>
@@ -144,7 +155,8 @@ export function RegisterForm({ next }: { next: string }) {
           </label>
           {errors.terms && <p className="mt-1 text-sm text-destructive">{errors.terms}</p>}
         </div>
-        <Button type="submit" size="lg" className="h-11 w-full">Continue</Button>
+        {errors.form && <p role="alert" className="text-sm text-destructive">{errors.form}</p>}
+        <Button type="submit" size="lg" className="h-11 w-full" disabled={busy}>{busy ? "Sending code…" : "Continue"}</Button>
       </form>
 
       <p className="mt-8 text-center text-sm text-muted-foreground">

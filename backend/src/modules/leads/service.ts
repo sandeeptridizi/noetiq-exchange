@@ -1,5 +1,6 @@
 import { notFound } from "../../lib/errors.js";
 import { iso, num } from "../../lib/format.js";
+import { notifyBuyer } from "../../lib/notify.js";
 import { db } from "../../prisma/db.js";
 
 export type LeadActivityType = "note" | "call" | "email" | "whatsapp" | "status_change" | "site_visit" | "follow_up";
@@ -74,9 +75,18 @@ export const logActivity = (sellerId: string, leadId: string, type: LeadActivity
   db.orm.public.LeadActivity.create({ leadId, type, content, actorType: "seller", actorId: sellerId });
 
 export async function setLeadStatus(sellerId: string, leadId: string, status: keyof typeof STATUS_LABELS) {
-  await db.orm.public.Lead.where({ id: leadId }).update({
+  const lead = await db.orm.public.Lead.where({ id: leadId }).update({
     status,
     ...(status === "converted" ? { convertedAt: new Date() } : {}),
   });
   await logActivity(sellerId, leadId, "status_change", `Status changed to ${STATUS_LABELS[status]}`);
+  // The buyer's own enquiry list shows this as "Responded".
+  if (status === "contacted" && lead?.buyerId) {
+    await notifyBuyer(lead.buyerId, {
+      kind: "enquiry",
+      title: "A seller responded to your enquiry",
+      body: `Your enquiry ${lead.leadCode} has been picked up. Expect a call or email from the seller.`,
+      href: "/dashboard/enquiries",
+    });
+  }
 }

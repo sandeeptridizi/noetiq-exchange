@@ -6,18 +6,18 @@ import { TbGitCompare, TbHeart } from "react-icons/tb"
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { PropertyCard } from "@/components/property/property-card"
 import { toast } from "@/components/ui/toast"
-import { getPropertySync } from "@/lib/api"
+import { useProperties } from "@/lib/properties"
 import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
 
 export default function ShortlistPage() {
   const { shortlist, compare } = useBuyer()
-  const items = shortlist.map(getPropertySync).filter((p) => p != null)
+  const { items, loading } = useProperties(shortlist)
 
   return (
     <>
       <PageTitle
         title="Shortlisted properties"
-        description={`${items.length} saved ${items.length === 1 ? "property" : "properties"}`}
+        description={`${shortlist.length} saved ${shortlist.length === 1 ? "property" : "properties"}`}
         action={
           items.length > 1 && (
             <button
@@ -41,7 +41,13 @@ export default function ShortlistPage() {
           )
         }
       />
-      {items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading your shortlist">
+          {shortlist.slice(0, 6).map((id) => (
+            <div key={id} className="h-80 animate-pulse rounded-2xl border bg-muted/60" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
         <EmptyState
           icon={TbHeart}
           title="No shortlisted properties yet"
@@ -49,7 +55,7 @@ export default function ShortlistPage() {
           action={<Link href="/search" className={ctaClass}>Explore properties</Link>}
         />
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((p) => (
             <PropertyCard key={p.id} property={p} />
           ))}

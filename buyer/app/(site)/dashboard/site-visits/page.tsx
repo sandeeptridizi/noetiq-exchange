@@ -8,13 +8,15 @@ import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboar
 import { StatusBadge } from "@/components/dashboard/status-badge"
 import { PropertyImage } from "@/components/property/property-image"
 import { toast } from "@/components/ui/toast"
-import { getPropertySync } from "@/lib/api"
+import { attempt } from "@/lib/feedback"
+import { useProperties } from "@/lib/properties"
 import { buyer, useBuyer } from "@/lib/store"
-import type { SiteVisit } from "@/lib/types"
+import type { Property, SiteVisit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export default function SiteVisitsPage() {
   const { visits } = useBuyer()
+  const { byId, loading } = useProperties([...new Set(visits.map((v) => v.propertyId))])
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming")
   const isUpcoming = (v: SiteVisit) => (v.status === "Requested" || v.status === "Confirmed") && new Date(v.date) >= new Date(new Date().toDateString())
   const list = visits
@@ -49,9 +51,11 @@ export default function SiteVisitsPage() {
             <p className="py-10 text-center text-sm text-muted-foreground">No {tab} visits.</p>
           ) : (
             <div className="space-y-4">
-              {list.map((v) => (
-                <VisitCard key={v.id} v={v} canCancel={isUpcoming(v)} />
-              ))}
+              {list.map((v) => {
+                const p = byId(v.propertyId)
+                if (p) return <VisitCard key={v.id} v={v} p={p} canCancel={isUpcoming(v)} />
+                return loading ? <div key={v.id} className="h-32 animate-pulse rounded-2xl border bg-muted/60" /> : null
+              })}
             </div>
           )}
         </>
@@ -60,10 +64,17 @@ export default function SiteVisitsPage() {
   )
 }
 
-function VisitCard({ v, canCancel }: { v: SiteVisit; canCancel: boolean }) {
-  const p = getPropertySync(v.propertyId)
-  if (!p) return null
+function VisitCard({ v, p, canCancel }: { v: SiteVisit; p: Property; canCancel: boolean }) {
+  const [cancelling, setCancelling] = useState(false)
   const d = new Date(v.date)
+
+  async function cancel() {
+    setCancelling(true)
+    if (await attempt(buyer.cancelVisit(v.id), "Couldn't cancel the visit")) {
+      toast.add({ title: "Visit cancelled", description: "The seller has been notified.", type: "info" })
+    }
+    setCancelling(false)
+  }
 
   return (
     <article className={cn("flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center", v.status === "Cancelled" && "opacity-70")}>
@@ -95,13 +106,11 @@ function VisitCard({ v, canCancel }: { v: SiteVisit; canCancel: boolean }) {
           </Link>
           <button
             type="button"
-            onClick={() => {
-              buyer.cancelVisit(v.id)
-              toast.add({ title: "Visit cancelled", description: "The seller has been notified.", type: "info" })
-            }}
-            className="inline-flex h-9 items-center justify-center rounded-full px-4 text-sm font-medium text-destructive hover:bg-destructive/10"
+            disabled={cancelling}
+            onClick={() => void cancel()}
+            className="inline-flex h-9 items-center justify-center rounded-full px-4 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-60"
           >
-            Cancel visit
+            {cancelling ? "Cancelling…" : "Cancel visit"}
           </button>
         </div>
       )}

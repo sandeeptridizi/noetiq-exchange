@@ -3,6 +3,7 @@
 import { TbGitCompare, TbHeart } from "react-icons/tb"
 
 import { toast } from "@/components/ui/toast"
+import { errorMessage } from "@/lib/http"
 import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -26,12 +27,16 @@ export function ShortlistButton({
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        const on = buyer.toggleShortlist(id)
-        toast.add({
-          title: on ? "Added to shortlist" : "Removed from shortlist",
-          type: on ? "success" : "info",
-          timeout: 2500,
-        })
+        // The heart flips straight away; the store undoes it if the save fails.
+        buyer.toggleShortlist(id).then(
+          (on) =>
+            toast.add({
+              title: on ? "Added to shortlist" : "Removed from shortlist",
+              type: on ? "success" : "info",
+              timeout: 2500,
+            }),
+          (error) => toast.add({ title: "Couldn't update your shortlist", description: errorMessage(error), type: "error" })
+        )
       }}
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded-full transition-all active:scale-90",

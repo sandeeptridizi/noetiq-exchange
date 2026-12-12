@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+import { errorMessage } from "@/lib/http"
 import { buyer, useBuyer } from "@/lib/store"
 import type { Property, SiteVisit } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -28,6 +29,8 @@ export function SiteVisitButton({ property, className }: { property: Property; c
   const [slot, setSlot] = useState<string | null>(null)
   const [attendees, setAttendees] = useState(1)
   const [notes, setNotes] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
 
   const days = useMemo(() => {
     const out: Date[] = []
@@ -40,12 +43,37 @@ export function SiteVisitButton({ property, className }: { property: Property; c
     return out
   }, [])
 
+  async function request() {
+    if (!slot || busy) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      setDone(
+        await buyer.requestVisit({
+          propertyId: property.id,
+          date: days[day],
+          slot,
+          mode,
+          attendees,
+          notes: notes.trim() || undefined,
+        })
+      )
+      setSlot(null)
+      setNotes("")
+    } catch (error) {
+      setFailure(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <>
       <button
         type="button"
         onClick={() => {
           setDone(null)
+          setFailure(null)
           setOpen(true)
         }}
         className={cn(
@@ -57,7 +85,9 @@ export function SiteVisitButton({ property, className }: { property: Property; c
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
+        {/* grid-cols-1 stops the date strip from stretching the dialog past the screen;
+            the max height keeps the last button reachable on short phones. */}
+        <DialogContent className="max-h-[calc(100svh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg">
           {done ? (
             <div className="flex flex-col items-center py-4 text-center">
               <TbCircleCheck className="size-14 text-success" />
@@ -166,27 +196,14 @@ export function SiteVisitButton({ property, className }: { property: Property; c
 
                   <Textarea rows={2} placeholder="Anything the seller should know? (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
 
-                  <Button
-                    size="lg"
-                    className="h-11 w-full"
-                    disabled={!slot}
-                    onClick={() => {
-                      if (!slot) return
-                      setDone(
-                        buyer.requestVisit({
-                          propertyId: property.id,
-                          date: days[day].toISOString(),
-                          slot,
-                          mode,
-                          attendees,
-                          notes: notes.trim() || undefined,
-                        })
-                      )
-                      setSlot(null)
-                      setNotes("")
-                    }}
-                  >
-                    {slot ? "Request visit" : "Select a time slot"}
+                  {failure && (
+                    <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                      {failure}
+                    </p>
+                  )}
+
+                  <Button size="lg" className="h-11 w-full" disabled={!slot || busy} onClick={() => void request()}>
+                    {busy ? "Requesting…" : slot ? "Request visit" : "Select a time slot"}
                   </Button>
                 </div>
               )}

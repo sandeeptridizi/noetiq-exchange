@@ -8,17 +8,18 @@ import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboar
 import { StatusBadge } from "@/components/dashboard/status-badge"
 import { PropertyImage } from "@/components/property/property-image"
 import { SiteVisitButton } from "@/components/property/site-visit-dialog"
-import { getPropertySync } from "@/lib/api"
 import { formatDate, formatPrice, timeAgo } from "@/lib/format"
+import { useProperties } from "@/lib/properties"
 import { useBuyer } from "@/lib/store"
-import type { Enquiry, EnquiryStatus } from "@/lib/types"
+import type { Enquiry, EnquiryStatus, Property } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const STEPS: EnquiryStatus[] = ["Sent", "Viewed", "Responded"]
-const FILTERS = ["All", "Sent", "Viewed", "Responded", "Closed"] as const
+const STEPS: EnquiryStatus[] = ["Sent", "Responded"]
+const FILTERS = ["All", "Sent", "Responded", "Closed"] as const
 
 export default function EnquiriesPage() {
-  const { enquiries } = useBuyer()
+  const { enquiries, user } = useBuyer()
+  const { byId, loading } = useProperties([...new Set(enquiries.map((e) => e.propertyId))])
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All")
   const list = filter === "All" ? enquiries : enquiries.filter((e) => e.status === filter)
 
@@ -53,9 +54,11 @@ export default function EnquiriesPage() {
             })}
           </div>
           <div className="space-y-4">
-            {list.map((e) => (
-              <EnquiryCard key={e.id} e={e} />
-            ))}
+            {list.map((e) => {
+              const p = byId(e.propertyId)
+              if (p) return <EnquiryCard key={e.id} e={e} p={p} phone={user?.phone} />
+              return loading ? <div key={e.id} className="h-56 animate-pulse rounded-2xl border bg-muted/60" /> : null
+            })}
             {list.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No enquiries with this status.</p>}
           </div>
         </>
@@ -64,9 +67,8 @@ export default function EnquiriesPage() {
   )
 }
 
-function EnquiryCard({ e }: { e: Enquiry }) {
-  const p = getPropertySync(e.propertyId)
-  if (!p) return null
+function EnquiryCard({ e, p, phone }: { e: Enquiry; p: Property; phone?: string }) {
+  const seller = p.poster.company ?? p.poster.name
   const reached = STEPS.indexOf(e.status)
 
   return (
@@ -86,7 +88,7 @@ function EnquiryCard({ e }: { e: Enquiry }) {
             <StatusBadge status={e.status} />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            <span className="font-mono">{e.id}</span> · {e.purpose} · Sent {formatDate(e.createdAt)} to {p.poster.company ?? p.poster.name}
+            <span className="font-mono">{e.code}</span> · {e.purpose} · Sent {formatDate(e.createdAt)} to {seller}
           </p>
 
           {/* Progress */}
@@ -118,19 +120,23 @@ function EnquiryCard({ e }: { e: Enquiry }) {
           {e.message}
           <p className="mt-1 text-right text-[0.65rem] opacity-70">You · {timeAgo(e.createdAt)}</p>
         </div>
-        {e.reply ? (
+        {e.status === "Responded" ? (
           <div className="max-w-[85%] rounded-2xl rounded-tl-sm border bg-card px-4 py-2.5 text-sm">
-            {e.reply.message}
-            <p className="mt-1 text-[0.65rem] text-muted-foreground">{e.reply.from} · {timeAgo(e.reply.at)}</p>
+            {seller} has picked up your enquiry and will get in touch{phone ? ` on +91 ${phone}` : ""}.
           </div>
+        ) : e.status === "Closed" ? (
+          <p className="text-xs text-muted-foreground">This enquiry is closed.</p>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Waiting for a reply. {p.poster.company ?? p.poster.name} responds to {p.poster.responseRate}% of enquiries.
+            Waiting for a reply.
+            {p.poster.responseRate != null && ` ${seller} responds to ${p.poster.responseRate}% of enquiries.`}
           </p>
         )}
-        <div className="flex flex-wrap gap-2 pt-1">
-          <SiteVisitButton property={p} className="h-9 w-auto border px-4 text-sm" />
-        </div>
+        {p.available && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <SiteVisitButton property={p} className="h-9 w-auto border px-4 text-sm" />
+          </div>
+        )}
       </div>
     </article>
   )

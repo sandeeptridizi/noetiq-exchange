@@ -2,11 +2,11 @@ import { TbBellRinging, TbGitCompare, TbShieldCheck } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
 import { PropertyImage } from "@/components/property/property-image"
-import { IMAGE_POOL } from "@/lib/mock-data"
+import { IMAGE_POOL } from "@/lib/site-content"
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-svh lg:grid-cols-2">
+    <div className="grid grid-cols-1 min-h-svh lg:grid-cols-2">
       <div className="relative isolate hidden flex-col justify-between overflow-hidden bg-navy p-10 text-white lg:flex">
         <PropertyImage src={IMAGE_POOL.office[4]} alt="" className="absolute inset-0 -z-10 size-full opacity-30" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-br from-navy via-navy/85 to-primary/70" />

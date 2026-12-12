@@ -16,7 +16,7 @@ import { CategoryIcon } from "@/components/property/category-icon"
 import { HeroDropdown } from "@/components/search/hero-dropdown"
 import { filtersToQuery } from "@/lib/api"
 import { CATEGORY_LABELS } from "@/lib/format"
-import { CITIES, PROJECTS } from "@/lib/mock-data"
+import { useMeta } from "@/lib/meta"
 import { useBuyer } from "@/lib/store"
 import type { Category, SearchFilters } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -61,17 +61,11 @@ const BUDGETS: Record<Tab, { label: string; max?: number }[]> = {
 
 type Suggestion = { kind: "locality" | "city" | "project"; label: string; sub: string; city?: string }
 
-const SUGGESTIONS: Suggestion[] = [
-  ...CITIES.map((c) => ({ kind: "city" as const, label: c.name, sub: `${c.listings.toLocaleString("en-IN")} listings` })),
-  ...CITIES.flatMap((c) =>
-    c.localities.map((l) => ({ kind: "locality" as const, label: l, sub: c.name, city: c.name }))
-  ),
-  ...PROJECTS.map((p) => ({ kind: "project" as const, label: p.name, sub: p.developer })),
-]
 
 export function HeroSearch() {
   const router = useRouter()
   const { city } = useBuyer()
+  const meta = useMeta()
   const [tab, setTab] = useState<Tab>("buy")
   const [category, setCategory] = useState<Category | "">("")
   const [budget, setBudget] = useState(0)
@@ -81,8 +75,19 @@ export function HeroSearch() {
   const matches = useMemo(() => {
     const term = q.trim().toLowerCase()
     if (!term) return []
-    return SUGGESTIONS.filter((s) => s.label.toLowerCase().includes(term)).slice(0, 6)
-  }, [q])
+    const suggestions: Suggestion[] = [
+      ...meta.cities.map((c) => ({
+        kind: "city" as const,
+        label: c.name,
+        sub: `${c.listings.toLocaleString("en-IN")} ${c.listings === 1 ? "listing" : "listings"}`,
+      })),
+      ...meta.cities.flatMap((c) =>
+        c.localities.map((l) => ({ kind: "locality" as const, label: l, sub: c.name, city: c.name }))
+      ),
+      ...meta.projects.map((p) => ({ kind: "project" as const, label: p.name, sub: p.developer })),
+    ]
+    return suggestions.filter((s) => s.label.toLowerCase().includes(term)).slice(0, 6)
+  }, [q, meta])
 
   function go(overrides: Partial<SearchFilters> = {}) {
     const f: SearchFilters = {

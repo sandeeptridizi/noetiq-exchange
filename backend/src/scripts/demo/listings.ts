@@ -1,13 +1,68 @@
 /**
- * Demo data for the buyer panel. Every read goes through lib/api.ts, so this
- * file is replaced by REST calls once the Express + PostgreSQL backend exists.
+ * Sample listings for development and client demos, loaded by `pnpm db:seed:demo`.
+ * Written in the shape the buyer site displays; `seed-demo.ts` maps it onto the schema.
  */
-import type { Category, Landmark, Poster, Property } from "./types"
+type Category = "office" | "retail" | "warehouse" | "industrial" | "land" | "coworking" | "showroom" | "hospitality";
+
+export interface DemoPoster {
+  id: string;
+  name: string;
+  type: "Owner" | "Broker" | "Developer";
+  company?: string;
+  verified: boolean;
+  memberSince: string;
+  activeListings: number;
+  responseRate: number;
+}
+type Poster = DemoPoster;
+
+interface Landmark {
+  label: string;
+  distance: string;
+  kind: "metro" | "airport" | "highway" | "hub" | "hospital" | "railway";
+}
+
+export interface DemoProperty {
+  id: string;
+  title: string;
+  category: Category;
+  transaction: "buy" | "lease" | "rent";
+  /** Total price for "buy"; monthly rent for "lease" and "rent". */
+  price: number;
+  areaSqft: number;
+  carpetSqft: number;
+  city: string;
+  locality: string;
+  address: string;
+  projectName?: string;
+  images: string[];
+  furnishing: "Bare shell" | "Warm shell" | "Fully furnished";
+  possession: "Ready to move" | "Under construction";
+  possessionDate?: string;
+  floor: string;
+  totalFloors: number;
+  parking: number;
+  ageYears: number;
+  maintenancePerSqft?: number;
+  securityDepositMonths?: number;
+  lockInMonths?: number;
+  preLeased?: { tenant: string; monthlyRent: number; roi: number; leaseYears: number; lockInYears: number };
+  amenities: string[];
+  highlights: string[];
+  description: string;
+  landmarks: Landmark[];
+  poster: Poster;
+  postedOn: string;
+  verified: boolean;
+  featured: boolean;
+  views: number;
+}
+type Property = DemoProperty;
 
 const img = (id: string) =>
   `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=70`
 
-export const IMAGE_POOL: Record<Category, string[]> = {
+const IMAGE_POOL: Record<Category, string[]> = {
   office: [
     img("1497366216548-37526070297c"),
     img("1497366811353-6870744d04b2"),
@@ -52,8 +107,6 @@ export const IMAGE_POOL: Record<Category, string[]> = {
     img("1582719478250-c89cae4dc85b"),
   ],
 }
-
-export const HERO_IMAGE = img("1486406146926-c627a92ad1ab")
 
 const posters: Record<string, Poster> = {
   sree: {
@@ -788,24 +841,6 @@ export const PROPERTIES: Property[] = [
     featured: false,
     views: 350,
   },
-]
-
-export const CITIES = [
-  { name: "Hyderabad", listings: 1240, localities: ["HITEC City", "Financial District", "Gachibowli", "Madhapur", "Jubilee Hills", "Kokapet", "Shamshabad"] },
-  { name: "Bengaluru", listings: 2180, localities: ["Outer Ring Road", "Whitefield", "MG Road", "Electronic City", "Hebbal"] },
-  { name: "Mumbai", listings: 1960, localities: ["BKC", "Lower Parel", "Andheri East", "Powai", "Bhiwandi"] },
-  { name: "Pune", listings: 890, localities: ["Hinjewadi", "Baner", "Kharadi", "Viman Nagar"] },
-  { name: "Gurugram", listings: 1120, localities: ["Cyber City", "Golf Course Road", "Sohna Road", "Udyog Vihar"] },
-  { name: "Chennai", listings: 760, localities: ["OMR", "Oragadam", "Guindy", "Ambattur"] },
-]
-
-export const TOP_LOCALITIES = [
-  { name: "HITEC City", city: "Hyderabad", avgRent: 78, growth: 9.2, image: IMAGE_POOL.office[4] },
-  { name: "Outer Ring Road", city: "Bengaluru", avgRent: 96, growth: 7.4, image: IMAGE_POOL.office[1] },
-  { name: "BKC", city: "Mumbai", avgRent: 310, growth: 5.1, image: IMAGE_POOL.office[3] },
-  { name: "Cyber City", city: "Gurugram", avgRent: 124, growth: 6.3, image: IMAGE_POOL.office[0] },
-  { name: "Hinjewadi", city: "Pune", avgRent: 68, growth: 8.1, image: IMAGE_POOL.office[2] },
-  { name: "OMR", city: "Chennai", avgRent: 64, growth: 6.8, image: IMAGE_POOL.coworking[0] },
 ]
 
 export const PROJECTS = [

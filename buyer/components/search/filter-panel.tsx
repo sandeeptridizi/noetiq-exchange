@@ -14,7 +14,14 @@ import type {
 import { cn } from "@/lib/utils"
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
-const FURNISHING: Furnishing[] = ["Bare shell", "Warm shell", "Fully furnished"]
+const FURNISHING: Furnishing[] = [
+  "Bare shell",
+  "Warm shell",
+  "Unfurnished",
+  "Semi furnished",
+  "Fully furnished",
+  "Plug & play",
+]
 const POSSESSION: Possession[] = ["Ready to move", "Under construction"]
 const POSTERS: PosterType[] = ["Owner", "Broker", "Developer"]
 

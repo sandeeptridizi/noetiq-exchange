@@ -1,25 +1,22 @@
+import { cache } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
   TbRosetteDiscountCheck,
-  TbBuilding,
   TbCalendar,
   TbCar,
   TbCheck,
   TbChevronRight,
   TbEye,
-  TbBuildingHospital,
+  TbInfoCircle,
   TbKey,
   TbStack2,
   TbLock,
   TbMapPin,
-  TbPlane,
-  TbRoute,
   TbRuler2,
   TbShieldCheck,
   TbSofa,
-  TbTrain,
   TbTrendingUp,
   TbWallet,
 } from "react-icons/tb"
@@ -43,12 +40,14 @@ import {
   pricePerSqft,
   timeAgo,
 } from "@/lib/format"
-import type { Landmark } from "@/lib/types"
 
 type Params = { params: Promise<{ id: string }> }
 
+/** One API call per request, shared by the metadata and the page. */
+const loadProperty = cache(getProperty)
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const p = await getProperty((await params).id)
+  const p = await loadProperty((await params).id)
   if (!p) return { title: "Property not found" }
   return {
     title: `${p.title} · ${formatPrice(p)}`,
@@ -56,27 +55,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   }
 }
 
-const LANDMARK_ICONS: Record<Landmark["kind"], IconType> = {
-  metro: TbTrain,
-  airport: TbPlane,
-  highway: TbRoute,
-  hub: TbBuilding,
-  hospital: TbBuildingHospital,
-  railway: TbTrain,
-}
-
 export default async function PropertyPage({ params }: Params) {
   const { id } = await params
-  const p = await getProperty(id)
+  const p = await loadProperty(id)
   if (!p) notFound()
-  const similar = await getSimilar(p)
+  const similar = await getSimilar(p.id).catch(() => [])
 
   const specs: { icon: IconType; label: string; value: string }[] = [
     { icon: TbRuler2, label: "Super built-up area", value: formatArea(p.areaSqft) },
-    { icon: TbRuler2, label: "Carpet area", value: formatArea(p.carpetSqft) },
+    { icon: TbRuler2, label: "Carpet area", value: p.carpetSqft ? formatArea(p.carpetSqft) : "—" },
     { icon: TbSofa, label: "Furnishing", value: p.furnishing },
     { icon: TbKey, label: "Possession", value: p.possessionDate ? `${p.possession} · ${formatDate(p.possessionDate, { month: "short", year: "numeric" })}` : p.possession },
-    { icon: TbStack2, label: "Floor", value: p.totalFloors ? `${p.floor} of ${p.totalFloors}` : p.floor },
+    { icon: TbStack2, label: "Floor", value: p.floor ? (p.totalFloors ? `${p.floor} of ${p.totalFloors}` : p.floor) : "—" },
     { icon: TbCar, label: "Parking", value: p.parking ? `${p.parking} slots` : "—" },
     { icon: TbCalendar, label: "Property age", value: p.ageYears ? `${p.ageYears} years` : "New" },
     { icon: TbWallet, label: "Maintenance", value: p.maintenancePerSqft ? `₹${p.maintenancePerSqft}/sq.ft/mo` : "—" },
@@ -101,7 +91,7 @@ export default async function PropertyPage({ params }: Params) {
           {CATEGORY_LABELS[p.category]}
         </Link>
         <TbChevronRight className="size-3" />
-        <span className="text-foreground">{p.id}</span>
+        <span className="text-foreground">{p.code}</span>
       </nav>
 
       {/* Title row */}
@@ -138,15 +128,22 @@ export default async function PropertyPage({ params }: Params) {
         <span className="ml-auto flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1"><TbEye className="size-3.5" /> {p.views.toLocaleString("en-IN")} views</span>
           <span>Posted {timeAgo(p.postedOn)}</span>
-          <span className="font-mono">{p.id}</span>
+          <span className="font-mono">{p.code}</span>
         </span>
       </div>
+
+      {!p.available && (
+        <p className="mt-5 flex items-center gap-2 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm font-medium">
+          <TbInfoCircle className="size-4.5 shrink-0" />
+          This property is no longer available. Browse similar options below.
+        </p>
+      )}
 
       <div className="mt-6">
         <Gallery images={p.images} title={p.title} />
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           {/* Key facts strip */}
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-4">
@@ -165,7 +162,7 @@ export default async function PropertyPage({ params }: Params) {
 
           {p.preLeased && (
             <Panel title="Investment snapshot">
-              <div className="grid gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <Stat label="Rental yield" value={`${p.preLeased.roi}%`} accent />
                 <Stat label="Monthly rent" value={formatINR(p.preLeased.monthlyRent)} />
                 <Stat label="Lease term" value={`${p.preLeased.leaseYears} years`} />
@@ -179,7 +176,7 @@ export default async function PropertyPage({ params }: Params) {
           )}
 
           <Panel title="Property overview">
-            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
               {specs.map((s) => (
                 <div key={s.label} className="flex items-start gap-3">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
@@ -194,8 +191,9 @@ export default async function PropertyPage({ params }: Params) {
             </dl>
           </Panel>
 
+          {p.highlights.length > 0 && (
           <Panel title="Highlights">
-            <ul className="grid gap-3 sm:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {p.highlights.map((h) => (
                 <li key={h} className="rounded-xl border border-brand/20 bg-brand-soft p-4 text-sm font-semibold">
                   {h}
@@ -203,6 +201,7 @@ export default async function PropertyPage({ params }: Params) {
               ))}
             </ul>
           </Panel>
+          )}
 
           <Panel title="About this property">
             <p className="leading-relaxed text-muted-foreground">{p.description}</p>
@@ -214,6 +213,7 @@ export default async function PropertyPage({ params }: Params) {
             )}
           </Panel>
 
+          {p.amenities.length > 0 && (
           <Panel title="Amenities">
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {p.amenities.map((a) => (
@@ -226,9 +226,10 @@ export default async function PropertyPage({ params }: Params) {
               ))}
             </ul>
           </Panel>
+          )}
 
-          <Panel title="Location & connectivity">
-            <div className="grid gap-5 md:grid-cols-[1fr_16rem]">
+          <Panel title="Location">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_16rem]">
               <div className="relative flex min-h-48 items-center justify-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_30%,var(--secondary),var(--muted))]">
                 <svg className="absolute inset-0 size-full opacity-40" aria-hidden>
                   <defs>
@@ -248,18 +249,20 @@ export default async function PropertyPage({ params }: Params) {
                   </span>
                 </div>
               </div>
-              <ul className="space-y-2">
-                {p.landmarks.map((l) => {
-                  const Icon = LANDMARK_ICONS[l.kind]
-                  return (
-                    <li key={l.label} className="flex items-center gap-3 rounded-xl border p-3">
-                      <Icon className="size-4 shrink-0 text-primary dark:text-foreground" />
-                      <span className="flex-1 text-sm">{l.label}</span>
-                      <span className="text-xs font-semibold text-muted-foreground">{l.distance}</span>
-                    </li>
-                  )
-                })}
-              </ul>
+              <dl className="space-y-2">
+                {[
+                  { label: "Address", value: p.address },
+                  { label: "Landmark", value: p.landmark },
+                  { label: "Locality", value: `${p.locality}, ${p.city}` },
+                ]
+                  .filter((row) => row.value)
+                  .map((row) => (
+                    <div key={row.label} className="rounded-xl border p-3">
+                      <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                      <dd className="mt-0.5 text-sm font-medium">{row.value}</dd>
+                    </div>
+                  ))}
+              </dl>
             </div>
           </Panel>
         </div>
@@ -289,7 +292,7 @@ export default async function PropertyPage({ params }: Params) {
                   <dt className="text-muted-foreground">Listings</dt>
                 </div>
                 <div>
-                  <dd className="text-base font-bold">{p.poster.responseRate}%</dd>
+                  <dd className="text-base font-bold">{p.poster.responseRate == null ? "New" : `${p.poster.responseRate}%`}</dd>
                   <dt className="text-muted-foreground">Response</dt>
                 </div>
                 <div>
@@ -297,10 +300,18 @@ export default async function PropertyPage({ params }: Params) {
                   <dt className="text-muted-foreground">Since</dt>
                 </div>
               </dl>
-              <h2 className="mb-3 font-bold">Contact {p.poster.type.toLowerCase()}</h2>
-              <EnquiryForm property={p} />
+              {p.available ? (
+                <>
+                  <h2 className="mb-3 font-bold">Contact {p.poster.type.toLowerCase()}</h2>
+                  <EnquiryForm property={p} />
+                </>
+              ) : (
+                <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
+                  This listing is closed to new enquiries.
+                </p>
+              )}
             </div>
-            <SiteVisitButton property={p} className="bg-card" />
+            {p.available && <SiteVisitButton property={p} className="bg-card" />}
           </div>
         </aside>
       </div>
@@ -308,7 +319,7 @@ export default async function PropertyPage({ params }: Params) {
       {similar.length > 0 && (
         <section className="pt-16">
           <SectionHeading title="Similar properties" description={`More ${CATEGORY_LABELS[p.category].toLowerCase()} options you might like`} href={`/search?type=${p.category}`} />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {similar.map((s) => (
               <PropertyCard key={s.id} property={s} />
             ))}

@@ -11,6 +11,7 @@
     "postinstall": "pnpm contract:emit",
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx src/scripts/seed.ts",
+    "db:seed:demo": "tsx src/scripts/seed-demo.ts",
     "listing:review": "tsx src/scripts/review-listing.ts"
   },
   "keywords": [],

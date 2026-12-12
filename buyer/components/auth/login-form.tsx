@@ -9,29 +9,9 @@ import { isValidPhone, OtpStep } from "@/components/auth/otp-step"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
+import { ApiError, errorMessage } from "@/lib/http"
 import { buyer } from "@/lib/store"
-import type { BuyerUser } from "@/lib/types"
 import { cn } from "@/lib/utils"
-
-export function demoUser(patch: Partial<BuyerUser> = {}): BuyerUser {
-  return {
-    id: "B-1024",
-    name: "Aarav Mehta",
-    email: "aarav.mehta@example.com",
-    phone: "9876543210",
-    city: "Hyderabad",
-    buyerType: "Corporate",
-    company: "Northwind Technologies",
-    interests: ["office", "coworking"],
-    budgetMin: 5_00_000,
-    budgetMax: 15_00_000,
-    notifyEmail: true,
-    notifySms: true,
-    notifyWhatsapp: false,
-    joinedAt: new Date().toISOString(),
-    ...patch,
-  }
-}
 
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter()
@@ -41,16 +21,54 @@ export function LoginForm({ next }: { next: string }) {
   const [password, setPassword] = useState("")
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
   const [step, setStep] = useState<"form" | "otp">("form")
+  const [devCode, setDevCode] = useState<string>()
 
-  function finish(patch: Partial<BuyerUser>) {
-    buyer.login(demoUser(patch))
+  function welcome() {
     toast.add({ title: "Welcome back!", type: "success", timeout: 2500 })
     router.push(next)
   }
 
+  async function sendCode() {
+    setDevCode(await buyer.requestOtp(phone, "login"))
+  }
+
+  /** Runs a form submission, showing the server's message if it fails. */
+  async function submit(action: () => Promise<void>) {
+    setBusy(true)
+    setError("")
+    try {
+      await action()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (step === "otp") {
-    return <OtpStep phone={phone} onBack={() => setStep("form")} onVerified={() => finish({ phone })} />
+    return (
+      <OtpStep
+        phone={phone}
+        devCode={devCode}
+        onBack={() => setStep("form")}
+        onResend={sendCode}
+        onVerify={async (code) => {
+          try {
+            await buyer.loginWithOtp(phone, code)
+          } catch (e) {
+            // The number is verified but has no account yet: carry it into sign-up.
+            if (e instanceof ApiError && e.code === "NO_ACCOUNT") {
+              toast.add({ title: "No account uses this number yet", description: "Create one to continue.", type: "info" })
+              return router.push(`/register?phone=${phone}&next=${encodeURIComponent(next)}`)
+            }
+            throw e
+          }
+          welcome()
+        }}
+      />
+    )
   }
 
   return (
@@ -80,7 +98,10 @@ export function LoginForm({ next }: { next: string }) {
           onSubmit={(e) => {
             e.preventDefault()
             if (!isValidPhone(phone)) return setError("Enter a valid 10-digit Indian mobile number")
-            setStep("otp")
+            void submit(async () => {
+              await sendCode()
+              setStep("otp")
+            })
           }}
           className="mt-6 space-y-4"
         >
@@ -105,7 +126,7 @@ export function LoginForm({ next }: { next: string }) {
             </div>
             {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
           </div>
-          <Button type="submit" size="lg" className="h-11 w-full">Send OTP</Button>
+          <Button type="submit" size="lg" className="h-11 w-full" disabled={busy}>{busy ? "Sending…" : "Send OTP"}</Button>
         </form>
       ) : (
         <form
@@ -113,8 +134,11 @@ export function LoginForm({ next }: { next: string }) {
           onSubmit={(e) => {
             e.preventDefault()
             if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email")
-            if (password.length < 8) return setError("Password must be at least 8 characters")
-            finish({ email })
+            if (!password) return setError("Enter your password")
+            void submit(async () => {
+              await buyer.loginWithPassword(email, password)
+              welcome()
+            })
           }}
           className="mt-6 space-y-4"
         >
@@ -137,7 +161,7 @@ export function LoginForm({ next }: { next: string }) {
             </div>
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" size="lg" className="h-11 w-full">Log in</Button>
+          <Button type="submit" size="lg" className="h-11 w-full" disabled={busy}>{busy ? "Logging in…" : "Log in"}</Button>
         </form>
       )}
 

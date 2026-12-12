@@ -2,33 +2,14 @@ import { Router } from "express";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { iso } from "../../lib/format.js";
+import { notifyBuyer } from "../../lib/notify.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { sellerOf } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
 import { logActivity, ownedLead, setLeadStatus } from "../leads/service.js";
+import { describeVisitTime, slot, toDateAndSlot, toInstant } from "./time.js";
 
 export const visitRouter = Router();
-
-// Dates and slots are India Standard Time.
-const IST_OFFSET_MS = 330 * 60_000;
-const slot = z.string().regex(/^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/, "Choose a time slot.");
-
-function toInstant(date: string, time: string) {
-  const [clock = "", half] = time.split(" ");
-  const [hour = 0, minute = 0] = clock.split(":").map(Number);
-  const hour24 = (hour % 12) + (half === "PM" ? 12 : 0);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return new Date(`${date}T${pad(hour24)}:${pad(minute)}:00+05:30`);
-}
-
-function toDateAndSlot(at: Date) {
-  const local = new Date(at.getTime() + IST_OFFSET_MS);
-  const hour = local.getUTCHours();
-  return {
-    date: local.toISOString().slice(0, 10),
-    slot: `${hour % 12 || 12}:${String(local.getUTCMinutes()).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`,
-  };
-}
 
 const sellerVisits = (sellerId: string) => db.orm.public.SiteVisit.where({ sellerId });
 type VisitRow = NonNullable<Awaited<ReturnType<ReturnType<typeof sellerVisits>["first"]>>>;
@@ -85,6 +66,14 @@ visitRouter.post("/", async (req, res) => {
   });
   if (lead.status !== "site_visit_scheduled") await setLeadStatus(sellerId, lead.id, "site_visit_scheduled");
   await logActivity(sellerId, lead.id, "site_visit", `Site visit scheduled for ${body.date}, ${body.slot}`);
+  if (lead.buyerId) {
+    await notifyBuyer(lead.buyerId, {
+      kind: "visit",
+      title: "Site visit scheduled",
+      body: `The seller has scheduled a visit for ${describeVisitTime(at)}.`,
+      href: "/dashboard/site-visits",
+    });
+  }
   res.status(201).json(toVisit(created));
 });
 
@@ -123,6 +112,16 @@ visitRouter.patch("/:id", async (req, res) => {
     const label = body.status.replace("_", " ");
     const when = scheduledAt ? ` · ${body.date} ${body.slot}` : "";
     await logActivity(sellerId, visit.leadId, "site_visit", `Site visit ${label}${when}`);
+  }
+  if (visit.buyerId && body.status !== "no_show") {
+    const at = describeVisitTime(updated.scheduledAt ?? updated.preferredAt);
+    const message = {
+      confirmed: ["Site visit confirmed", `The seller confirmed your visit for ${at}.`],
+      rescheduled: ["Site visit rescheduled", `The seller moved your visit to ${at}.`],
+      completed: ["Site visit completed", "Thanks for visiting. Send the seller an enquiry if you'd like to take it forward."],
+      cancelled: ["Site visit cancelled", `The seller cancelled the visit planned for ${at}.`],
+    }[body.status];
+    await notifyBuyer(visit.buyerId, { kind: "visit", title: message[0]!, body: message[1]!, href: "/dashboard/site-visits" });
   }
   res.json(toVisit(updated));
 });

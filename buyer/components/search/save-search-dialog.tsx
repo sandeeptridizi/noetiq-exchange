@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
 import { describeFilters } from "@/lib/api"
+import { errorMessage } from "@/lib/http"
 import { buyer, useBuyer } from "@/lib/store"
 import type { SearchFilters } from "@/lib/types"
 
@@ -23,6 +24,25 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
   const { user } = useBuyer()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    if (!name.trim() || saving) return
+    setSaving(true)
+    try {
+      await buyer.saveSearch(name.trim(), filters)
+      setOpen(false)
+      toast.add({
+        title: "Search saved",
+        description: "Manage alerts from Saved searches in your dashboard.",
+        type: "success",
+      })
+    } catch (error) {
+      toast.add({ title: "Couldn't save this search", description: errorMessage(error), type: "error" })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <>
@@ -52,14 +72,7 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
               id="save-search"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!name.trim()) return
-                buyer.saveSearch(name.trim(), filters)
-                setOpen(false)
-                toast.add({
-                  title: "Search saved",
-                  description: "Manage alerts from Saved searches in your dashboard.",
-                  type: "success",
-                })
+                void save()
               }}
               className="space-y-2"
             >
@@ -75,8 +88,8 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
           )}
           <DialogFooter>
             {user ? (
-              <Button type="submit" form="save-search">
-                Save search
+              <Button type="submit" form="save-search" disabled={saving || !name.trim()}>
+                {saving ? "Saving…" : "Save search"}
               </Button>
             ) : (
               <Link

@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -16,7 +17,7 @@ import {
 import type { IconType } from "react-icons"
 
 import { initials } from "@/lib/format"
-import { useBuyer, useHydrated } from "@/lib/store"
+import { buyer, useBuyer, useHydrated } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 type NavItem = { href: string; label: string; icon: IconType; count?: number }
@@ -26,13 +27,37 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const s = useBuyer()
   const hydrated = useHydrated()
 
-  if (!hydrated) {
+  // Opening the dashboard re-reads the account, so seller replies and visit
+  // confirmations show without a page reload. (A no-op while still signing in.)
+  useEffect(() => {
+    buyer.refresh().catch(() => {})
+  }, [])
+
+  // On phones the nav is a strip that scrolls sideways: keep the current page's
+  // tab in view. (A no-op on desktop, where it is a column.) The count badges
+  // arrive after the account loads and push tabs along, hence `badges`.
+  const navRef = useRef<HTMLElement>(null)
+  const ready = hydrated && s.status === "ready" && !!s.user
+  const badges = [s.shortlist, s.compare, s.savedSearches, s.enquiries, s.visits, s.notifications]
+    .map((list) => list.length)
+    .join()
+  useEffect(() => {
+    const nav = navRef.current
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!nav || !active) return
+    const strip = nav.getBoundingClientRect()
+    const tab = active.getBoundingClientRect()
+    if (tab.left >= strip.left + 8 && tab.right <= strip.right - 8) return // already in view
+    nav.scrollLeft += tab.left - strip.left - (nav.clientWidth - tab.width) / 2
+  }, [pathname, ready, badges])
+
+  if (!hydrated || s.status === "loading") {
     return (
-      <div className="container-page grid gap-8 py-8 lg:grid-cols-[16rem_1fr]">
+      <div className="container-page grid grid-cols-1 gap-8 py-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <div className="hidden h-96 animate-pulse rounded-2xl bg-muted lg:block" />
         <div className="space-y-4">
           <div className="h-8 w-64 animate-pulse rounded-lg bg-muted" />
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
               <div key={i} className="h-28 animate-pulse rounded-2xl bg-muted" />
             ))}
@@ -81,8 +106,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href))
 
   return (
-    <div className="container-page grid gap-8 py-8 lg:grid-cols-[16rem_1fr]">
-      <aside className="lg:sticky lg:top-24 lg:self-start">
+    <div className="container-page grid grid-cols-1 gap-8 py-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      {/* min-w-0 lets the tab strip scroll inside the page instead of widening it. */}
+      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
         <div className="hidden items-center gap-3 rounded-2xl border bg-card p-4 lg:flex">
           <span className="flex size-11 items-center justify-center rounded-full bg-brand font-bold text-white">
             {initials(s.user.name)}
@@ -92,11 +118,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-muted-foreground">{s.user.buyerType} · {s.user.city}</p>
           </div>
         </div>
-        <nav className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:mt-3 lg:flex-col lg:px-0">
+        <nav
+          ref={navRef}
+          aria-label="Dashboard"
+          className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:mt-3 lg:flex-col lg:px-0"
+        >
           {nav.map((item) => (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive(item.href) ? "page" : undefined}
               className={cn(
                 "flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors",
                 isActive(item.href)

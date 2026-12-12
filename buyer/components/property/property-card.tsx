@@ -160,24 +160,25 @@ export function PropertyListItem({ property: p }: { property: Property }) {
           </div>
         </div>
 
+        {/* Values wrap rather than truncate, so "Fully furnished" stays readable on a phone. */}
         <dl className="grid grid-cols-3 divide-x rounded-xl border bg-muted/40 text-sm">
-          <div className="px-3 py-2">
+          <div className="min-w-0 px-2 py-2 sm:px-3">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
               <TbRuler2 className="size-3" /> Super area
             </dt>
-            <dd className="font-semibold">{formatArea(p.areaSqft)}</dd>
+            <dd className="leading-snug font-semibold">{formatArea(p.areaSqft)}</dd>
           </div>
-          <div className="px-3 py-2">
+          <div className="min-w-0 px-2 py-2 sm:px-3">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
               <TbSofa className="size-3" /> Furnishing
             </dt>
-            <dd className="truncate font-semibold">{p.furnishing}</dd>
+            <dd className="leading-snug font-semibold">{p.furnishing}</dd>
           </div>
-          <div className="px-3 py-2">
+          <div className="min-w-0 px-2 py-2 sm:px-3">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
               <TbKey className="size-3" /> Status
             </dt>
-            <dd className="truncate font-semibold">{p.possession}</dd>
+            <dd className="leading-snug font-semibold">{p.possession}</dd>
           </div>
         </dl>
 

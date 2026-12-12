@@ -6,6 +6,7 @@ import { TbCircleCheck, TbSend } from "react-icons/tb"
 
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { errorMessage } from "@/lib/http"
 import { buyer, useBuyer } from "@/lib/store"
 import type { Enquiry, Property } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -17,11 +18,13 @@ export function EnquiryForm({ property }: { property: Property }) {
   const [sent, setSent] = useState<Enquiry | null>(null)
   const [purpose, setPurpose] = useState<Enquiry["purpose"]>(property.preLeased ? "Investment" : "Self use")
   const [errors, setErrors] = useState<Errors>({})
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const [form, setForm] = useState<{ name: string | null; phone: string | null; email: string | null; message: string }>({
     name: null,
     phone: null,
     email: null,
-    message: `Hi, I'm interested in "${property.title}" (${property.id}). Please share more details.`,
+    message: `Hi, I'm interested in "${property.title}" (${property.code}). Please share more details.`,
   })
   // Prefill from the profile without overwriting what the buyer typed.
   const values = {
@@ -40,13 +43,37 @@ export function EnquiryForm({ property }: { property: Property }) {
     return e
   }
 
+  async function submit() {
+    const errs = validate()
+    setErrors(errs)
+    if (Object.keys(errs).length || sending) return
+    setSending(true)
+    setFailure(null)
+    try {
+      setSent(
+        await buyer.sendEnquiry({
+          propertyId: property.id,
+          name: values.name.trim(),
+          phone: values.phone.replace(/\D/g, "").slice(-10),
+          email: values.email.trim(),
+          message: values.message.trim(),
+          purpose,
+        })
+      )
+    } catch (error) {
+      setFailure(errorMessage(error))
+    } finally {
+      setSending(false)
+    }
+  }
+
   if (sent) {
     return (
       <div className="flex flex-col items-center py-4 text-center">
         <TbCircleCheck className="size-12 text-success" />
         <h3 className="mt-3 font-bold">Enquiry sent</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Reference <span className="font-mono font-semibold text-foreground">{sent.id}</span>.{" "}
+          Reference <span className="font-mono font-semibold text-foreground">{sent.code}</span>.{" "}
           {property.poster.company ?? property.poster.name} usually responds within 24 hours.
         </p>
         {user ? (
@@ -67,10 +94,7 @@ export function EnquiryForm({ property }: { property: Property }) {
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        const errs = validate()
-        setErrors(errs)
-        if (Object.keys(errs).length) return
-        setSent(buyer.sendEnquiry({ propertyId: property.id, message: values.message.trim(), purpose }))
+        void submit()
       }}
       className="space-y-3"
     >
@@ -101,8 +125,13 @@ export function EnquiryForm({ property }: { property: Property }) {
       <Field error={errors.message}>
         <Textarea rows={3} value={values.message} aria-invalid={!!errors.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
       </Field>
-      <button type="submit" className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand font-semibold text-brand-foreground shadow-md shadow-brand/20 transition hover:bg-brand/90 active:scale-[0.99]">
-        <TbSend className="size-4" /> Send enquiry
+      {failure && (
+        <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {failure}
+        </p>
+      )}
+      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand font-semibold text-brand-foreground shadow-md shadow-brand/20 transition hover:bg-brand/90 active:scale-[0.99] disabled:opacity-70">
+        <TbSend className="size-4" /> {sending ? "Sending…" : "Send enquiry"}
       </button>
       <p className="text-center text-[0.7rem] text-muted-foreground">
         By sending, you agree to be contacted by the seller and NOETIQ Exchange about this property.

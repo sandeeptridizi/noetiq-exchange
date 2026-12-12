@@ -5,21 +5,29 @@ import { TbArrowLeft } from "react-icons/tb"
 
 import { Button } from "@/components/ui/button"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
+import { errorMessage } from "@/lib/http"
 
-export const DEMO_OTP = "123456"
-
-/** Second step of OTP auth: POST /auth/otp/verify in the real backend. */
+/**
+ * Second step of OTP auth. `onVerify` submits the code (it rejects with the
+ * server's message when the code is wrong); `onResend` asks for a new one.
+ */
 export function OtpStep({
   phone,
+  devCode,
   onBack,
-  onVerified,
+  onVerify,
+  onResend,
 }: {
   phone: string
+  /** Development only: the API returns the code because no SMS provider is connected. */
+  devCode?: string
   onBack: () => void
-  onVerified: () => void
+  onVerify: (code: string) => Promise<void>
+  onResend: () => Promise<void>
 }) {
   const [code, setCode] = useState("")
   const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
   const [seconds, setSeconds] = useState(30)
 
   useEffect(() => {
@@ -28,11 +36,25 @@ export function OtpStep({
     return () => clearTimeout(t)
   }, [seconds])
 
-  function verify(value: string) {
-    if (value === DEMO_OTP) {
-      onVerified()
-    } else {
-      setError("That code doesn't match. Try again.")
+  async function verify(value: string) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await onVerify(value)
+    } catch (e) {
+      setError(errorMessage(e))
+      setCode("")
+      setBusy(false)
+    }
+  }
+
+  async function resend() {
+    setError("")
+    try {
+      await onResend()
+      setSeconds(30)
+    } catch (e) {
+      setError(errorMessage(e))
     }
   }
 
@@ -49,7 +71,7 @@ export function OtpStep({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          verify(code)
+          void verify(code)
         }}
         className="mt-8 space-y-5"
       >
@@ -57,10 +79,11 @@ export function OtpStep({
           maxLength={6}
           value={code}
           autoFocus
+          disabled={busy}
           onChange={(v) => {
             setCode(v)
             setError("")
-            if (v.length === 6) verify(v)
+            if (v.length === 6) void verify(v)
           }}
         >
           <InputOTPGroup className="w-full justify-between gap-2">
@@ -69,18 +92,20 @@ export function OtpStep({
             ))}
           </InputOTPGroup>
         </InputOTP>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs">
-          Demo mode: use code <span className="font-mono font-bold">{DEMO_OTP}</span>
-        </p>
-        <Button type="submit" size="lg" className="h-11 w-full" disabled={code.length < 6}>
-          Verify & continue
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {devCode && (
+          <p className="rounded-xl bg-warning-soft px-3 py-2 text-xs">
+            Development mode (no SMS is sent): your code is <span className="font-mono font-bold">{devCode}</span>
+          </p>
+        )}
+        <Button type="submit" size="lg" className="h-11 w-full" disabled={code.length < 6 || busy}>
+          {busy ? "Verifying…" : "Verify & continue"}
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           {seconds > 0 ? (
             <>Resend code in 0:{String(seconds).padStart(2, "0")}</>
           ) : (
-            <button type="button" onClick={() => setSeconds(30)} className="font-semibold text-primary hover:underline dark:text-foreground">
+            <button type="button" onClick={resend} className="font-semibold text-primary hover:underline dark:text-foreground">
               Resend code
             </button>
           )}

@@ -10,10 +10,28 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
 import { CATEGORY_LABELS, formatDate, formatINR, initials } from "@/lib/format"
-import { CITIES } from "@/lib/mock-data"
+import { errorMessage } from "@/lib/http"
+import { useMeta } from "@/lib/meta"
 import { buyer, useBuyer } from "@/lib/store"
 import type { BuyerUser, Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
+
+/** What this page edits; the rest of the profile (phone, joined date…) is read-only. */
+const EDITABLE = [
+  "name",
+  "email",
+  "city",
+  "buyerType",
+  "company",
+  "interests",
+  "budgetMin",
+  "budgetMax",
+  "notifyEmail",
+  "notifySms",
+  "notifyWhatsapp",
+] as const satisfies readonly (keyof BuyerUser)[]
+
+const editable = (u: BuyerUser) => JSON.stringify(EDITABLE.map((k) => u[k] ?? null))
 
 const BUDGETS = [2_00_000, 5_00_000, 10_00_000, 25_00_000, 1_00_00_000, 5_00_00_000, 10_00_00_000, 25_00_00_000, 50_00_00_000]
 
@@ -28,19 +46,50 @@ function ProfileForm({ user }: { user: BuyerUser }) {
   const [draft, setDraft] = useState<BuyerUser>(user)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" })
-  const dirty = JSON.stringify(draft) !== JSON.stringify(user)
+  const [saving, setSaving] = useState(false)
+  const [changingPw, setChangingPw] = useState(false)
+  const { cities } = useMeta()
+  // The buyer's own city stays selectable even if it has no listings yet.
+  const cityNames = [...new Set([...cities.map((c) => c.name), user.city].filter(Boolean))]
+  const dirty = editable(draft) !== editable(user)
   const set = <K extends keyof BuyerUser>(k: K, v: BuyerUser[K]) => setDraft((d) => ({ ...d, [k]: v }))
 
-  function save() {
+  async function save() {
     const e: Record<string, string> = {}
     if (draft.name.trim().length < 2) e.name = "Enter your full name"
     if (!/^\S+@\S+\.\S+$/.test(draft.email)) e.email = "Enter a valid email"
-    if (!/^[6-9]\d{9}$/.test(draft.phone)) e.phone = "Enter a valid 10-digit mobile number"
     if (draft.budgetMin && draft.budgetMax && draft.budgetMin > draft.budgetMax) e.budget = "Minimum budget is above maximum"
     setErrors(e)
-    if (Object.keys(e).length) return
-    buyer.updateProfile({ ...draft, name: draft.name.trim() })
-    toast.add({ title: "Profile updated", type: "success", timeout: 2500 })
+    if (Object.keys(e).length || saving) return
+    setSaving(true)
+    try {
+      setDraft(await buyer.updateProfile({ ...draft, name: draft.name.trim(), email: draft.email.trim() }))
+      toast.add({ title: "Profile updated", type: "success", timeout: 2500 })
+    } catch (error) {
+      toast.add({ title: "Couldn't save your profile", description: errorMessage(error), type: "error" })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function changePassword() {
+    if (pw.next.length < 8) return toast.add({ title: "Password must be at least 8 characters", type: "error" })
+    if (pw.next !== pw.confirm) return toast.add({ title: "Passwords don't match", type: "error" })
+    if (changingPw) return
+    setChangingPw(true)
+    try {
+      await buyer.changePassword(user.hasPassword ? pw.current : undefined, pw.next)
+      setPw({ current: "", next: "", confirm: "" })
+      toast.add({
+        title: user.hasPassword ? "Password updated" : "Password set",
+        description: "Your other devices have been signed out.",
+        type: "success",
+      })
+    } catch (error) {
+      toast.add({ title: "Couldn't update your password", description: errorMessage(error), type: "error" })
+    } finally {
+      setChangingPw(false)
+    }
   }
 
   return (
@@ -53,25 +102,25 @@ function ProfileForm({ user }: { user: BuyerUser }) {
             <span className="flex size-16 items-center justify-center rounded-full bg-brand text-xl font-bold text-white">{initials(draft.name || "?")}</span>
             <div>
               <p className="font-semibold">{draft.name || "Your name"}</p>
-              <p className="text-sm text-muted-foreground">Buyer ID {user.id}</p>
+              <p className="text-sm text-muted-foreground">{user.buyerType} · +91 {user.phone}</p>
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Full name" error={errors.name}>
               <Input value={draft.name} aria-invalid={!!errors.name} onChange={(e) => set("name", e.target.value)} className="h-11" />
             </Field>
             <Field label="Email" error={errors.email}>
               <Input type="email" value={draft.email} aria-invalid={!!errors.email} onChange={(e) => set("email", e.target.value)} className="h-11" />
             </Field>
-            <Field label="Mobile number" error={errors.phone}>
+            <Field label="Mobile number" hint="You log in with this number, so it can't be changed here.">
               <div className="flex gap-2">
                 <span className="flex h-11 items-center rounded-3xl bg-input/50 px-3 text-sm">+91</span>
-                <Input inputMode="numeric" maxLength={10} value={draft.phone} aria-invalid={!!errors.phone} onChange={(e) => set("phone", e.target.value.replace(/\D/g, ""))} className="h-11" />
+                <Input inputMode="numeric" value={user.phone} readOnly disabled className="h-11" />
               </div>
             </Field>
             <Field label="City">
               <select value={draft.city} onChange={(e) => set("city", e.target.value)} className="h-11 w-full rounded-3xl bg-input/50 px-3 text-sm outline-none">
-                {CITIES.map((c) => <option key={c.name}>{c.name}</option>)}
+                {cityNames.map((name) => <option key={name}>{name}</option>)}
               </select>
             </Field>
             <Field label="I am a">
@@ -102,7 +151,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
               </Chip>
             ))}
           </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Budget from" error={errors.budget}>
               <BudgetSelect value={draft.budgetMin} onChange={(v) => set("budgetMin", v)} />
             </Field>
@@ -139,26 +188,30 @@ function ProfileForm({ user }: { user: BuyerUser }) {
           </div>
         </Section>
 
-        <div className="sticky bottom-4 z-10 flex items-center justify-end gap-3 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur">
-          <span className="mr-auto pl-2 text-sm text-muted-foreground">{dirty ? "You have unsaved changes" : "All changes saved"}</span>
-          <Button variant="ghost" disabled={!dirty} onClick={() => { setDraft(user); setErrors({}) }}>Discard</Button>
-          <Button disabled={!dirty} onClick={save}>Save changes</Button>
+        {/* Pinned above the compare tray when that is showing. */}
+        <div className="sticky bottom-[calc(1rem+var(--compare-tray,0px))] z-10 flex items-center justify-end gap-3 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur">
+          <span className="mr-auto min-w-0 pl-2 text-xs leading-tight text-muted-foreground sm:text-sm">
+            {/* The short form keeps the bar on one row on a phone. */}
+            <span className="sm:hidden">{dirty ? "Unsaved changes" : "Saved"}</span>
+            <span className="hidden sm:inline">{dirty ? "You have unsaved changes" : "All changes saved"}</span>
+          </span>
+          <Button variant="ghost" disabled={!dirty || saving} onClick={() => { setDraft(user); setErrors({}) }}>Discard</Button>
+          <Button disabled={!dirty || saving} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</Button>
         </div>
 
         <Section title="Security" description="Manage your password and signed-in devices.">
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (pw.next.length < 8) return toast.add({ title: "Password must be at least 8 characters", type: "error" })
-              if (pw.next !== pw.confirm) return toast.add({ title: "Passwords don't match", type: "error" })
-              setPw({ current: "", next: "", confirm: "" })
-              toast.add({ title: "Password updated", type: "success" })
+              void changePassword()
             }}
-            className="grid gap-4 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-3"
           >
-            <Field label="Current password">
-              <Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className="h-11" />
-            </Field>
+            {user.hasPassword && (
+              <Field label="Current password">
+                <Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className="h-11" />
+              </Field>
+            )}
             <Field label="New password">
               <Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className="h-11" />
             </Field>
@@ -166,9 +219,14 @@ function ProfileForm({ user }: { user: BuyerUser }) {
               <Input type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className="h-11" />
             </Field>
             <div className="sm:col-span-3">
-              <Button type="submit" variant="outline" disabled={!pw.next}>
-                <TbKey /> Update password
+              <Button type="submit" variant="outline" disabled={!pw.next || changingPw || (user.hasPassword && !pw.current)}>
+                <TbKey /> {changingPw ? "Saving…" : user.hasPassword ? "Update password" : "Set a password"}
               </Button>
+              {!user.hasPassword && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Optional: a password lets you log in with your email as well as OTP.
+                </p>
+              )}
             </div>
           </form>
           <div className="mt-6 flex items-center gap-3 rounded-xl bg-muted/60 p-3">
@@ -180,8 +238,8 @@ function ProfileForm({ user }: { user: BuyerUser }) {
             <Button
               variant="destructive"
               size="sm"
-              onClick={() => {
-                buyer.logout()
+              onClick={async () => {
+                await buyer.logout()
                 router.push("/")
               }}
             >
@@ -204,12 +262,16 @@ function Section({ title, description, children }: { title: string; description?
   )
 }
 
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
       <span className="mb-1.5 block text-sm font-medium">{label}</span>
       {children}
-      {error && <span className="mt-1 block text-xs text-destructive">{error}</span>}
+      {error ? (
+        <span className="mt-1 block text-xs text-destructive">{error}</span>
+      ) : (
+        hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>
+      )}
     </div>
   )
 }

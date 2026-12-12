@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
   TbArrowRight,
@@ -15,9 +16,11 @@ import { PageTitle } from "@/components/dashboard/dashboard-shell"
 import { StatusBadge } from "@/components/dashboard/status-badge"
 import { PropertyCard } from "@/components/property/property-card"
 import { PropertyImage } from "@/components/property/property-image"
-import { filterProperties, filtersToQuery, getPropertySync } from "@/lib/api"
+import { filtersToQuery, searchProperties } from "@/lib/api"
 import { formatPrice, timeAgo } from "@/lib/format"
+import { primeProperties, useProperties } from "@/lib/properties"
 import { useBuyer } from "@/lib/store"
+import type { Property } from "@/lib/types"
 
 export default function DashboardOverview() {
   const s = useBuyer()
@@ -27,13 +30,39 @@ export default function DashboardOverview() {
     .sort((a, b) => +new Date(a.date) - +new Date(b.date))
   const newMatches = s.savedSearches.reduce((n, x) => n + x.newMatches, 0)
 
-  const recommended = filterProperties({
-    city: user.city,
-    categories: user.interests.length ? user.interests : undefined,
-  })
-    .filter((p) => !s.shortlist.includes(p.id))
-    .slice(0, 3)
-  const fallback = recommended.length ? recommended : filterProperties({}).filter((p) => !s.shortlist.includes(p.id)).slice(0, 3)
+  const recentEnquiries = s.enquiries.slice(0, 4)
+  const { byId, items: known } = useProperties([
+    ...new Set([
+      ...recentEnquiries.map((e) => e.propertyId),
+      ...(upcoming[0] ? [upcoming[0].propertyId] : []),
+      ...s.recentlyViewed,
+    ]),
+  ])
+  const viewed = s.recentlyViewed.flatMap((id) => byId(id) ?? [])
+  // `known` is only read so this re-renders when the lookups above resolve.
+  void known
+
+  // Listings matching the buyer's city and interests, or the most popular if none do.
+  const preferences = filtersToQuery({ city: user.city, categories: user.interests.length ? user.interests : undefined })
+  const [suggested, setSuggested] = useState<Property[]>([])
+  useEffect(() => {
+    let stale = false
+    const find = async () => {
+      const [city, categories] = [user.city, user.interests.length ? user.interests : undefined]
+      const matched = await searchProperties({ city, categories }, { pageSize: 9 })
+      const { items } = matched.items.length ? matched : await searchProperties({}, { pageSize: 9 })
+      if (stale) return
+      primeProperties(items)
+      setSuggested(items)
+    }
+    find().catch(() => {})
+    return () => {
+      stale = true
+    }
+    // `preferences` stands for the city and interests it is built from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferences])
+  const recommended = suggested.filter((p) => !s.shortlist.includes(p.id)).slice(0, 3)
 
   const completeness = [user.name, user.email, user.phone, user.city, user.interests.length, user.budgetMax, user.company].filter(Boolean).length
   const pct = Math.round((completeness / 7) * 100)
@@ -51,7 +80,7 @@ export default function DashboardOverview() {
         <StatCard icon={TbBookmark} label="Saved searches" value={s.savedSearches.length} href="/dashboard/saved-searches" note={newMatches ? `${newMatches} new matches` : undefined} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <section className="rounded-2xl border bg-card">
           <div className="flex items-center justify-between border-b p-5">
             <h2 className="font-bold">Recent enquiries</h2>
@@ -61,8 +90,8 @@ export default function DashboardOverview() {
             <p className="p-5 text-sm text-muted-foreground">No enquiries yet. Contact a seller from any property page.</p>
           ) : (
             <ul className="divide-y">
-              {s.enquiries.slice(0, 4).map((e) => {
-                const p = getPropertySync(e.propertyId)
+              {recentEnquiries.map((e) => {
+                const p = byId(e.propertyId)
                 if (!p) return null
                 return (
                   <li key={e.id}>
@@ -70,7 +99,7 @@ export default function DashboardOverview() {
                       <PropertyImage src={p.images[0]} alt={p.title} className="size-14 shrink-0 rounded-xl" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold">{p.title}</p>
-                        <p className="truncate text-sm text-muted-foreground">{e.reply ? `↳ ${e.reply.message}` : e.message}</p>
+                        <p className="truncate text-sm text-muted-foreground">{e.message}</p>
                       </div>
                       <div className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
                         <StatusBadge status={e.status} />
@@ -90,7 +119,7 @@ export default function DashboardOverview() {
             {upcoming[0] ? (
               (() => {
                 const v = upcoming[0]
-                const p = getPropertySync(v.propertyId)
+                const p = byId(v.propertyId)
                 const d = new Date(v.date)
                 return (
                   <Link href="/dashboard/site-visits" className="mt-4 flex gap-4">
@@ -138,24 +167,30 @@ export default function DashboardOverview() {
             <TbSparkles className="size-5 text-brand" /> Recommended for you
           </h2>
           <Link
-            href={`/search?${filtersToQuery({ city: user.city, categories: user.interests.length ? user.interests : undefined })}`}
+            href={`/search?${preferences}`}
             className="text-sm font-semibold text-primary dark:text-foreground"
           >
             See more
           </Link>
         </div>
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {fallback.map((p) => (
-            <PropertyCard key={p.id} property={p} />
-          ))}
-        </div>
+        {recommended.length > 0 ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {recommended.map((p) => (
+              <PropertyCard key={p.id} property={p} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed bg-card p-6 text-sm text-muted-foreground">
+            No recommendations right now. New listings that match your preferences will show up here.
+          </p>
+        )}
       </section>
 
-      {s.recentlyViewed.length > 0 && (
+      {viewed.length > 0 && (
         <section>
           <h2 className="mb-4 text-lg font-bold">Recently viewed</h2>
           <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
-            {s.recentlyViewed.map(getPropertySync).filter((p) => p != null).map((p) => (
+            {viewed.map((p) => (
               <Link key={p.id} href={`/property/${p.id}`} className="w-56 shrink-0 overflow-hidden rounded-2xl border bg-card hover:shadow-md">
                 <PropertyImage src={p.images[0]} alt={p.title} className="aspect-video w-full" />
                 <div className="p-3">

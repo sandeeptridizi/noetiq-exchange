@@ -19,9 +19,10 @@ import { HeroSearch } from "@/components/search/hero-search"
 import { CategoryShowcase } from "@/components/site/category-showcase"
 import { ContinueBrowsing } from "@/components/site/continue-browsing"
 import { SectionHeading } from "@/components/site/section-heading"
-import { filterProperties, getInvestments, getRecent } from "@/lib/api"
+import { EMPTY_META, getMeta, searchProperties } from "@/lib/api"
 import { formatINR, formatPrice } from "@/lib/format"
-import { HERO_IMAGE, PROJECTS, TOP_LOCALITIES } from "@/lib/mock-data"
+import { HERO_IMAGE, TOP_LOCALITIES } from "@/lib/site-content"
+import type { Property, SearchFilters } from "@/lib/types"
 
 const STATS = [
   { value: "12,400+", label: "Verified listings" },
@@ -30,10 +31,24 @@ const STATS = [
   { value: "₹4,200 Cr", label: "Deals enquired" },
 ]
 
+/** A home-page shelf; empty (and so hidden) rather than an error page if the API is down. */
+async function shelf(filters: SearchFilters, pageSize: number): Promise<Property[]> {
+  try {
+    return (await searchProperties(filters, { pageSize, revalidate: 60 })).items
+  } catch {
+    return []
+  }
+}
+
 export default async function HomePage() {
-  const [investments, recent] = await Promise.all([getInvestments(), getRecent(4)])
-  // Featured first, topped up with the most viewed so the grid is always full.
-  const featured = filterProperties({}).slice(0, 8)
+  const [featured, investments, recent, meta] = await Promise.all([
+    // Relevance puts promoted listings first, then tops up with the most viewed.
+    shelf({}, 8),
+    shelf({ preLeasedOnly: true }, 4),
+    shelf({ sort: "newest" }, 4),
+    getMeta().catch(() => EMPTY_META),
+  ])
+  const projects = meta.projects.slice(0, 3)
 
   return (
     <>
@@ -89,6 +104,7 @@ export default async function HomePage() {
       </section>
 
       {/* Featured */}
+      {featured.length > 0 && (
       <section className="container-page pt-20">
         <SectionHeading
           eyebrow="Handpicked"
@@ -96,14 +112,17 @@ export default async function HomePage() {
           description="Premium, verified listings from trusted developers and brokers."
           href="/search"
         />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {featured.map((p) => (
             <PropertyCard key={p.id} property={p} />
           ))}
         </div>
       </section>
 
+      )}
+
       {/* Investments */}
+      {investments.length > 0 && (
       <section className="mt-20 bg-navy py-20 text-white">
         <div className="container-page">
           <SectionHeading
@@ -114,7 +133,7 @@ export default async function HomePage() {
             href="/search?preLeased=1"
             linkLabel="All investments"
           />
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {investments.map((p) => (
               <Link
                 key={p.id}
@@ -162,6 +181,8 @@ export default async function HomePage() {
         </div>
       </section>
 
+      )}
+
       {/* Localities */}
       <section className="container-page pt-20">
         <SectionHeading
@@ -169,7 +190,7 @@ export default async function HomePage() {
           title="Top commercial localities"
           description="Average office rents and year-on-year growth across India's busiest business districts."
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {TOP_LOCALITIES.map((l) => (
             <Link
               key={l.name}
@@ -199,17 +220,18 @@ export default async function HomePage() {
       </section>
 
       {/* Projects */}
+      {projects.length > 0 && (
       <section id="projects" className="container-page scroll-mt-24 pt-20">
         <SectionHeading
           eyebrow="New & upcoming"
           title="Commercial projects by top developers"
           description="Business parks and towers with units from 800 to 50,000 sq.ft."
         />
-        <div className="grid gap-5 md:grid-cols-3">
-          {PROJECTS.map((p) => (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          {projects.map((p) => (
             <Link
               key={p.id}
-              href={`/search?q=${encodeURIComponent(p.q)}`}
+              href={`/search?city=${encodeURIComponent(p.city)}&q=${encodeURIComponent(p.name)}`}
               className="group overflow-hidden rounded-2xl border bg-card transition-shadow hover:shadow-xl hover:shadow-primary/5"
             >
               <div className="relative aspect-[16/10] overflow-hidden">
@@ -219,7 +241,7 @@ export default async function HomePage() {
                   className="size-full transition-transform duration-500 group-hover:scale-105"
                 />
                 <span className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[0.7rem] font-semibold text-primary">
-                  {p.status}
+                  {p.stage}
                 </span>
               </div>
               <div className="p-5">
@@ -228,11 +250,19 @@ export default async function HomePage() {
                   <TbRosetteDiscountCheck className="size-3.5 text-success" />
                 </p>
                 <h3 className="mt-1 text-lg font-bold">{p.name}</h3>
-                <p className="text-sm text-muted-foreground">{p.locality}</p>
-                <p className="mt-3 text-sm">{p.units}</p>
+                <p className="text-sm text-muted-foreground">
+                  {p.locality}, {p.city}
+                </p>
+                {p.units && <p className="mt-3 text-sm">{p.units}</p>}
                 <div className="mt-4 flex items-center justify-between border-t pt-4">
                   <span className="text-sm text-muted-foreground">
-                    Starting <span className="text-base font-bold text-foreground">{formatINR(p.priceFrom)}</span>
+                    {p.priceFrom ? (
+                      <>
+                        Starting <span className="text-base font-bold text-foreground">{formatINR(p.priceFrom)}</span>
+                      </>
+                    ) : (
+                      "Price on request"
+                    )}
                   </span>
                   <TbArrowRight className="size-4 text-primary transition-transform group-hover:translate-x-1 dark:text-foreground" />
                 </div>
@@ -242,19 +272,24 @@ export default async function HomePage() {
         </div>
       </section>
 
+      )}
+
       {/* Fresh listings */}
+      {recent.length > 0 && (
       <section className="container-page pt-20">
         <SectionHeading
           eyebrow="Just listed"
           title="Fresh on NOETIQ Exchange"
           href="/search?sort=newest"
         />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {recent.map((p) => (
             <PropertyCard key={p.id} property={p} />
           ))}
         </div>
       </section>
+
+      )}
 
       {/* How it works */}
       <section className="container-page pt-20">
@@ -263,7 +298,7 @@ export default async function HomePage() {
           title="From search to site visit in four steps"
           className="justify-center text-center [&>div]:mx-auto"
         />
-        <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { icon: TbSearch, title: "Search & filter", body: "Filter by type, budget, area, furnishing, possession and who posted it." },
             { icon: TbGitCompare, title: "Shortlist & compare", body: "Save favourites and compare up to four properties side by side." },
@@ -286,7 +321,7 @@ export default async function HomePage() {
 
       {/* CTA */}
       <section className="container-page pt-20">
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="relative overflow-hidden rounded-3xl bg-primary p-8 text-primary-foreground sm:p-10">
             <div className="absolute -right-10 -bottom-10 size-48 rounded-full bg-white/10" />
             <TbBellRinging className="size-8 text-brand" />

@@ -27,7 +27,7 @@ export function Gallery({
   return (
     <>
       <div className="relative">
-        <div className="grid h-72 gap-2 overflow-hidden rounded-3xl sm:h-[26rem] sm:grid-cols-4 sm:grid-rows-2">
+        <div className="grid grid-cols-1 h-72 gap-2 overflow-hidden rounded-3xl sm:h-[26rem] sm:grid-cols-4 sm:grid-rows-2">
           <button
             type="button"
             onClick={() => show(0)}

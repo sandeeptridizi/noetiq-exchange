@@ -1,14 +1,34 @@
 "use client"
 
 /**
- * Buyer state: session, shortlist, compare list, saved searches, enquiries,
- * site visits and notifications. Persisted to localStorage until the backend
- * endpoints exist; each action marks where its API call will go.
+ * Buyer state. The session, shortlist, saved searches, enquiries, site visits
+ * and notifications come from the API; the chosen city, compare list and
+ * recently viewed stay in this browser, as does a guest's shortlist until they
+ * log in (it is then merged into their account).
  */
 import { useSyncExternalStore } from "react"
+
+import {
+  type ApiBuyer,
+  type ApiEnquiry,
+  type ApiNotification,
+  type ApiSavedSearch,
+  type ApiVisit,
+  BUYER_TYPE_API,
+  PURPOSE_API,
+  recordView,
+  toApiFilters,
+  toBuyer,
+  toEnquiry,
+  toSavedSearch,
+  toVisit,
+  VISIT_MODE_API,
+} from "./api"
+import { api, refreshSession, setAccessToken, setSignedOutHandler, type SessionResponse } from "./http"
 import type {
   AppNotification,
   BuyerUser,
+  Category,
   Enquiry,
   SavedSearch,
   SearchFilters,
@@ -18,6 +38,8 @@ import type {
 export const MAX_COMPARE = 4
 
 export interface BuyerState {
+  /** "loading" until we know whether this browser has a session. */
+  status: "loading" | "ready"
   user: BuyerUser | null
   city: string
   shortlist: string[]
@@ -29,9 +51,22 @@ export interface BuyerState {
   notifications: AppNotification[]
 }
 
+/** What survives a reload without the server. */
+interface Local {
+  city: string
+  compare: string[]
+  recentlyViewed: string[]
+  guestShortlist: string[]
+  /** Set while logged in, so anonymous visitors never trigger a refresh call. */
+  signedIn: boolean
+}
+
+const LOCAL: Local = { city: "Hyderabad", compare: [], recentlyViewed: [], guestShortlist: [], signedIn: false }
+
 const INITIAL: BuyerState = {
+  status: "loading",
   user: null,
-  city: "Hyderabad",
+  city: LOCAL.city,
   shortlist: [],
   compare: [],
   recentlyViewed: [],
@@ -41,30 +76,103 @@ const INITIAL: BuyerState = {
   notifications: [],
 }
 
-const KEY = "noetiq-buyer-v1"
+const KEY = "noetiq-buyer-v2"
+let local: Local = LOCAL
 let state: BuyerState = INITIAL
-let loaded = false
+let booted = false
 const listeners = new Set<() => void>()
 
-function load() {
-  if (loaded || typeof window === "undefined") return
-  loaded = true
+function readLocal(): Local {
   try {
     const raw = window.localStorage.getItem(KEY)
-    if (raw) state = { ...INITIAL, ...JSON.parse(raw) }
+    return raw ? { ...LOCAL, ...JSON.parse(raw) } : LOCAL
   } catch {
-    state = INITIAL
+    return LOCAL
+  }
+}
+
+function emit(next: BuyerState) {
+  state = next
+  listeners.forEach((l) => l())
+}
+
+const set = (patch: Partial<BuyerState>) => emit({ ...state, ...patch })
+
+function setLocal(patch: Partial<Local>) {
+  local = { ...local, ...patch }
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(local))
+  } catch {
+    /* storage full or disabled: keep in memory */
+  }
+  const { city, compare, recentlyViewed, guestShortlist } = local
+  emit({ ...state, city, compare, recentlyViewed, ...(state.user ? {} : { shortlist: guestShortlist }) })
+}
+
+const EMPTY_ACCOUNT = { user: null, savedSearches: [], enquiries: [], visits: [], notifications: [] }
+
+function signedOut() {
+  setAccessToken(null)
+  emit({ ...state, ...EMPTY_ACCOUNT, status: "ready", shortlist: local.guestShortlist })
+  setLocal({ signedIn: false })
+}
+
+/** Loads everything the dashboard shows. Each list fails on its own, keeping the last copy. */
+async function loadAccount() {
+  const keep = <T,>(request: Promise<T>) => request.catch(() => undefined)
+  const [shortlist, searches, enquiries, visits, notifications] = await Promise.all([
+    keep(api<string[]>("GET", "/buyer/shortlist")),
+    keep(api<ApiSavedSearch[]>("GET", "/buyer/saved-searches")),
+    keep(api<ApiEnquiry[]>("GET", "/buyer/enquiries")),
+    keep(api<ApiVisit[]>("GET", "/buyer/site-visits")),
+    keep(api<ApiNotification[]>("GET", "/buyer/notifications")),
+  ])
+  if (!state.user) return
+  set({
+    ...(shortlist ? { shortlist } : {}),
+    ...(searches ? { savedSearches: searches.map(toSavedSearch) } : {}),
+    ...(enquiries ? { enquiries: enquiries.map(toEnquiry) } : {}),
+    ...(visits ? { visits: visits.map(toVisit) } : {}),
+    ...(notifications ? { notifications } : {}),
+  })
+}
+
+async function adopt(session: SessionResponse<ApiBuyer>) {
+  setAccessToken(session.accessToken)
+  const user = toBuyer(session.buyer)
+  const guest = local.guestShortlist
+  emit({ ...state, status: "ready", user, shortlist: guest })
+  setLocal({ signedIn: true, guestShortlist: [], ...(user.city ? { city: user.city } : {}) })
+  if (guest.length) await api("POST", "/buyer/shortlist/merge", { ids: guest }).catch(() => {})
+  await loadAccount()
+}
+
+function boot() {
+  if (booted || typeof window === "undefined") return
+  booted = true
+  local = readLocal()
+  const { city, compare, recentlyViewed, guestShortlist, signedIn } = local
+  state = { ...INITIAL, status: signedIn ? "loading" : "ready", city, compare, recentlyViewed, shortlist: guestShortlist }
+  setSignedOutHandler(signedOut)
+  if (signedIn) {
+    refreshSession<ApiBuyer>()
+      .then((session) => (session ? adopt(session) : signedOut()))
+      // Offline or the API is down: show the site as a guest rather than a spinner.
+      .catch(() => set({ status: "ready" }))
   }
 }
 
 function subscribe(listener: () => void) {
+  boot()
   listeners.add(listener)
+  // Compare list and city follow changes made in another tab.
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      loaded = false
-      load()
-      listener()
-    }
+    if (e.key !== KEY) return
+    const next = readLocal()
+    if (next.signedIn !== local.signedIn) return window.location.reload()
+    local = next
+    const { city, compare, recentlyViewed, guestShortlist } = next
+    emit({ ...state, city, compare, recentlyViewed, ...(state.user ? {} : { shortlist: guestShortlist }) })
   }
   window.addEventListener("storage", onStorage)
   return () => {
@@ -74,27 +182,12 @@ function subscribe(listener: () => void) {
 }
 
 function getSnapshot() {
-  load()
+  boot()
   return state
 }
 
-function getServerSnapshot() {
-  return INITIAL
-}
-
-function set(updater: (s: BuyerState) => BuyerState) {
-  load()
-  state = updater(state)
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(state))
-  } catch {
-    /* storage full or disabled: keep in memory */
-  }
-  listeners.forEach((l) => l())
-}
-
 export function useBuyer(): BuyerState {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return useSyncExternalStore(subscribe, getSnapshot, () => INITIAL)
 }
 
 const noop = () => () => {}
@@ -104,275 +197,222 @@ export function useHydrated(): boolean {
   return useSyncExternalStore(noop, () => true, () => false)
 }
 
-const uid = (prefix: string) =>
-  `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase()
+const viewedThisVisit = new Set<string>()
 
-const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
-const daysAhead = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString()
-
-function notify(s: BuyerState, n: Omit<AppNotification, "id" | "at" | "read">): BuyerState {
-  return {
-    ...s,
-    notifications: [
-      { ...n, id: uid("N"), at: new Date().toISOString(), read: false },
-      ...s.notifications,
-    ],
-  }
+/** Local calendar day as YYYY-MM-DD (toISOString would shift it across midnight in IST). */
+function dayOf(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-/** Demo history so a fresh account's dashboard isn't empty. */
-function seedFor(s: BuyerState): BuyerState {
-  if (s.enquiries.length || s.visits.length || s.notifications.length) return s
-  return {
-    ...s,
-    shortlist: s.shortlist.length ? s.shortlist : ["NX-1002", "NX-1007", "NX-1015"],
-    enquiries: [
-      {
-        id: "ENQ-24A1",
-        propertyId: "NX-1002",
-        message: "Interested in the pre-leased unit. Please share the lease deed summary and tenant details.",
-        purpose: "Investment",
-        createdAt: hoursAgo(30),
-        status: "Responded",
-        reply: {
-          from: "Meridian Estates",
-          message: "Thank you for your interest. We have emailed the lease summary. Happy to arrange a site visit this week.",
-          at: hoursAgo(20),
-        },
-      },
-      {
-        id: "ENQ-24A2",
-        propertyId: "NX-1007",
-        message: "Looking for ~10,000 sq.ft for a 120-seat team. Is fit-out support available?",
-        purpose: "Self use",
-        createdAt: hoursAgo(6),
-        status: "Viewed",
-      },
-    ],
-    visits: [
-      {
-        id: "VIS-11B3",
-        propertyId: "NX-1002",
-        date: daysAhead(3),
-        slot: "11:00 AM – 12:00 PM",
-        mode: "In person",
-        attendees: 2,
-        status: "Confirmed",
-        createdAt: hoursAgo(18),
-      },
-    ],
-    savedSearches: s.savedSearches.length
-      ? s.savedSearches
-      : [
-          {
-            id: "SS-01",
-            name: "Office for lease in Hyderabad",
-            filters: { city: "Hyderabad", transaction: "lease", categories: ["office"] },
-            alerts: true,
-            frequency: "daily",
-            createdAt: hoursAgo(120),
-            newMatches: 3,
-          },
-          {
-            id: "SS-02",
-            name: "Pre-leased investments under ₹20 Cr",
-            filters: { preLeasedOnly: true, maxPrice: 20_00_00_000 },
-            alerts: true,
-            frequency: "weekly",
-            createdAt: hoursAgo(300),
-            newMatches: 1,
-          },
-        ],
-    notifications: [
-      {
-        id: "N-1",
-        kind: "visit",
-        title: "Site visit confirmed",
-        body: "Meridian Estates confirmed your visit to Meridian One, Financial District.",
-        at: hoursAgo(17),
-        read: false,
-        href: "/dashboard/site-visits",
-      },
-      {
-        id: "N-2",
-        kind: "enquiry",
-        title: "New reply to your enquiry",
-        body: "Meridian Estates replied to your enquiry on NX-1002.",
-        at: hoursAgo(20),
-        read: false,
-        href: "/dashboard/enquiries",
-      },
-      {
-        id: "N-3",
-        kind: "match",
-        title: "3 new matches for a saved search",
-        body: "New office spaces for lease in Hyderabad match “Office for lease in Hyderabad”.",
-        at: hoursAgo(26),
-        read: false,
-        href: "/search?city=Hyderabad&tx=lease&type=office",
-      },
-      {
-        id: "N-4",
-        kind: "price",
-        title: "Price drop on a shortlisted property",
-        body: "Bare-shell office on ORR, Bellandur dropped by 4% to ₹9.6 L/mo.",
-        at: hoursAgo(50),
-        read: true,
-        href: "/property/NX-1007",
-      },
-      {
-        id: "N-5",
-        kind: "system",
-        title: "Welcome to NOETIQ Exchange",
-        body: "Complete your profile to get better property recommendations.",
-        at: hoursAgo(130),
-        read: true,
-        href: "/dashboard/profile",
-      },
-    ],
-  }
+export interface RegisterInput {
+  phone: string
+  code: string
+  name: string
+  email: string
+  city: string
+  buyerType: BuyerUser["buyerType"]
+  interests: Category[]
 }
 
+export interface EnquiryInput {
+  propertyId: string
+  name: string
+  phone: string
+  email: string
+  message: string
+  purpose: Enquiry["purpose"]
+}
+
+export interface VisitInput {
+  propertyId: string
+  /** The chosen day (any time on it, local). */
+  date: Date
+  /** A window such as "11:00 AM – 12:00 PM". */
+  slot: string
+  mode: SiteVisit["mode"]
+  attendees: number
+  notes?: string
+}
+
+/** Every action calls one endpoint and rejects with ApiError on failure. */
 export const buyer = {
-  /** POST /auth/otp/verify */
-  login(user: BuyerUser) {
-    set((s) => seedFor({ ...s, user }))
+  // -- Session ---------------------------------------------------------------
+  /** POST /auth/buyer/otp/request. In development the code comes back for display. */
+  async requestOtp(phone: string, purpose: "login" | "register") {
+    const { devCode } = await api<{ devCode?: string }>("POST", "/auth/buyer/otp/request", { phone, purpose })
+    return devCode
   },
+  /** POST /auth/buyer/otp/verify */
+  async loginWithOtp(phone: string, code: string) {
+    await adopt(await api<SessionResponse<ApiBuyer>>("POST", "/auth/buyer/otp/verify", { phone, code }))
+  },
+  /** POST /auth/buyer/login */
+  async loginWithPassword(email: string, password: string) {
+    await adopt(await api<SessionResponse<ApiBuyer>>("POST", "/auth/buyer/login", { email, password }))
+  },
+  /** POST /auth/buyer/register */
+  async register(input: RegisterInput) {
+    await adopt(
+      await api<SessionResponse<ApiBuyer>>("POST", "/auth/buyer/register", {
+        ...input,
+        buyerType: BUYER_TYPE_API[input.buyerType],
+      })
+    )
+  },
+  /** POST /auth/buyer/logout */
+  async logout() {
+    await api("POST", "/auth/buyer/logout").catch(() => {})
+    signedOut()
+  },
+  /** Re-reads the account, e.g. when the dashboard opens, to pick up seller replies. */
+  refresh() {
+    return state.user ? loadAccount() : Promise.resolve()
+  },
+
+  // -- Profile ---------------------------------------------------------------
+  /** PATCH /buyer/me */
+  async updateProfile(patch: Partial<BuyerUser>) {
+    const { buyerType, company, budgetMin, budgetMax, ...rest } = patch
+    const body = {
+      name: rest.name,
+      email: rest.email,
+      city: rest.city,
+      interests: rest.interests,
+      notifyEmail: rest.notifyEmail,
+      notifySms: rest.notifySms,
+      notifyWhatsapp: rest.notifyWhatsapp,
+      ...(buyerType ? { buyerType: BUYER_TYPE_API[buyerType] } : {}),
+      // null clears a value; undefined leaves it alone.
+      ...("company" in patch ? { company: company ?? null } : {}),
+      ...("budgetMin" in patch ? { budgetMin: budgetMin ?? null } : {}),
+      ...("budgetMax" in patch ? { budgetMax: budgetMax ?? null } : {}),
+    }
+    const user = toBuyer(await api<ApiBuyer>("PATCH", "/buyer/me", body))
+    set({ user })
+    if (user.city) setLocal({ city: user.city })
+    return user
+  },
+  /** PUT /buyer/me/password */
+  async changePassword(current: string | undefined, next: string) {
+    await api("PUT", "/buyer/me/password", { current: current || undefined, next })
+    if (state.user) set({ user: { ...state.user, hasPassword: true } })
+  },
+
   setCity(city: string) {
-    set((s) => ({ ...s, city }))
-  },
-  logout() {
-    set((s) => ({ ...s, user: null }))
-  },
-  /** PATCH /me */
-  updateProfile(patch: Partial<BuyerUser>) {
-    set((s) => (s.user ? { ...s, user: { ...s.user, ...patch } } : s))
+    setLocal({ city })
   },
 
-  /** POST|DELETE /me/shortlist/:id — returns true when now shortlisted. */
-  toggleShortlist(id: string): boolean {
-    const on = !getSnapshot().shortlist.includes(id)
-    set((s) => ({
-      ...s,
-      shortlist: on ? [id, ...s.shortlist] : s.shortlist.filter((x) => x !== id),
-    }))
-    return on
+  // -- Shortlist -------------------------------------------------------------
+  /** PUT|DELETE /buyer/shortlist/:id. Resolves to true when now shortlisted. */
+  async toggleShortlist(id: string): Promise<boolean> {
+    const on = !state.shortlist.includes(id)
+    const next = on ? [id, ...state.shortlist] : state.shortlist.filter((x) => x !== id)
+    if (!state.user) {
+      setLocal({ guestShortlist: next })
+      return on
+    }
+    const before = state.shortlist
+    set({ shortlist: next }) // shown at once, undone if the server refuses
+    try {
+      set({ shortlist: await api<string[]>(on ? "PUT" : "DELETE", `/buyer/shortlist/${id}`) })
+      return on
+    } catch (error) {
+      set({ shortlist: before })
+      throw error
+    }
   },
 
+  // -- Compare & history (this browser only) ----------------------------------
   /** Returns "added" | "removed" | "full". */
   toggleCompare(id: string): "added" | "removed" | "full" {
-    const current = getSnapshot().compare
-    if (current.includes(id)) {
-      set((s) => ({ ...s, compare: s.compare.filter((x) => x !== id) }))
+    if (local.compare.includes(id)) {
+      setLocal({ compare: local.compare.filter((x) => x !== id) })
       return "removed"
     }
-    if (current.length >= MAX_COMPARE) return "full"
-    set((s) => ({ ...s, compare: [...s.compare, id] }))
+    if (local.compare.length >= MAX_COMPARE) return "full"
+    setLocal({ compare: [...local.compare, id] })
     return "added"
   },
   clearCompare() {
-    set((s) => ({ ...s, compare: [] }))
+    setLocal({ compare: [] })
   },
-
+  /** Remembers the listing locally and counts the view once per page load. */
   viewed(id: string) {
-    if (getSnapshot().recentlyViewed[0] === id) return
-    set((s) => ({
-      ...s,
-      recentlyViewed: [id, ...s.recentlyViewed.filter((x) => x !== id)].slice(0, 12),
-    }))
-  },
-
-  /** POST /me/saved-searches */
-  saveSearch(name: string, filters: SearchFilters) {
-    set((s) => ({
-      ...s,
-      savedSearches: [
-        {
-          id: uid("SS"),
-          name,
-          filters,
-          alerts: true,
-          frequency: "daily",
-          createdAt: new Date().toISOString(),
-          newMatches: 0,
-        },
-        ...s.savedSearches,
-      ],
-    }))
-  },
-  updateSavedSearch(id: string, patch: Partial<SavedSearch>) {
-    set((s) => ({
-      ...s,
-      savedSearches: s.savedSearches.map((x) => (x.id === id ? { ...x, ...patch } : x)),
-    }))
-  },
-  removeSavedSearch(id: string) {
-    set((s) => ({ ...s, savedSearches: s.savedSearches.filter((x) => x.id !== id) }))
-  },
-
-  /** POST /enquiries */
-  sendEnquiry(input: Pick<Enquiry, "propertyId" | "message" | "purpose">): Enquiry {
-    const enquiry: Enquiry = {
-      ...input,
-      id: uid("ENQ"),
-      createdAt: new Date().toISOString(),
-      status: "Sent",
+    boot()
+    if (!viewedThisVisit.has(id)) {
+      viewedThisVisit.add(id)
+      void recordView(id)
     }
-    set((s) =>
-      notify(
-        { ...s, enquiries: [enquiry, ...s.enquiries] },
-        {
-          kind: "enquiry",
-          title: "Enquiry sent",
-          body: `Your enquiry ${enquiry.id} was sent. Sellers usually respond within 24 hours.`,
-          href: "/dashboard/enquiries",
-        }
-      )
+    if (local.recentlyViewed[0] === id) return
+    setLocal({ recentlyViewed: [id, ...local.recentlyViewed.filter((x) => x !== id)].slice(0, 12) })
+  },
+
+  // -- Saved searches --------------------------------------------------------
+  /** POST /buyer/saved-searches */
+  async saveSearch(name: string, filters: SearchFilters) {
+    const created = await api<ApiSavedSearch>("POST", "/buyer/saved-searches", { name, filters: toApiFilters(filters) })
+    set({ savedSearches: [toSavedSearch(created), ...state.savedSearches] })
+  },
+  /** PATCH /buyer/saved-searches/:id. `seen` clears the "new matches" count. */
+  async updateSavedSearch(id: string, patch: { alerts?: boolean; frequency?: SavedSearch["frequency"]; seen?: true }) {
+    const updated = toSavedSearch(await api<ApiSavedSearch>("PATCH", `/buyer/saved-searches/${id}`, patch))
+    set({ savedSearches: state.savedSearches.map((x) => (x.id === id ? updated : x)) })
+  },
+  /** DELETE /buyer/saved-searches/:id */
+  async removeSavedSearch(id: string) {
+    await api("DELETE", `/buyer/saved-searches/${id}`)
+    set({ savedSearches: state.savedSearches.filter((x) => x.id !== id) })
+  },
+
+  // -- Enquiries & visits ----------------------------------------------------
+  /** POST /public/enquiries. Guests can enquire; only a logged-in buyer's is tracked. */
+  async sendEnquiry(input: EnquiryInput): Promise<Enquiry> {
+    const enquiry = toEnquiry(
+      await api<ApiEnquiry>("POST", "/public/enquiries", { ...input, purpose: PURPOSE_API[input.purpose] })
     )
+    if (state.user) {
+      set({ enquiries: [enquiry, ...state.enquiries] })
+      void loadNotifications()
+    }
     return enquiry
   },
-
-  /** POST /site-visits */
-  requestVisit(input: Omit<SiteVisit, "id" | "status" | "createdAt">): SiteVisit {
-    const visit: SiteVisit = {
-      ...input,
-      id: uid("VIS"),
-      status: "Requested",
-      createdAt: new Date().toISOString(),
-    }
-    set((s) =>
-      notify(
-        { ...s, visits: [visit, ...s.visits] },
-        {
-          kind: "visit",
-          title: "Site visit requested",
-          body: `We've asked the seller to confirm your ${input.mode.toLowerCase()} on ${new Date(input.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}.`,
-          href: "/dashboard/site-visits",
-        }
-      )
+  /** POST /buyer/site-visits */
+  async requestVisit(input: VisitInput): Promise<SiteVisit> {
+    const visit = toVisit(
+      await api<ApiVisit>("POST", "/buyer/site-visits", {
+        propertyId: input.propertyId,
+        date: dayOf(input.date),
+        slot: input.slot.split(" – ")[0],
+        mode: VISIT_MODE_API[input.mode],
+        attendees: input.attendees,
+        notes: input.notes,
+      })
     )
+    set({ visits: [visit, ...state.visits] })
+    void loadNotifications()
     return visit
   },
-  cancelVisit(id: string) {
-    set((s) => ({
-      ...s,
-      visits: s.visits.map((v) => (v.id === id ? { ...v, status: "Cancelled" } : v)),
-    }))
+  /** POST /buyer/site-visits/:id/cancel */
+  async cancelVisit(id: string) {
+    const updated = toVisit(await api<ApiVisit>("POST", `/buyer/site-visits/${id}/cancel`))
+    set({ visits: state.visits.map((v) => (v.id === id ? updated : v)) })
   },
 
-  markRead(id: string) {
-    set((s) => ({
-      ...s,
-      notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
-    }))
+  // -- Notifications ---------------------------------------------------------
+  /** POST /buyer/notifications/read */
+  async markRead(id: string) {
+    if (state.notifications.find((n) => n.id === id)?.read !== false) return
+    set({ notifications: state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })
+    await api("POST", "/buyer/notifications/read", { ids: [id] }).catch(() => {})
   },
-  markAllRead() {
-    set((s) => ({
-      ...s,
-      notifications: s.notifications.map((n) => ({ ...n, read: true })),
-    }))
+  async markAllRead() {
+    await api("POST", "/buyer/notifications/read", {})
+    set({ notifications: state.notifications.map((n) => ({ ...n, read: true })) })
   },
-  clearNotifications() {
-    set((s) => ({ ...s, notifications: [] }))
-  },
+}
+
+async function loadNotifications() {
+  const notifications = await api<ApiNotification[]>("GET", "/buyer/notifications").catch(() => undefined)
+  if (notifications && state.user) set({ notifications })
 }

@@ -5,6 +5,8 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { EMPTY_META, getMeta } from "@/lib/api"
+import { MetaProvider } from "@/lib/meta"
 import { cn } from "@/lib/utils"
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
@@ -29,11 +31,14 @@ export const metadata: Metadata = {
     "Discover verified office spaces, retail shops, warehouses, land and pre-leased commercial investments across India. Shortlist, compare and enquire in one place.",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // Menus and filters still render (empty) if the API is unreachable.
+  const meta = await getMeta().catch(() => EMPTY_META)
+
   return (
     <html
       lang="en"
@@ -43,7 +48,9 @@ export default function RootLayout({
       <body>
         <ThemeProvider defaultTheme="light">
           <TooltipProvider>
-            <Toaster>{children}</Toaster>
+            <MetaProvider value={meta}>
+              <Toaster>{children}</Toaster>
+            </MetaProvider>
           </TooltipProvider>
         </ThemeProvider>
       </body>
