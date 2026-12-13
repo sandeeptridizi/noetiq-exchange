@@ -23,7 +23,7 @@ function assertPaymentsAvailable() {
 
 export const round = (v: number) => Math.round(v * 100) / 100;
 
-async function findCoupon(sellerId: string, code: string, subtotal: number, type: "subscription" | "listing_promotion") {
+async function findCoupon(sellerId: string, code: string, planId: string, subtotal: number, type: "subscription" | "listing_promotion") {
   const invalid = (message: string) => badRequest(message, { coupon: message });
   const coupon = await db.orm.public.Coupon.where({ code: code.toUpperCase() }).first();
   const now = new Date();
@@ -34,6 +34,9 @@ async function findCoupon(sellerId: string, code: string, subtotal: number, type
   if (coupon.applicableItemTypes.length && !coupon.applicableItemTypes.includes(type)) {
     throw invalid("This code doesn't apply to this purchase.");
   }
+  // A coupon with no plans listed applies to every plan.
+  const plans = await db.orm.public.CouponPlan.where({ couponId: coupon.id }).all();
+  if (plans.length && !plans.some((p) => p.planId === planId)) throw invalid("This code doesn't apply to this plan.");
   if (subtotal < (num(coupon.minOrderAmount) ?? 0)) throw invalid("The order is below this code's minimum.");
   if (coupon.perSellerLimit != null) {
     const { used } = await db.orm.public.CouponRedemption.where({ couponId: coupon.id, sellerId }).aggregate((a) => ({
@@ -69,7 +72,7 @@ export async function quote(sellerId: string, purchase: Purchase, couponCode?: s
 
   const subtotal = Number(plan.price);
   const type = purchase.kind === "plan" ? ("subscription" as const) : ("listing_promotion" as const);
-  const applied = couponCode ? await findCoupon(sellerId, couponCode, subtotal, type) : null;
+  const applied = couponCode ? await findCoupon(sellerId, couponCode, plan.id, subtotal, type) : null;
   const discount = applied?.discount ?? 0;
   const taxPercent = Number(plan.taxPercent);
   const tax = round(((subtotal - discount) * taxPercent) / 100);
