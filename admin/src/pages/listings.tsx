@@ -42,7 +42,7 @@ import {
 } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import {
-  CITIES,
+
   downloadCsv,
   formatArea,
   formatDate,
@@ -56,6 +56,8 @@ import {
   daysUntil,
   msSince,
   timeAgo,
+  refOf,
+  FURNISHING_LABELS
 } from "@/lib/format"
 import { admin, byId, sellerName, useAdmin, type AdminState } from "@/lib/store"
 import type { Listing, ListingStatus, PromotionType } from "@/lib/types"
@@ -187,7 +189,7 @@ export function ListingsPage() {
           <Toolbar>
             <SearchInput value={q} onChange={setQ} placeholder="Search title, ID, locality, seller" />
             <FilterSelect label="Category" value={cat} onChange={setCat} options={[{ value: "all", label: "All categories" }, ...s.categories.map((c) => ({ value: c.id, label: c.name }))]} />
-            <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...CITIES.map((c) => ({ value: c, label: c }))]} />
+            <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...s.cities.map((x) => x.name).map((c) => ({ value: c, label: c }))]} />
             <FilterSelect
               label="Transaction"
               value={txn}
@@ -219,7 +221,7 @@ export function ListingsPage() {
             return (
               <tr key={l.id} className={cn("cursor-pointer hover:bg-muted/40", sel.has(l.id) && "bg-primary/5")} onClick={() => openListing(l.id)}>
                 <td>
-                  <Checkbox label={`Select ${l.id}`} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} />
+                  <Checkbox label={`Select ${refOf(l)}`} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} />
                 </td>
                 <td className="min-w-72">
                   <div className="flex items-center gap-3">
@@ -227,7 +229,7 @@ export function ListingsPage() {
                     <div className="min-w-0">
                       <p className="line-clamp-1 font-semibold">{l.title}</p>
                       <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                        <span className="font-mono">{l.id}</span>
+                        <span className="font-mono">{refOf(l)}</span>
                         <span>
                           {catName(l.categoryId)} · {l.locality}, {l.city}
                         </span>
@@ -337,7 +339,7 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
       title={l.title}
       description={
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-mono">{l.id}</span>
+          <span className="font-mono">{refOf(l)}</span>
           <ListingBadge status={l.status} />
           {l.promotion && <PromotionBadge type={l.promotion} />}
         </span>
@@ -453,7 +455,7 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
               ["Price", formatPrice(l.price, l.transaction)],
               ["Area", formatArea(l.areaSqft)],
               ["Location", `${l.locality}, ${l.city}`],
-              ["Furnishing", l.furnishing],
+              ["Furnishing", FURNISHING_LABELS[l.furnishing] ?? l.furnishing],
               ["Possession", l.possession === "ready_to_move" ? "Ready to move" : "Under construction"],
               ["RERA", l.reraNumber ?? "—"],
               ["Validity", l.expiresAt ? `${formatDate(l.expiresAt)} (${daysUntil(l.expiresAt)}d)` : "—"],
@@ -471,7 +473,7 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
                 <div>
                   <p className="font-semibold">{seller.company || seller.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {SELLER_TYPE_LABELS[seller.type]} · {seller.id} · {seller.name}
+                    {SELLER_TYPE_LABELS[seller.type]} · {refOf(seller)} · {seller.name}
                   </p>
                 </div>
                 <VerificationBadge status={seller.verification} />
@@ -548,9 +550,11 @@ function RejectModal({ ids, onClose, onDone }: { ids: string[] | null; onClose: 
             className={btn.danger}
             disabled={!final}
             onClick={() => {
-              ids?.forEach((id) => admin.rejectListing(id, final))
-              toast.add({ title: "Listing rejected", description: "The seller has been notified.", type: "info", timeout: 2500 })
-              onDone()
+              void Promise.all((ids ?? []).map((id) => admin.rejectListing(id, final))).then((results) => {
+                if (!results.some(Boolean)) return
+                toast.add({ title: results.length > 1 ? "Listings rejected" : "Listing rejected", description: "The seller has been notified.", type: "info", timeout: 2500 })
+                onDone()
+              })
             }}
           >
             Reject

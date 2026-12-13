@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
+import { notifyStaff } from "../../lib/notify.js";
 import { email, idParam, parse, password } from "../../lib/validate.js";
 import { sellerOf } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
@@ -107,7 +108,9 @@ profileRouter.post("/documents", singleFile, async (req, res) => {
     verificationStatus: "pending",
     rejectionReason: null,
   });
-  res.status(201).json(await sellerProfile(sellerId));
+  const profile = await sellerProfile(sellerId);
+  void notifyStaff("users", { kind: "kyc", title: "New KYC document", body: `${profile.company ?? profile.name} uploaded a ${kind.replace("_", " ")} document.`, href: "/verifications" });
+  res.status(201).json(profile);
 });
 
 profileRouter.post("/password", async (req, res) => {

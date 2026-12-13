@@ -360,7 +360,6 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; hint: string
 
 export const ALL_PERMISSIONS = Object.keys(PERMISSION_LABELS) as Permission[]
 
-export const CITIES = ["Hyderabad", "Bengaluru", "Mumbai", "Pune", "Chennai", "Gurugram", "Noida", "Delhi", "Ahmedabad", "Kolkata"]
 
 export const REJECTION_REASONS = [
   "Photos are low quality, watermarked or not of the actual property",
@@ -371,3 +370,23 @@ export const REJECTION_REASONS = [
   "Contact details placed in description or images",
   "Property type does not match the selected category",
 ]
+
+export const FURNISHING_LABELS: Record<string, string> = {
+  bare_shell: "Bare shell",
+  warm_shell: "Warm shell",
+  unfurnished: "Unfurnished",
+  semi_furnished: "Semi furnished",
+  fully_furnished: "Fully furnished",
+  plug_and_play: "Plug & play",
+}
+
+/** Percent change from `before` to `now`, to one decimal; undefined when there is nothing to compare with. */
+export function percentChange(now: number, before: number) {
+  if (!before) return undefined
+  return Math.round(((now - before) / before) * 1000) / 10
+}
+
+/** Short reference shown for a row: its listing/lead code when it has one, else the tail of its UUID. */
+export function refOf(row: { id: string; code?: string }) {
+  return row.code ?? `#${row.id.replace(/-/g, "").slice(-6).toUpperCase()}`
+}

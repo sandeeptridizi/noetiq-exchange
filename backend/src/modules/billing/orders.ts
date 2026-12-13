@@ -21,7 +21,7 @@ function assertPaymentsAvailable() {
   }
 }
 
-const round = (v: number) => Math.round(v * 100) / 100;
+export const round = (v: number) => Math.round(v * 100) / 100;
 
 async function findCoupon(sellerId: string, code: string, subtotal: number, type: "subscription" | "listing_promotion") {
   const invalid = (message: string) => badRequest(message, { coupon: message });
@@ -123,20 +123,23 @@ export async function createOrder(sellerId: string, purchase: Purchase, couponCo
   return { orderId, total: q.total };
 }
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-function financialYear(date: Date) {
+export function financialYear(date: Date) {
   const ist = new Date(date.getTime() + 330 * 60_000);
   const year = ist.getUTCMonth() >= 3 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
   return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
 }
 
-/** Gapless per financial year: the counter row stays locked until the invoice commits. */
-async function nextInvoiceNumber(tx: Tx) {
+export type InvoiceType = "invoice" | "credit_note";
+const INVOICE_PREFIX: Record<InvoiceType, string> = { invoice: "NX", credit_note: "CN" };
+
+/** Gapless per document type and financial year: the counter row stays locked until the document commits. */
+export async function nextInvoiceNumber(tx: Tx, type: InvoiceType = "invoice") {
   const year = financialYear(new Date());
   const row =
-    (await tx.orm.public.InvoiceSequence.where({ type: "invoice", financialYear: year }).forUpdate().first()) ??
-    (await tx.orm.public.InvoiceSequence.create({ type: "invoice", financialYear: year, prefix: "NX" }));
+    (await tx.orm.public.InvoiceSequence.where({ type, financialYear: year }).forUpdate().first()) ??
+    (await tx.orm.public.InvoiceSequence.create({ type, financialYear: year, prefix: INVOICE_PREFIX[type] }));
   const sequenceNo = row.lastNumber + 1;
   await tx.orm.public.InvoiceSequence.where({ id: row.id }).update({ lastNumber: sequenceNo });
   return {
@@ -147,7 +150,116 @@ async function nextInvoiceNumber(tx: Tx) {
 }
 
 // NOETIQ is registered in Telangana: same-state sales split into CGST + SGST.
-const HOME_STATE = "Telangana";
+export const HOME_STATE = "Telangana";
+
+export function gstSplit(gst: number, intraState: boolean) {
+  const cgst = intraState ? round(gst / 2) : 0;
+  return {
+    cgst: money(cgst),
+    sgst: money(intraState ? round(gst - cgst) : 0),
+    igst: money(intraState ? 0 : gst),
+  };
+}
+
+export const billingSeller = (sellerId: string) =>
+  db.orm.public.Seller.where({ id: sellerId })
+    .include("city", (c) => c.include("state"))
+    .first();
+export type BillingSeller = NonNullable<Awaited<ReturnType<typeof billingSeller>>>;
+
+/** Billing details snapshotted onto an invoice, and whether the sale is within the home state. */
+export function billingDetails(seller: BillingSeller) {
+  const state = seller.city?.state.name;
+  return {
+    intraState: !state || state === HOME_STATE,
+    fields: {
+      billingName: seller.companyName ?? seller.name,
+      billingEmail: seller.email,
+      billingPhone: seller.phone,
+      billingAddress: seller.addressLine ?? seller.city?.name ?? null,
+      gstin: seller.gstNumber,
+      placeOfSupply: state ?? HOME_STATE,
+    },
+  };
+}
+
+const planRow = (id: string) => db.orm.public.Plan.where({ id }).first();
+const orderRow = (id: string) => db.orm.public.Order.where({ id }).first();
+const orderItemRow = (id: string) => db.orm.public.OrderItem.where({ id }).first();
+type PlanRow = NonNullable<Awaited<ReturnType<typeof planRow>>>;
+type OrderRow = NonNullable<Awaited<ReturnType<typeof orderRow>>>;
+type OrderItemRow = NonNullable<Awaited<ReturnType<typeof orderItemRow>>>;
+
+/** Plan credits are monthly; a longer term gets them all up front. */
+const TERM_MONTHS: Record<string, number> = { ...CYCLE_MONTHS, half_yearly: 6, one_time: 1 };
+
+/**
+ * Turns a paid subscription or promotion line into what it bought. A new term
+ * replaces the seller's current one; entitlements are copied from the plan.
+ */
+export async function fulfilOrderItem(tx: Tx, sellerId: string, item: OrderItemRow, plan: PlanRow, now: Date) {
+  if (item.type === "subscription") {
+    await tx.orm.public.Subscription.where({ sellerId, status: "active" }).updateAll({ status: "expired" });
+    const months = TERM_MONTHS[plan.billingCycle] ?? 1;
+    await tx.orm.public.Subscription.create({
+      sellerId,
+      planId: plan.id,
+      orderItemId: item.id,
+      status: "active",
+      startsAt: now,
+      endsAt: addDays(plan.durationDays, now),
+      autoRenew: false,
+      listingLimit: plan.listingLimit,
+      projectLimit: plan.projectLimit,
+      featuredListingLimit: plan.featuredListingLimit * months,
+      premiumListingLimit: plan.premiumListingLimit,
+      listingValidityDays: plan.listingValidityDays,
+    });
+  } else {
+    const type = item.promotionType!;
+    const endsAt = addDays(item.durationDays!, now);
+    if (!item.propertyId) throw conflict("That listing no longer exists.");
+    await tx.orm.public.ListingPromotion.create({
+      propertyId: item.propertyId,
+      orderItemId: item.id,
+      type,
+      startsAt: now,
+      endsAt,
+    });
+    await tx.orm.public.Property.where({ id: item.propertyId }).update(
+      type === "featured" ? { isFeatured: true, featuredUntil: endsAt } : { isPremium: true, premiumUntil: endsAt },
+    );
+  }
+  await tx.orm.public.OrderItem.where({ id: item.id }).update({ fulfilmentStatus: "fulfilled", fulfilledAt: now });
+}
+
+/** The tax invoice for a paid single-line order. */
+export async function issueInvoice(tx: Tx, order: OrderRow, item: OrderItemRow, seller: BillingSeller) {
+  const { intraState, fields } = billingDetails(seller);
+  const sequence = await nextInvoiceNumber(tx);
+  const invoice = await tx.orm.public.Invoice.create({
+    ...sequence,
+    orderId: order.id,
+    sellerId: seller.id,
+    status: "paid",
+    ...fields,
+    subtotal: order.subtotal,
+    discount: order.discountAmount,
+    ...gstSplit(Number(order.taxAmount), intraState),
+    total: order.totalAmount,
+  });
+  await tx.orm.public.InvoiceItem.create({
+    invoiceId: invoice.id,
+    orderItemId: item.id,
+    description: item.description,
+    unitPrice: item.unitPrice,
+    discount: item.discountAmount,
+    taxPercent: item.taxPercent,
+    taxAmount: item.taxAmount,
+    amount: item.totalAmount,
+  });
+  return invoice;
+}
 
 export async function completeTestPayment(sellerId: string, orderId: string, method: string) {
   assertPaymentsAvailable();
@@ -157,17 +269,8 @@ export async function completeTestPayment(sellerId: string, orderId: string, met
   if (order.status !== "created" || (order.expiresAt && order.expiresAt < new Date())) {
     throw conflict("This order can no longer be paid. Start again.");
   }
-  const [plan, seller] = await Promise.all([
-    db.orm.public.Plan.where({ id: item.planId }).first(),
-    db.orm.public.Seller.where({ id: sellerId })
-      .include("city", (c) => c.include("state"))
-      .first(),
-  ]);
+  const [plan, seller] = await Promise.all([planRow(item.planId), billingSeller(sellerId)]);
   if (!plan || !seller) throw notFound("Order");
-  const state = seller.city?.state.name;
-  const intraState = !state || state === HOME_STATE;
-  const gst = Number(order.taxAmount);
-  const cgst = intraState ? round(gst / 2) : 0;
   const now = new Date();
 
   const invoiceNumber = await db.transaction(async (tx) => {
@@ -189,40 +292,7 @@ export async function completeTestPayment(sellerId: string, orderId: string, met
       capturedAt: now,
     });
 
-    if (item.type === "subscription") {
-      await tx.orm.public.Subscription.where({ sellerId, status: "active" }).updateAll({ status: "expired" });
-      const months = CYCLE_MONTHS[plan.billingCycle as Cycle];
-      await tx.orm.public.Subscription.create({
-        sellerId,
-        planId: plan.id,
-        orderItemId: item.id,
-        status: "active",
-        startsAt: now,
-        endsAt: addDays(plan.durationDays, now),
-        autoRenew: false,
-        listingLimit: plan.listingLimit,
-        projectLimit: plan.projectLimit,
-        // Plan credits are monthly; a longer term gets them all up front.
-        featuredListingLimit: plan.featuredListingLimit * months,
-        premiumListingLimit: plan.premiumListingLimit,
-        listingValidityDays: plan.listingValidityDays,
-      });
-    } else {
-      const type = item.promotionType!;
-      const endsAt = addDays(item.durationDays!, now);
-      if (!item.propertyId) throw conflict("That listing no longer exists.");
-      await tx.orm.public.ListingPromotion.create({
-        propertyId: item.propertyId,
-        orderItemId: item.id,
-        type,
-        startsAt: now,
-        endsAt,
-      });
-      await tx.orm.public.Property.where({ id: item.propertyId }).update(
-        type === "featured" ? { isFeatured: true, featuredUntil: endsAt } : { isPremium: true, premiumUntil: endsAt },
-      );
-    }
-    await tx.orm.public.OrderItem.where({ id: item.id }).update({ fulfilmentStatus: "fulfilled", fulfilledAt: now });
+    await fulfilOrderItem(tx, sellerId, item, plan, now);
 
     if (order.couponId) {
       const coupon = await tx.orm.public.Coupon.where({ id: order.couponId }).forUpdate().first();
@@ -235,36 +305,8 @@ export async function completeTestPayment(sellerId: string, orderId: string, met
       });
     }
 
-    const sequence = await nextInvoiceNumber(tx);
-    const invoice = await tx.orm.public.Invoice.create({
-      ...sequence,
-      orderId,
-      sellerId,
-      status: "paid",
-      billingName: seller.companyName ?? seller.name,
-      billingEmail: seller.email,
-      billingPhone: seller.phone,
-      billingAddress: seller.addressLine ?? seller.city?.name ?? null,
-      gstin: seller.gstNumber,
-      placeOfSupply: state ?? HOME_STATE,
-      subtotal: order.subtotal,
-      discount: order.discountAmount,
-      cgst: money(cgst),
-      sgst: money(intraState ? round(gst - cgst) : 0),
-      igst: money(intraState ? 0 : gst),
-      total: order.totalAmount,
-    });
-    await tx.orm.public.InvoiceItem.create({
-      invoiceId: invoice.id,
-      orderItemId: item.id,
-      description: item.description,
-      unitPrice: item.unitPrice,
-      discount: item.discountAmount,
-      taxPercent: item.taxPercent,
-      taxAmount: item.taxAmount,
-      amount: item.totalAmount,
-    });
-    return sequence.invoiceNumber;
+    const invoice = await issueInvoice(tx, order, item, seller);
+    return invoice.invoiceNumber;
   });
 
   await notifySeller(sellerId, {

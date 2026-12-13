@@ -7,7 +7,7 @@ import { AccountBadge, LeadBadge } from "@/components/badges"
 import { Drawer } from "@/components/modal"
 import { btn, Card, DL, FilterSelect, Identity, MiniStat, PageHeader, Pagination, SearchInput, SectionTitle, Table, TableEmpty, Tabs, Toolbar, usePaged } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { ACCOUNT_STATUS_LABELS, BUYER_TYPE_LABELS, CITIES, downloadCsv, formatDate, formatPhone, msSince, timeAgo } from "@/lib/format"
+import { ACCOUNT_STATUS_LABELS, BUYER_TYPE_LABELS, downloadCsv, formatDate, formatPhone, msSince, timeAgo, refOf } from "@/lib/format"
 import { admin, byId, useAdmin } from "@/lib/store"
 import type { AccountStatus, Buyer, BuyerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -84,7 +84,7 @@ export function BuyersPage() {
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email, phone, ID" />
           <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "Any status" }, ...Object.entries(ACCOUNT_STATUS_LABELS).map(([v, l]) => ({ value: v as AccountStatus, label: l }))]} />
-          <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...CITIES.map((c) => ({ value: c, label: c }))]} />
+          <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...s.cities.map((x) => x.name).map((c) => ({ value: c, label: c }))]} />
         </Toolbar>
         <Table
           head={
@@ -104,7 +104,7 @@ export function BuyersPage() {
           {paged.slice.map((b) => (
             <tr key={b.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(b.id)}>
               <td className="min-w-56">
-                <Identity name={b.name} sub={`${b.id} · ${b.email}`} />
+                <Identity name={b.name} sub={`${refOf(b)} · ${b.email}`} />
               </td>
               <td className="whitespace-nowrap">
                 {BUYER_TYPE_LABELS[b.type]}
@@ -144,7 +144,7 @@ export function BuyersPage() {
           title={open.name}
           description={
             <span className="flex items-center gap-2">
-              {BUYER_TYPE_LABELS[open.type]} · <span className="font-mono">{open.id}</span> <AccountBadge status={open.status} />
+              {BUYER_TYPE_LABELS[open.type]} · <span className="font-mono">{refOf(open)}</span> <AccountBadge status={open.status} />
             </span>
           }
           footer={
@@ -219,7 +219,7 @@ function BuyerDetail({ b }: { b: Buyer }) {
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{byId(s.listings, l.listingId)?.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    <span className="font-mono">{l.id}</span> · {timeAgo(l.createdAt)}
+                    <span className="font-mono">{refOf(l)}</span> · {timeAgo(l.createdAt)}
                   </span>
                 </span>
                 <LeadBadge status={l.status} />

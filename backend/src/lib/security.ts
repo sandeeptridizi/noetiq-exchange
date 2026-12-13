@@ -17,7 +17,8 @@ export function safeEqual(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export type TokenAccount = "seller" | "buyer";
+export type TokenAccount = "seller" | "buyer" | "admin" | "super_admin";
+const TOKEN_ACCOUNTS: readonly string[] = ["seller", "buyer", "admin", "super_admin"];
 
 export interface AccessClaims {
   accountType: TokenAccount;
@@ -38,8 +39,10 @@ export async function verifyAccessToken(token: string): Promise<AccessClaims | n
   try {
     const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
     const typ = payload["typ"];
-    if ((typ !== "seller" && typ !== "buyer") || !payload.sub || typeof payload["sid"] !== "string") return null;
-    return { accountType: typ, accountId: payload.sub, sessionId: payload["sid"] };
+    if (typeof typ !== "string" || !TOKEN_ACCOUNTS.includes(typ) || !payload.sub || typeof payload["sid"] !== "string") {
+      return null;
+    }
+    return { accountType: typ as TokenAccount, accountId: payload.sub, sessionId: payload["sid"] };
   } catch {
     return null;
   }

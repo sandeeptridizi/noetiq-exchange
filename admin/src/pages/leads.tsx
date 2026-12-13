@@ -47,6 +47,7 @@ import {
   SOURCE_LABELS,
   timeAgo,
   VISIT_STATUS_LABELS,
+  refOf
 } from "@/lib/format"
 import { admin, adminName, byId, sellerName, useAdmin } from "@/lib/store"
 import type { Lead, LeadActivity, LeadPriority, LeadSource, LeadStatus, VisitStatus } from "@/lib/types"
@@ -66,7 +67,8 @@ export function LeadsPage() {
   const [assignTo, setAssignTo] = useState("")
   const open = byId(s.leads, params.get("id") ?? undefined)
 
-  const crmStaff = s.admins.filter((a) => a.status === "active" && s.roles.find((r) => r.id === a.roleId)?.permissions.includes("leads"))
+  // Super Admins oversee leads but are not assignees.
+  const crmStaff = s.admins.filter((a) => a.status === "active" && !a.isSuperAdmin && s.roles.find((r) => r.id === a.roleId)?.permissions.includes("leads"))
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -175,9 +177,12 @@ export function LeadsPage() {
               className={cn(btn.primary, btn.sm)}
               disabled={!assignTo}
               onClick={() => {
-                admin.assignLeads(sel.selected, assignTo)
-                toast.add({ title: `${sel.selected.length} leads assigned to ${adminName(s, assignTo)}`, type: "success", timeout: 2200 })
-                sel.clear()
+                const count = sel.selected.length
+                void admin.assignLeads(sel.selected, assignTo).then((ok) => {
+                  if (!ok) return
+                  toast.add({ title: `${count} leads assigned to ${adminName(s, assignTo)}`, type: "success", timeout: 2200 })
+                  sel.clear()
+                })
               }}
             >
               <TbUserCheck />
@@ -229,12 +234,12 @@ export function LeadsPage() {
               return (
                 <tr key={l.id} className={cn("cursor-pointer hover:bg-muted/40", sel.has(l.id) && "bg-primary/5")} onClick={() => setOpen(l.id)}>
                   <td>
-                    <Checkbox label={`Select ${l.id}`} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} />
+                    <Checkbox label={`Select ${refOf(l)}`} checked={sel.has(l.id)} onChange={() => sel.toggle(l.id)} />
                   </td>
                   <td className="min-w-48">
                     <p className="font-semibold">{l.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      <span className="font-mono">{l.id}</span> · {formatPhone(l.phone)}
+                      <span className="font-mono">{refOf(l)}</span> · {formatPhone(l.phone)}
                     </p>
                   </td>
                   <td className="max-w-64 min-w-52">
@@ -341,7 +346,7 @@ function Visits({ onOpen }: { onOpen: (id: string) => void }) {
                 <TbCalendar className="size-3.5 text-muted-foreground" />
                 {formatDateTime(v.scheduledAt)}
               </p>
-              <p className="font-mono text-xs text-muted-foreground">{v.id}</p>
+              <p className="font-mono text-xs text-muted-foreground">{refOf(v)}</p>
             </td>
             <td>
               <p className="font-medium">{v.buyerName}</p>
@@ -393,7 +398,8 @@ function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
   const [follow, setFollow] = useState("")
   const listing = byId(s.listings, l.listingId)
   const visit = s.visits.find((v) => v.leadId === l.id)
-  const crmStaff = s.admins.filter((a) => a.status === "active" && s.roles.find((r) => r.id === a.roleId)?.permissions.includes("leads"))
+  // Super Admins oversee leads but are not assignees.
+  const crmStaff = s.admins.filter((a) => a.status === "active" && !a.isSuperAdmin && s.roles.find((r) => r.id === a.roleId)?.permissions.includes("leads"))
 
   return (
     <Drawer
@@ -402,7 +408,7 @@ function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
       title={l.name}
       description={
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-mono">{l.id}</span> · {ENQUIRY_TYPE_LABELS[l.enquiryType]} · {timeAgo(l.createdAt)}
+          <span className="font-mono">{refOf(l)}</span> · {ENQUIRY_TYPE_LABELS[l.enquiryType]} · {timeAgo(l.createdAt)}
         </span>
       }
       footer={
@@ -457,8 +463,8 @@ function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
               value={l.assignedTo ?? ""}
               onChange={(e) => {
                 if (!e.target.value) return
-                admin.assignLeads([l.id], e.target.value)
-                toast.add({ title: `Assigned to ${adminName(s, e.target.value)}`, type: "success", timeout: 1500 })
+                const to = e.target.value
+                void admin.assignLeads([l.id], to).then((ok) => ok && toast.add({ title: `Assigned to ${adminName(s, to)}`, type: "success", timeout: 1500 }))
               }}
             >
               <option value="" disabled>
@@ -526,8 +532,7 @@ function LeadDrawer({ l, onClose }: { l: Lead; onClose: () => void }) {
             onSubmit={(e) => {
               e.preventDefault()
               if (!note.trim()) return
-              admin.addLeadActivity(l.id, noteType, note.trim())
-              setNote("")
+              void admin.addLeadActivity(l.id, noteType, note.trim()).then((ok) => ok && setNote(""))
             }}
           >
             <div className="flex gap-1.5">

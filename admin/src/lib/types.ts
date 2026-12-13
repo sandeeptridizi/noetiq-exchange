@@ -92,6 +92,8 @@ export interface AdminUser {
   status: AccountStatus
   lastLoginAt?: string
   createdAt: string
+  /** Super Admin accounts are managed on the server, not from the panel. */
+  isSuperAdmin?: boolean
 }
 
 export interface SellerDocument {
@@ -149,6 +151,8 @@ export interface ListingLog {
 
 export interface Listing {
   id: string
+  /** Listing code shown to people, e.g. NX-7K2M9QA. */
+  code?: string
   title: string
   sellerId: string
   categoryId: string
@@ -223,6 +227,8 @@ export interface LeadActivity {
 
 export interface Lead {
   id: string
+  /** Lead code shown to people. */
+  code?: string
   name: string
   phone: string
   email: string
@@ -321,6 +327,8 @@ export interface Invoice {
   sellerId: string
   subtotal: number
   tax: number
+  /** The IGST part of `tax`; non-zero on inter-state invoices, which carry no CGST/SGST. */
+  igst?: number
   total: number
   status: InvoiceStatus
   issuedAt: string
@@ -460,4 +468,13 @@ export interface PlatformSettings {
     whatsappEnabled: boolean
     emailFrom: string
   }
+}
+
+/** GET /api/admin/stats: headline totals and the series behind the dashboard and reports. */
+export interface PlatformStats {
+  totals: { sellers: number; buyers: number; listings: number; monthlyVisits: number }
+  /** Oldest first, one entry per calendar month. */
+  monthly: { label: string; revenue: number; leads: number; listings: number; sellers: number; buyers: number; converted: number }[]
+  /** The last 30 days, oldest first. */
+  daily: { label: string; visits: number; leads: number; signups: number }[]
 }

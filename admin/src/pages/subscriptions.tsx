@@ -36,7 +36,7 @@ import {
   usePaged,
 } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { CYCLE_LABELS, daysUntil, formatDate, formatINR, formatRupees, PLAN_TYPE_LABELS, SELLER_TYPE_LABELS, SUBSCRIPTION_STATUS_LABELS, toDateInput } from "@/lib/format"
+import { CYCLE_LABELS, daysUntil, formatDate, formatINR, formatRupees, PLAN_TYPE_LABELS, SELLER_TYPE_LABELS, SUBSCRIPTION_STATUS_LABELS, toDateInput, refOf } from "@/lib/format"
 import { admin, ahead, byId, sellerName, uid, useAdmin } from "@/lib/store"
 import type { BillingCycle, Coupon, Plan, PlanType, SellerType, SubscriptionStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -230,7 +230,7 @@ function Subscribers() {
           return (
             <tr key={x.id}>
               <td className="min-w-56">
-                <Identity name={sellerName(s, x.sellerId)} sub={`${x.id} · ${seller ? SELLER_TYPE_LABELS[seller.type] : ""}`} />
+                <Identity name={sellerName(s, x.sellerId)} sub={`${refOf(x)} · ${seller ? SELLER_TYPE_LABELS[seller.type] : ""}`} />
               </td>
               <td>
                 <p className="font-medium">{p?.name}</p>
@@ -311,8 +311,9 @@ function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
         }
       >
         {s.coupons.map((c) => {
-          const expired = new Date(c.validTo) < new Date()
-          const exhausted = c.used >= c.usageLimit
+          // An empty end date means open-ended; a zero limit means unlimited.
+          const expired = Boolean(c.validTo) && new Date(c.validTo) < new Date()
+          const exhausted = c.usageLimit > 0 && c.used >= c.usageLimit
           return (
             <tr key={c.id}>
               <td className="min-w-52">
@@ -336,12 +337,12 @@ function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
               <td className="max-w-48 text-xs">{c.planIds.length ? c.planIds.map((id) => byId(s.plans, id)?.name).join(", ") : "All plans"}</td>
               <td className="min-w-28">
                 <p className="text-xs tabular-nums">
-                  {c.used}/{c.usageLimit}
+                  {c.usageLimit ? `${c.used}/${c.usageLimit}` : `${c.used} used · no limit`}
                 </p>
-                <Progress value={(c.used / c.usageLimit) * 100} className="mt-1 h-1.5" />
+                {c.usageLimit > 0 && <Progress value={(c.used / c.usageLimit) * 100} className="mt-1 h-1.5" />}
               </td>
               <td className="text-xs whitespace-nowrap">
-                {formatDate(c.validFrom, { day: "numeric", month: "short" })} – {formatDate(c.validTo, { day: "numeric", month: "short", year: "numeric" })}
+                {formatDate(c.validFrom, { day: "numeric", month: "short" })} – {c.validTo ? formatDate(c.validTo, { day: "numeric", month: "short", year: "numeric" }) : "no end date"}
               </td>
               <td>
                 {expired ? (
@@ -394,9 +395,11 @@ function PlanModal({ value, onClose }: { value: Plan; onClose: () => void }) {
             className={btn.primary}
             disabled={!f.name.trim() || f.audience.length === 0}
             onClick={() => {
-              admin.savePlan(f)
-              toast.add({ title: "Plan saved", type: "success", timeout: 1800 })
-              onClose()
+              void admin.savePlan(f).then((saved) => {
+                if (!saved) return
+                toast.add({ title: "Plan saved", type: "success", timeout: 1800 })
+                onClose()
+              })
             }}
           >
             Save plan
@@ -493,7 +496,7 @@ function CouponModal({ value, onClose }: { value: Coupon; onClose: () => void })
   const [f, setF] = useState(value)
   const isNew = !s.coupons.some((c) => c.id === value.id)
   const dup = s.coupons.some((c) => c.code === f.code && c.id !== f.id)
-  const valid = /^[A-Z0-9]{4,16}$/.test(f.code) && !dup && f.value > 0 && (f.discountType === "flat" || f.value <= 100) && f.validTo > f.validFrom
+  const valid = /^[A-Z0-9]{4,16}$/.test(f.code) && !dup && f.value > 0 && (f.discountType === "flat" || f.value <= 100) && (!f.validTo || f.validTo > f.validFrom)
 
   return (
     <Modal
@@ -511,9 +514,11 @@ function CouponModal({ value, onClose }: { value: Coupon; onClose: () => void })
             className={btn.primary}
             disabled={!valid}
             onClick={() => {
-              admin.saveCoupon(f)
-              toast.add({ title: `Coupon ${f.code} saved`, type: "success", timeout: 1800 })
-              onClose()
+              void admin.saveCoupon(f).then((saved) => {
+                if (!saved) return
+                toast.add({ title: `Coupon ${f.code} saved`, type: "success", timeout: 1800 })
+                onClose()
+              })
             }}
           >
             Save coupon
@@ -549,10 +554,10 @@ function CouponModal({ value, onClose }: { value: Coupon; onClose: () => void })
           <input id="cp-from" type="date" className="field" value={toDateInput(f.validFrom)} onChange={(e) => setF({ ...f, validFrom: new Date(e.target.value).toISOString() })} />
         </Field>
         <Field label="Valid to" htmlFor="cp-to">
-          <input id="cp-to" type="date" className="field" value={toDateInput(f.validTo)} onChange={(e) => setF({ ...f, validTo: new Date(e.target.value + "T23:59:59").toISOString() })} />
+          <input id="cp-to" type="date" className="field" value={f.validTo ? toDateInput(f.validTo) : ""} onChange={(e) => setF({ ...f, validTo: e.target.value ? new Date(e.target.value + "T23:59:59").toISOString() : "" })} />
         </Field>
-        <Field label="Total usage limit" htmlFor="cp-limit">
-          <input id="cp-limit" type="number" min={1} className="field" value={f.usageLimit} onChange={(e) => setF({ ...f, usageLimit: Number(e.target.value) })} />
+        <Field label="Total usage limit" htmlFor="cp-limit" hint="0 for unlimited">
+          <input id="cp-limit" type="number" min={0} className="field" value={f.usageLimit} onChange={(e) => setF({ ...f, usageLimit: Number(e.target.value) })} />
         </Field>
         <Field label="Description" htmlFor="cp-desc">
           <input id="cp-desc" className="field" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />

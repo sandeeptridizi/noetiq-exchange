@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { requireBuyer, requireSeller } from "../middleware/auth.js";
+import { adminAuthRouter } from "./admin/auth.js";
+import { adminRouter } from "./admin/index.js";
 import { analyticsRouter } from "./analytics/routes.js";
 import { authRouter } from "./auth/routes.js";
 import { billingRouter } from "./billing/routes.js";
@@ -19,6 +21,7 @@ export const apiRouter = Router();
 
 apiRouter.use("/auth/seller", authRouter);
 apiRouter.use("/auth/buyer", buyerAuthRouter);
+apiRouter.use("/auth/admin", adminAuthRouter);
 apiRouter.use("/meta", metaRouter);
 apiRouter.use("/public", publicRouter);
 
@@ -39,3 +42,5 @@ const buyer = Router();
 buyer.use(requireBuyer);
 buyer.use(buyerRouter);
 apiRouter.use("/buyer", buyer);
+
+apiRouter.use("/admin", adminRouter);

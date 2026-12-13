@@ -41,7 +41,7 @@ import {
   usePaged,
 } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { ACCOUNT_STATUS_LABELS, downloadCsv, formatDate, formatPhone, SELLER_TYPE_LABELS, timeAgo, daysUntil } from "@/lib/format"
+import { ACCOUNT_STATUS_LABELS, downloadCsv, formatDate, formatPhone, SELLER_TYPE_LABELS, timeAgo, daysUntil, refOf } from "@/lib/format"
 import { admin, byId, useAdmin } from "@/lib/store"
 import type { AccountStatus, Seller, SellerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -142,7 +142,7 @@ export function SellersPage() {
                         {x.featured && <TbStar className="size-3.5 fill-brand text-brand" aria-label="Featured" />}
                       </span>
                     }
-                    sub={`${x.id} · ${x.company ? x.name : x.email}`}
+                    sub={`${refOf(x)} · ${x.company ? x.name : x.email}`}
                   />
                 </td>
                 <td className="whitespace-nowrap">{SELLER_TYPE_LABELS[x.type]}</td>
@@ -250,7 +250,7 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
       title={x.company || x.name}
       description={
         <span className="flex flex-wrap items-center gap-2">
-          {SELLER_TYPE_LABELS[x.type]} · <span className="font-mono">{x.id}</span> <AccountBadge status={x.status} />
+          {SELLER_TYPE_LABELS[x.type]} · <span className="font-mono">{refOf(x)}</span> <AccountBadge status={x.status} />
         </span>
       }
       footer={
@@ -371,7 +371,7 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
                 <Link to={`/listings?id=${l.id}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm hover:bg-muted/40">
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{l.title}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{l.id}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{refOf(l)}</span>
                   </span>
                   <ListingBadge status={l.status} />
                 </Link>
@@ -443,7 +443,7 @@ export function VerificationsPage() {
   return (
     <>
       <PageHeader title="Developer & broker KYC" description="Verify PAN, GST, RERA and licences before sellers get the verified badge." />
-      <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_22rem]">
         <div>
           <Tabs
             className="mb-4"
@@ -470,7 +470,7 @@ export function VerificationsPage() {
                           <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">{SELLER_TYPE_LABELS[x.type]}</span>
                         </span>
                       }
-                      description={`${x.id} · ${x.name} · ${x.city} · registered ${timeAgo(x.joinedAt)}`}
+                      description={`${refOf(x)} · ${x.name} · ${x.city} · registered ${timeAgo(x.joinedAt)}`}
                       action={<VerificationBadge status={x.verification} />}
                     />
                     <div className="space-y-3 p-5">

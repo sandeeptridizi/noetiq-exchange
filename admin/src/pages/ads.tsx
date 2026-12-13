@@ -18,10 +18,23 @@ import { ColumnChart, Legend } from "@/components/charts"
 import { Modal } from "@/components/modal"
 import { btn, Card, CardHeader, Chip, Field, FilterSelect, PageHeader, PropertyImage, StatCard, Switch, Table, TableEmpty, Tabs, Tag, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { CAMPAIGN_STATUS_LABELS, CITIES, formatDate, formatINR, formatNumber, formatPercent, formatRupees, PLACEMENT_LABELS, slugify, toDateInput } from "@/lib/format"
+import { CAMPAIGN_STATUS_LABELS, formatDate, formatINR, formatNumber, formatPercent, formatRupees, PLACEMENT_LABELS, slugify, toDateInput } from "@/lib/format"
 import { admin, ahead, uid, useAdmin } from "@/lib/store"
 import type { AdPlacement, AdSlot, Campaign, CampaignStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
+
+/** The campaign's landing page with this panel's UTM tags; targetUrl may already carry a query string. */
+function landingUrl(c: Campaign) {
+  try {
+    const url = new URL(c.targetUrl)
+    url.searchParams.set("utm_source", "noetiq")
+    url.searchParams.set("utm_medium", "banner")
+    url.searchParams.set("utm_campaign", c.utmCampaign)
+    return url.toString()
+  } catch {
+    return c.targetUrl
+  }
+}
 
 export function AdsPage() {
   const s = useAdmin()
@@ -149,7 +162,7 @@ export function AdsPage() {
                           ...(c.status === "paused" || c.status === "draft" || c.status === "scheduled"
                             ? [{ label: new Date(c.startAt) > new Date() && c.status !== "paused" ? "Schedule" : "Activate", icon: TbPlayerPlay, onSelect: () => admin.setCampaignStatus(c.id, new Date(c.startAt) > new Date() ? "scheduled" : "active") }]
                             : []),
-                          { label: "Open landing page", icon: TbExternalLink, onSelect: () => window.open(`${c.targetUrl}?utm_source=noetiq&utm_medium=banner&utm_campaign=${c.utmCampaign}`, "_blank") },
+                          { label: "Open landing page", icon: TbExternalLink, onSelect: () => window.open(landingUrl(c), "_blank") },
                           ...(c.status !== "completed" && c.status !== "cancelled" ? [{ label: "Cancel campaign", icon: TbBan, danger: true, onSelect: () => admin.setCampaignStatus(c.id, "cancelled") }] : []),
                         ]}
                       />
@@ -244,9 +257,11 @@ function CampaignModal({ value, onClose }: { value: Campaign; onClose: () => voi
   const toggle = (key: "cities" | "categoryIds", v: string) => setF({ ...f, [key]: f[key].includes(v) ? f[key].filter((x) => x !== v) : [...f[key], v] })
 
   const save = (status: CampaignStatus) => {
-    admin.saveCampaign({ ...f, status, utmCampaign: f.utmCampaign || slugify(f.name).replace(/-/g, "_") })
-    toast.add({ title: status === "draft" ? "Draft saved" : status === "scheduled" ? "Campaign scheduled" : "Campaign live", type: "success", timeout: 2000 })
-    onClose()
+    void admin.saveCampaign({ ...f, status, utmCampaign: f.utmCampaign || slugify(f.name).replace(/-/g, "_") }).then((saved) => {
+      if (!saved) return
+      toast.add({ title: status === "draft" ? "Draft saved" : status === "scheduled" ? "Campaign scheduled" : "Campaign live", type: "success", timeout: 2000 })
+      onClose()
+    })
   }
 
   return (
@@ -303,7 +318,7 @@ function CampaignModal({ value, onClose }: { value: Campaign; onClose: () => voi
         <div className="space-y-1.5 sm:col-span-2">
           <p className="text-sm font-medium">Target cities</p>
           <div className="flex flex-wrap gap-1.5">
-            {CITIES.map((c) => (
+            {s.cities.map((x) => x.name).map((c) => (
               <Chip key={c} selected={f.cities.includes(c)} onClick={() => toggle("cities", c)}>
                 {c}
               </Chip>
@@ -354,9 +369,11 @@ function SlotModal({ value, onClose }: { value: AdSlot; onClose: () => void }) {
             type="button"
             className={btn.primary}
             onClick={() => {
-              admin.saveSlot(f)
-              toast.add({ title: "Slot updated", type: "success", timeout: 1600 })
-              onClose()
+              void admin.saveSlot(f).then((saved) => {
+                if (!saved) return
+                toast.add({ title: "Slot updated", type: "success", timeout: 1600 })
+                onClose()
+              })
             }}
           >
             Save

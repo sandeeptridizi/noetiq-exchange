@@ -11,6 +11,7 @@ import {
 import type { IconType } from "react-icons"
 
 import { initials } from "@/lib/format"
+import { assetUrl } from "@/lib/http"
 import { cn } from "@/lib/utils"
 
 /* ---------- Buttons (class helpers so <a>, <Link> and <button> share one look) ---------- */
@@ -452,5 +453,5 @@ export function PropertyImage({ src, alt, className }: { src?: string; alt: stri
       </div>
     )
   }
-  return <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className={cn("object-cover", className)} />
+  return <img src={assetUrl(src)} alt={alt} loading="lazy" onError={() => setFailed(true)} className={cn("object-cover", className)} />
 }

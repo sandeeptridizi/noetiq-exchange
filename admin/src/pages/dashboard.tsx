@@ -16,8 +16,7 @@ import {
 import { ListingBadge, PaymentBadge } from "@/components/badges"
 import { DonutChart, HBarChart, Legend, PALETTE, ShareList, TrendChart } from "@/components/charts"
 import { btn, Card, CardHeader, Identity, PageHeader, PropertyImage, StatCard } from "@/components/shared"
-import { formatINR, formatNumber, formatRupees, SELLER_TYPE_LABELS, SOURCE_LABELS, timeAgo } from "@/lib/format"
-import { dailySeries, monthlySeries, PLATFORM_TOTALS } from "@/lib/mock-data"
+import { formatINR, formatNumber, formatRupees, percentChange, SELLER_TYPE_LABELS, SOURCE_LABELS, timeAgo } from "@/lib/format"
 import { byId, currentAdmin, permissionsOf, sellerName, useAdmin } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -25,8 +24,11 @@ export function DashboardPage() {
   const s = useAdmin()
   const me = currentAdmin(s)!
   const perms = permissionsOf(s)
-  const months = useMemo(() => monthlySeries(12), [])
-  const days = useMemo(() => dailySeries(30), [])
+  const months = useMemo(() => s.stats?.monthly.slice(-12) ?? [], [s.stats])
+  const days = s.stats?.daily ?? []
+  const totals = s.stats?.totals ?? { sellers: 0, buyers: 0, listings: 0, monthlyVisits: 0 }
+  const [thisMonth, lastMonth] = [months.at(-1), months.at(-2)]
+  const change = (pick: (m: NonNullable<typeof thisMonth>) => number) => (thisMonth && lastMonth ? percentChange(pick(thisMonth), pick(lastMonth)) : undefined)
 
   const pending = s.listings.filter((l) => l.status === "pending_approval").sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
   const kyc = s.sellers.filter((x) => x.verification === "pending")
@@ -35,10 +37,7 @@ export function DashboardPage() {
   const failed = s.payments.filter((p) => p.status === "failed")
   const overdue = s.leads.filter((l) => l.nextFollowUpAt && new Date(l.nextFollowUpAt) < new Date())
 
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-  const revenueMtd = s.payments.filter((p) => p.status === "captured" && new Date(p.createdAt) >= monthStart).reduce((a, p) => a + p.amount, 0)
   const activeSubs = s.subscriptions.filter((x) => x.status === "active").length
-  const leadsMtd = s.leads.filter((l) => new Date(l.createdAt) >= monthStart).length
 
   const byCategory = s.categories
     .filter((c) => !c.parentId)
@@ -92,10 +91,10 @@ export function DashboardPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Registered users" value={formatNumber(PLATFORM_TOTALS.sellers + PLATFORM_TOTALS.buyers)} icon={TbUsers} delta={8.4} hint={`${formatNumber(PLATFORM_TOTALS.sellers)} sellers`} />
-        <StatCard label="Live listings" value={formatNumber(PLATFORM_TOTALS.listings)} icon={TbBuildings} tone="info" delta={5.1} hint={`${pending.length} pending review`} />
-        <StatCard label="Leads this month" value={formatNumber(leadsMtd + 1260)} icon={TbUserCircle} tone="brand" delta={12.6} hint="vs last month" />
-        <StatCard label="Revenue (MTD)" value={formatINR(revenueMtd + 412000)} icon={TbCurrencyRupee} tone="success" delta={18.2} hint={`${activeSubs} active plans`} />
+        <StatCard label="Registered users" value={formatNumber(totals.sellers + totals.buyers)} icon={TbUsers} delta={change((m) => m.sellers + m.buyers)} hint={`${formatNumber(totals.sellers)} sellers`} />
+        <StatCard label="Live listings" value={formatNumber(totals.listings)} icon={TbBuildings} tone="info" delta={change((m) => m.listings)} hint={`${pending.length} pending review`} />
+        <StatCard label="Leads this month" value={formatNumber(thisMonth?.leads ?? 0)} icon={TbUserCircle} tone="brand" delta={change((m) => m.leads)} hint="vs last month" />
+        <StatCard label="Revenue (MTD)" value={formatINR(thisMonth?.revenue ?? 0)} icon={TbCurrencyRupee} tone="success" delta={change((m) => m.revenue)} hint={perms.includes("billing") ? `${activeSubs} active plans` : undefined} />
       </div>
 
       {queue.length > 0 && (

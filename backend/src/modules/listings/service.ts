@@ -1,6 +1,6 @@
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { addDays, money, shortCode, slugify } from "../../lib/format.js";
-import { notifySeller } from "../../lib/notify.js";
+import { notifySeller, notifyStaff } from "../../lib/notify.js";
 import { db } from "../../prisma/db.js";
 import { entitlements } from "../billing/entitlements.js";
 import { amenityIds, categoryBySlug, cityByName, localityIdFor } from "../meta/service.js";
@@ -185,6 +185,7 @@ export async function saveListing(sellerId: string, id: string | null, input: Li
       body: `${input.title} is being verified. This usually takes under 24 hours.`,
       href: "/listings",
     });
+    void notifyStaff("listings", { kind: "listing", title: "Listing waiting for approval", body: `${input.title} was submitted for review.`, href: "/listings" });
   }
   return getListing(sellerId, savedId);
 }

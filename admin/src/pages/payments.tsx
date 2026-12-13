@@ -45,8 +45,9 @@ import {
   ITEM_TYPE_LABELS,
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
+  refOf
 } from "@/lib/format"
-import { admin, byId, sellerName, uid, useAdmin } from "@/lib/store"
+import { admin, byId, sellerName, useAdmin } from "@/lib/store"
 import type { Invoice, OrderItemType, Payment, PaymentMethod, PaymentStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -167,7 +168,7 @@ export function PaymentsPage() {
             {paged.slice.map((p) => (
               <tr key={p.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(p.id)}>
                 <td>
-                  <p className="font-mono text-xs font-semibold">{p.id}</p>
+                  <p className="font-mono text-xs font-semibold">{p.razorpayPaymentId ?? refOf(p)}</p>
                   <p className="font-mono text-[0.7rem] text-muted-foreground">{p.orderId}</p>
                 </td>
                 <td className="font-medium whitespace-nowrap">{sellerName(s, p.sellerId)}</td>
@@ -286,7 +287,7 @@ function PaymentDrawer({ p, onClose, onInvoice }: { p: Payment; onClose: () => v
       title={formatRupees(p.amount)}
       description={
         <span className="flex items-center gap-2">
-          <span className="font-mono">{p.id}</span> <PaymentBadge status={p.status} />
+          <span className="font-mono">{p.razorpayPaymentId ?? refOf(p)}</span> <PaymentBadge status={p.status} />
         </span>
       }
       footer={
@@ -316,7 +317,7 @@ function PaymentDrawer({ p, onClose, onInvoice }: { p: Payment; onClose: () => v
               ["Item", p.description],
               ["Type", ITEM_TYPE_LABELS[p.itemType]],
               ["Method", PAYMENT_METHOD_LABELS[p.method]],
-              ["Razorpay order", <span key="o" className="font-mono text-xs">{p.orderId}</span>],
+              ["Order", <span key="o" className="font-mono text-xs">{p.orderId}</span>],
               ["Razorpay payment", <span key="p" className="font-mono text-xs">{p.razorpayPaymentId ?? "—"}</span>],
               ["Date", formatDateTime(p.createdAt)],
             ]}
@@ -364,7 +365,7 @@ function RefundModal({ p, max, onClose }: { p: Payment; max: number; onClose: ()
       open
       onClose={onClose}
       title="Refund payment"
-      description={`Refund is processed through Razorpay to the original ${PAYMENT_METHOD_LABELS[p.method]} and a credit note is issued.`}
+      description={`This records the refund and issues a credit note. No payment gateway is connected yet, so send the money back to the original ${PAYMENT_METHOD_LABELS[p.method]} yourself.`}
       footer={
         <>
           <button type="button" className={btn.outline} onClick={onClose}>
@@ -375,9 +376,11 @@ function RefundModal({ p, max, onClose }: { p: Payment; max: number; onClose: ()
             className={btn.danger}
             disabled={amount <= 0 || amount > max}
             onClick={() => {
-              admin.refundPayment(p.id, amount, reason)
-              toast.add({ title: `${formatRupees(amount)} refund initiated`, description: "Credit note generated.", type: "success", timeout: 2500 })
-              onClose()
+              void admin.refundPayment(p.id, amount, reason).then((ok) => {
+                if (!ok) return
+                toast.add({ title: `${formatRupees(amount)} refunded`, description: "Credit note generated.", type: "success", timeout: 2500 })
+                onClose()
+              })
             }}
           >
             Refund {formatRupees(amount)}
@@ -414,7 +417,8 @@ function InvoiceModal({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   const seller = byId(s.sellers, inv.sellerId)
   const p = byId(s.payments, inv.paymentId)
   const credit = inv.type === "credit_note"
-  const half = inv.tax / 2
+  const rate = inv.subtotal ? Math.round((inv.tax / inv.subtotal) * 100) : 0
+  const taxLines: [string, number][] = inv.igst ? [[`IGST ${rate}%`, inv.tax]] : [[`CGST ${rate / 2}%`, inv.tax / 2], [`SGST ${rate / 2}%`, inv.tax / 2]]
   return (
     <Modal
       open
@@ -459,8 +463,11 @@ function InvoiceModal({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
           </div>
           <div className="sm:text-right">
             <p className="text-xs font-semibold text-muted-foreground uppercase">Payment</p>
-            <p className="mt-1 font-mono text-xs">{p?.id}</p>
-            <p className="text-xs text-muted-foreground">{p && PAYMENT_METHOD_LABELS[p.method]} via Razorpay</p>
+            <p className="mt-1 font-mono text-xs">{p?.orderId}</p>
+            <p className="text-xs text-muted-foreground">
+              {p && PAYMENT_METHOD_LABELS[p.method]}
+              {p?.razorpayPaymentId && " via Razorpay"}
+            </p>
           </div>
         </div>
         <table className="w-full">
@@ -484,14 +491,12 @@ function InvoiceModal({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
             <span className="text-muted-foreground">Taxable value</span>
             <span className="tabular-nums">{formatRupees(inv.subtotal)}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">CGST 9%</span>
-            <span className="tabular-nums">{formatRupees(half)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">SGST 9%</span>
-            <span className="tabular-nums">{formatRupees(half)}</span>
-          </div>
+          {taxLines.map(([label, amount]) => (
+            <div key={label} className="flex justify-between">
+              <span className="text-muted-foreground">{label}</span>
+              <span className="tabular-nums">{formatRupees(amount)}</span>
+            </div>
+          ))}
           <div className="flex justify-between border-t pt-1.5 font-bold">
             <span>{credit ? "Total credited" : "Total"}</span>
             <span className="tabular-nums">{formatRupees(inv.total)}</span>
@@ -505,7 +510,8 @@ function InvoiceModal({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
 
 function ManualPaymentModal({ onClose }: { onClose: () => void }) {
   const s = useAdmin()
-  const paid = s.plans.filter((p) => p.price > 0)
+  // Boosts need a listing, so only plans and packages can be paid offline here.
+  const paid = s.plans.filter((p) => p.price > 0 && p.active && p.type !== "promotion")
   const [sellerId, setSellerId] = useState(s.sellers[0]?.id ?? "")
   const [planId, setPlanId] = useState(paid[0]?.id ?? "")
   const [ref, setRef] = useState("")
@@ -528,25 +534,11 @@ function ManualPaymentModal({ onClose }: { onClose: () => void }) {
             className={btn.primary}
             disabled={!ref.trim() || !plan}
             onClick={() => {
-              const id = uid("pay_man")
-              const invId = uid("INV")
-              admin.recordManualPayment({
-                id,
-                orderId: uid("order"),
-                sellerId,
-                itemType: plan!.type === "subscription" ? "subscription" : plan!.type === "listing_package" ? "listing_package" : "listing_promotion",
-                description: `${plan!.name} · offline (${ref.trim()})`,
-                amount: plan!.price + tax,
-                tax,
-                method: "manual",
-                status: "captured",
-                discount: 0,
-                refundedAmount: 0,
-                createdAt: new Date().toISOString(),
-                invoiceId: invId,
+              void admin.recordManualPayment({ sellerId, planId, reference: ref.trim() }).then((payment) => {
+                if (!payment) return
+                toast.add({ title: "Payment recorded", description: `${formatRupees(payment.amount)} from ${sellerName(s, sellerId)}`, type: "success", timeout: 2500 })
+                onClose()
               })
-              toast.add({ title: "Payment recorded", description: `${formatRupees(plan!.price + tax)} from ${sellerName(s, sellerId)}`, type: "success", timeout: 2500 })
-              onClose()
             }}
           >
             <TbCashBanknote />
@@ -560,7 +552,7 @@ function ManualPaymentModal({ onClose }: { onClose: () => void }) {
           <select id="mp-seller" className="field" value={sellerId} onChange={(e) => setSellerId(e.target.value)}>
             {s.sellers.map((x) => (
               <option key={x.id} value={x.id}>
-                {x.company || x.name} ({x.id})
+                {x.company || x.name} ({x.city || x.phone})
               </option>
             ))}
           </select>

@@ -21,12 +21,43 @@ import { admin, currentAdmin, uid, useAdmin } from "@/lib/store"
 import type { AdminRole, AdminUser, Permission } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+type Issued = { email: string; password: string }
+
+/** The new account's password is shown once; it is not stored anywhere readable. */
+function IssuedPasswordModal({ issued, onClose }: { issued: Issued; onClose: () => void }) {
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Staff account created"
+      description={`Share this one-time password with ${issued.email} over a secure channel. It won't be shown again.`}
+      footer={
+        <button type="button" className={btn.primary} onClick={onClose}>
+          Done
+        </button>
+      }
+    >
+      <div className="flex items-center gap-2">
+        <code className="field flex-1 font-mono select-all">{issued.password}</code>
+        <button
+          type="button"
+          className={btn.outline}
+          onClick={() => void navigator.clipboard.writeText(issued.password).then(() => toast.add({ title: "Copied", type: "info", timeout: 1200 }))}
+        >
+          Copy
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 export function StaffPage() {
   const s = useAdmin()
   const me = currentAdmin(s)!
   const [tab, setTab] = useState<"staff" | "roles">("staff")
   const [editing, setEditing] = useState<AdminUser | null>(null)
   const [role, setRole] = useState<AdminRole | null>(null)
+  const [issued, setIssued] = useState<Issued | null>(null)
 
   const blankStaff = (): AdminUser => ({ id: uid("ADM"), name: "", email: "", phone: "", designation: "", roleId: s.roles[1]?.id ?? s.roles[0].id, status: "active", createdAt: new Date().toISOString() })
   const blankRole = (): AdminRole => ({ id: uid("role"), name: "", description: "", permissions: ["dashboard"], isSystem: false })
@@ -91,7 +122,7 @@ export function StaffPage() {
                 </td>
                 <td className="text-xs text-muted-foreground">{a.lastLoginAt ? timeAgo(a.lastLoginAt) : "Never"}</td>
                 <td>
-                  {a.id !== me.id && (
+                  {a.id !== me.id && !a.isSuperAdmin && (
                     <ActionMenu
                       actions={[
                         { label: "Edit", icon: TbPencil, onSelect: () => setEditing(a) },
@@ -130,8 +161,7 @@ export function StaffPage() {
                             danger: true,
                             disabled: s.admins.some((a) => a.roleId === r.id),
                             onSelect: () => {
-                              admin.deleteRole(r.id)
-                              toast.add({ title: "Role deleted", type: "info", timeout: 1800 })
+                              void admin.deleteRole(r.id).then((ok) => ok && toast.add({ title: "Role deleted", type: "info", timeout: 1800 }))
                             },
                           },
                         ]}
@@ -185,13 +215,14 @@ export function StaffPage() {
         </>
       )}
 
-      {editing && <StaffModal value={editing} onClose={() => setEditing(null)} />}
+      {editing && <StaffModal value={editing} onClose={() => setEditing(null)} onCreated={setIssued} />}
+      {issued && <IssuedPasswordModal issued={issued} onClose={() => setIssued(null)} />}
       {role && <RoleModal value={role} onClose={() => setRole(null)} />}
     </>
   )
 }
 
-function StaffModal({ value, onClose }: { value: AdminUser; onClose: () => void }) {
+function StaffModal({ value, onClose, onCreated }: { value: AdminUser; onClose: () => void; onCreated: (issued: Issued) => void }) {
   const s = useAdmin()
   const [f, setF] = useState(value)
   const [touched, setTouched] = useState(false)
@@ -208,7 +239,7 @@ function StaffModal({ value, onClose }: { value: AdminUser; onClose: () => void 
       open
       onClose={onClose}
       title={isNew ? "Add staff member" : "Edit staff member"}
-      description={isNew ? "They'll get an email invite to set a password, then sign in with OTP." : undefined}
+      description={isNew ? "You'll get a one-time password to pass on. They sign in with it plus a code sent to their phone." : undefined}
       footer={
         <>
           <button type="button" className={btn.outline} onClick={onClose}>
@@ -220,12 +251,15 @@ function StaffModal({ value, onClose }: { value: AdminUser; onClose: () => void 
             onClick={() => {
               setTouched(true)
               if (invalid) return
-              admin.saveAdmin(f)
-              toast.add({ title: isNew ? "Invite sent" : "Staff updated", description: isNew ? f.email : undefined, type: "success", timeout: 2200 })
-              onClose()
+              void admin.saveAdmin(f).then((result) => {
+                if (!result) return
+                if (typeof result === "string") onCreated({ email: f.email, password: result })
+                else toast.add({ title: "Staff updated", type: "success", timeout: 2200 })
+                onClose()
+              })
             }}
           >
-            {isNew ? "Send invite" : "Save"}
+            {isNew ? "Create account" : "Save"}
           </button>
         </>
       }
@@ -279,9 +313,11 @@ function RoleModal({ value, onClose }: { value: AdminRole; onClose: () => void }
             className={btn.primary}
             disabled={!f.name.trim() || f.permissions.length === 0}
             onClick={() => {
-              admin.saveRole(f)
-              toast.add({ title: "Role saved", type: "success", timeout: 1800 })
-              onClose()
+              void admin.saveRole(f).then((saved) => {
+                if (!saved) return
+                toast.add({ title: "Role saved", type: "success", timeout: 1800 })
+                onClose()
+              })
             }}
           >
             Save role

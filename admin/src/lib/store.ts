@@ -1,40 +1,21 @@
 /**
- * Super-admin state, persisted to localStorage. Each action maps to one REST
- * call of the future Express API (noted beside it), so swapping in fetch() is
- * local to this file. Every write is recorded in the audit log, as the backend will.
+ * Super-admin state, loaded from the NOETIQ API (backend/src/modules/admin).
+ * Pages read it with useAdmin() and change it only through `admin.*`, which
+ * calls the API and then puts the server's copy of each changed row into the
+ * state. Actions never throw: a failure shows an error toast and resolves to
+ * a falsy value, so a form can stay open when its save did not go through.
  */
 import { useSyncExternalStore } from "react"
 
+import { toast } from "@/components/ui/toast"
 import {
-  ago,
-  ahead,
-  DEMO_ADMINS,
-  DEMO_AMENITIES,
-  DEMO_AUDIT,
-  DEMO_BROADCASTS,
-  DEMO_BUYERS,
-  DEMO_CAMPAIGNS,
-  DEMO_CATEGORIES,
-  DEMO_CITIES,
-  DEMO_COUPONS,
-  DEMO_INVOICES,
-  DEMO_LEADS,
-  DEMO_LISTINGS,
-  DEMO_MESSAGES,
-  DEMO_NOTIFICATIONS,
-  DEMO_PAGES,
-  DEMO_PAYMENTS,
-  DEMO_PLANS,
-  DEMO_POSTS,
-  DEMO_ROLES,
-  DEMO_SELLERS,
-  DEMO_SETTINGS,
-  DEMO_SLOTS,
-  DEMO_SUBSCRIPTIONS,
-  DEMO_TEMPLATES,
-  DEMO_VISITS,
-} from "./mock-data"
-import { LEAD_STATUS_LABELS, LISTING_STATUS_LABELS, VISIT_STATUS_LABELS } from "./format"
+  api,
+  ApiError,
+  errorMessage,
+  refreshSession,
+  setAccessToken,
+  setSignedOutHandler,
+} from "./http"
 import type {
   AccountStatus,
   AdminNotification,
@@ -68,6 +49,7 @@ import type {
   Permission,
   Plan,
   PlatformSettings,
+  PlatformStats,
   PromotionType,
   Seller,
   SiteVisit,
@@ -76,8 +58,10 @@ import type {
   VisitStatus,
 } from "./types"
 
-export interface AdminState {
-  sessionId: string | null
+/** The signed-in staff member, with what their role allows. */
+export type Me = AdminUser & { permissions: Permission[] }
+
+interface Collections {
   admins: AdminUser[]
   roles: AdminRole[]
   sellers: Seller[]
@@ -98,103 +82,152 @@ export interface AdminState {
   posts: BlogPost[]
   pages: CmsPage[]
   messages: ContactMessage[]
+  blogCategories: string[]
   templates: NotificationTemplate[]
   broadcasts: Broadcast[]
   notifications: AdminNotification[]
   audit: AuditEntry[]
+}
+
+export interface AdminState extends Collections {
+  /** booting: checking for a saved session. */
+  status: "booting" | "signed_out" | "ready"
+  /** True until the first load after sign-in has finished. */
+  loading: boolean
+  me: Me | null
   settings: PlatformSettings
+  stats: PlatformStats | null
 }
 
-const KEY = "noetiq-admin-v1"
+type Key = keyof Collections
 
-function seed(): AdminState {
-  return structuredClone({
-    sessionId: null,
-    admins: DEMO_ADMINS,
-    roles: DEMO_ROLES,
-    sellers: DEMO_SELLERS,
-    buyers: DEMO_BUYERS,
-    listings: DEMO_LISTINGS,
-    categories: DEMO_CATEGORIES,
-    amenities: DEMO_AMENITIES,
-    cities: DEMO_CITIES,
-    leads: DEMO_LEADS,
-    visits: DEMO_VISITS,
-    plans: DEMO_PLANS,
-    subscriptions: DEMO_SUBSCRIPTIONS,
-    coupons: DEMO_COUPONS,
-    payments: DEMO_PAYMENTS,
-    invoices: DEMO_INVOICES,
-    slots: DEMO_SLOTS,
-    campaigns: DEMO_CAMPAIGNS,
-    posts: DEMO_POSTS,
-    pages: DEMO_PAGES,
-    messages: DEMO_MESSAGES,
-    templates: DEMO_TEMPLATES,
-    broadcasts: DEMO_BROADCASTS,
-    notifications: DEMO_NOTIFICATIONS,
-    audit: DEMO_AUDIT,
-    settings: DEMO_SETTINGS,
-  })
+/**
+ * Where each collection comes from. Without `perm`, any staff member can read
+ * it (most screens show seller, listing and staff names). With it, the
+ * collection is only loaded for roles holding one of those modules.
+ */
+const SOURCES: Record<Key, { path: string; perm?: Permission[] }> = {
+  admins: { path: "/admin/staff" },
+  roles: { path: "/admin/roles" },
+  sellers: { path: "/admin/sellers" },
+  buyers: { path: "/admin/buyers" },
+  listings: { path: "/admin/listings" },
+  categories: { path: "/admin/categories" },
+  amenities: { path: "/admin/amenities" },
+  cities: { path: "/admin/cities" },
+  plans: { path: "/admin/plans" },
+  notifications: { path: "/admin/notifications" },
+  leads: { path: "/admin/leads", perm: ["leads"] },
+  visits: { path: "/admin/site-visits", perm: ["leads"] },
+  subscriptions: { path: "/admin/subscriptions", perm: ["billing"] },
+  coupons: { path: "/admin/coupons", perm: ["billing"] },
+  payments: { path: "/admin/payments", perm: ["billing"] },
+  invoices: { path: "/admin/invoices", perm: ["billing"] },
+  slots: { path: "/admin/ad-slots", perm: ["ads"] },
+  campaigns: { path: "/admin/campaigns", perm: ["ads"] },
+  posts: { path: "/admin/posts", perm: ["content"] },
+  pages: { path: "/admin/pages", perm: ["content"] },
+  messages: { path: "/admin/messages", perm: ["content"] },
+  blogCategories: { path: "/admin/blog-categories", perm: ["content"] },
+  templates: { path: "/admin/templates", perm: ["notifications"] },
+  broadcasts: { path: "/admin/broadcasts", perm: ["notifications"] },
+  audit: { path: "/admin/audit", perm: ["settings"] },
 }
 
-function load(): AdminState {
-  try {
-    const raw = localStorage.getItem(KEY)
-    return raw ? { ...seed(), ...(JSON.parse(raw) as AdminState) } : seed()
-  } catch {
-    return seed()
+const ALL_KEYS = Object.keys(SOURCES) as Key[]
+const STATS_PERMS: Permission[] = ["dashboard", "reports", "notifications"]
+
+/** Shown until the server's settings arrive. */
+const DEFAULT_SETTINGS: PlatformSettings = {
+  siteName: "NOETIQ Exchange",
+  supportEmail: "",
+  supportPhone: "",
+  listingValidityDays: 90,
+  autoApproveVerified: false,
+  requireRera: true,
+  maxImages: 20,
+  leadAutoAssign: false,
+  followUpReminderHours: 24,
+  gstRate: 18,
+  gstin: "",
+  integrations: {
+    razorpayKeyId: "",
+    razorpayMode: "test",
+    ga4Id: "",
+    gtmId: "",
+    metaPixelId: "",
+    searchConsoleVerified: false,
+    smsProvider: "",
+    smsSenderId: "",
+    whatsappEnabled: false,
+    emailFrom: "",
+  },
+}
+
+function empty(): AdminState {
+  return {
+    status: "booting",
+    loading: false,
+    me: null,
+    settings: DEFAULT_SETTINGS,
+    stats: null,
+    ...(Object.fromEntries(
+      ALL_KEYS.map((k) => [k, []])
+    ) as unknown as Collections),
   }
 }
 
-let state: AdminState = load()
+let state: AdminState = empty()
 const listeners = new Set<() => void>()
 
-function set(next: Partial<AdminState> | ((s: AdminState) => Partial<AdminState>)) {
+function set(
+  next: Partial<AdminState> | ((s: AdminState) => Partial<AdminState>)
+) {
   const patch = typeof next === "function" ? next(state) : next
   state = { ...state, ...patch }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state))
-  } catch {
-    // Storage full: state still lives in memory for this session.
-  }
   listeners.forEach((l) => l())
 }
 
 function subscribe(l: () => void) {
   listeners.add(l)
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      state = load()
-      l()
-    }
-  }
-  window.addEventListener("storage", onStorage)
-  return () => {
-    listeners.delete(l)
-    window.removeEventListener("storage", onStorage)
-  }
+  return () => listeners.delete(l)
 }
 
 export function useAdmin(): AdminState {
-  return useSyncExternalStore(subscribe, () => state, () => state)
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => state
+  )
 }
 
-export const uid = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
-const now = () => new Date().toISOString()
+/** Temporary id for a row the server has not stored yet (the server assigns a UUID). */
+export const uid = (prefix: string) =>
+  `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const isStored = (id: string) => UUID.test(id)
+
+const DAY = 86_400_000
+export const ago = (days: number, hours = 0) =>
+  new Date(Date.now() - days * DAY - hours * 3_600_000).toISOString()
+export const ahead = (days: number, hours = 0) =>
+  new Date(Date.now() + days * DAY + hours * 3_600_000).toISOString()
 
 /* ---------------- Selectors ---------------- */
 
 export function currentAdmin(s: AdminState) {
-  return s.admins.find((a) => a.id === s.sessionId) ?? null
+  return s.me
 }
 
 export function permissionsOf(s: AdminState): Permission[] {
-  const me = currentAdmin(s)
-  return s.roles.find((r) => r.id === me?.roleId)?.permissions ?? []
+  return s.me?.permissions ?? []
 }
 
-export const byId = <T extends { id: string }>(rows: T[], id?: string) => rows.find((r) => r.id === id)
+const can = (perms?: Permission[]) =>
+  !perms || perms.some((p) => permissionsOf(state).includes(p))
+
+export const byId = <T extends { id: string }>(rows: T[], id?: string) =>
+  rows.find((r) => r.id === id)
 
 export function sellerName(s: AdminState, id?: string) {
   const x = byId(s.sellers, id)
@@ -205,347 +238,565 @@ export function adminName(s: AdminState, id?: string) {
   return byId(s.admins, id)?.name ?? "Unassigned"
 }
 
-/* ---------------- Internals ---------------- */
+/* ---------------- Loading ---------------- */
 
-function actor() {
-  return currentAdmin(state)?.name ?? "System"
+const stopToastFor = new Set<string>()
+
+/** Reloads the given collections (default: everything this role can read). */
+async function load(keys: Key[] = ALL_KEYS, withStats = keys === ALL_KEYS) {
+  const wanted = keys.filter((k) => can(SOURCES[k].perm))
+  const failures: unknown[] = []
+  await Promise.all([
+    ...wanted.map(async (key) => {
+      try {
+        const rows = await api<unknown[]>("GET", SOURCES[key].path)
+        set({ [key]: rows } as Partial<AdminState>)
+      } catch (error) {
+        failures.push(error)
+      }
+    }),
+    (async () => {
+      if (keys !== ALL_KEYS) return
+      try {
+        set({ settings: await api<PlatformSettings>("GET", "/admin/settings") })
+      } catch (error) {
+        failures.push(error)
+      }
+    })(),
+    (async () => {
+      if (!withStats || !can(STATS_PERMS)) return
+      try {
+        set({
+          stats: await api<PlatformStats>("GET", "/admin/stats?months=24"),
+        })
+      } catch (error) {
+        failures.push(error)
+      }
+    })(),
+  ])
+  const first = failures.find(
+    (e) => !(e instanceof ApiError && e.status === 401)
+  )
+  if (first && !stopToastFor.has(errorMessage(first))) {
+    const message = errorMessage(first)
+    stopToastFor.add(message)
+    setTimeout(() => stopToastFor.delete(message), 5000)
+    toast.add({
+      title: "Some data couldn't be loaded",
+      description: message,
+      type: "error",
+    })
+  }
 }
 
-function log(module: Permission, action: string, target: string) {
-  set((s) => ({ audit: [{ id: uid("AU"), at: now(), actor: actor(), action, target, module }, ...s.audit].slice(0, 300) }))
+async function signIn(me: Me) {
+  set({ me, status: "ready", loading: true })
+  await load()
+  set({ loading: false })
 }
 
-function patchRow<K extends keyof AdminState>(key: K, id: string, patch: object | ((row: never) => object)) {
-  set((s) => ({
-    [key]: (s[key] as unknown as { id: string }[]).map((r) =>
-      r.id === id ? { ...r, ...(typeof patch === "function" ? (patch as (row: unknown) => object)(r) : patch) } : r
-    ),
-  }))
+function signOut() {
+  setAccessToken(null)
+  state = { ...empty(), status: "signed_out" }
+  listeners.forEach((l) => l())
 }
 
-type RowOf<K extends keyof AdminState> = AdminState[K] extends (infer R)[] ? R : never
+setSignedOutHandler(() => {
+  if (state.status === "ready")
+    toast.add({
+      title: "Your session ended",
+      description: "Sign in again to continue.",
+      type: "info",
+    })
+  signOut()
+})
 
-function upsert<K extends keyof AdminState>(key: K, row: RowOf<K> & { id: string }) {
+async function boot() {
+  try {
+    const session = await refreshSession<Me>()
+    if (session) return void (await signIn(session.admin))
+  } catch {
+    // Server unreachable: show the sign-in page, which reports it on submit.
+  }
+  set({ status: "signed_out" })
+}
+
+if (typeof window !== "undefined") void boot()
+
+/* ---------------- Write helpers ---------------- */
+
+async function attempt<T>(work: () => Promise<T>): Promise<T | null> {
+  try {
+    const result = await work()
+    auditSoon()
+    return result
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) {
+      toast.add({
+        title: "That didn't go through",
+        description: errorMessage(error),
+        type: "error",
+      })
+    }
+    return null
+  }
+}
+
+let auditTimer: ReturnType<typeof setTimeout> | undefined
+/** The server writes the audit log; refresh our copy shortly after a burst of changes. */
+function auditSoon() {
+  if (!can(SOURCES.audit.perm)) return
+  clearTimeout(auditTimer)
+  auditTimer = setTimeout(() => void load(["audit"]), 800)
+}
+
+type Row = { id: string }
+
+/** Puts the server's row in place of the one with `id` (or `replaces`, a temporary id), or adds it first. */
+function put<K extends Key>(key: K, row: Row, replaces?: string) {
   set((s) => {
-    const rows = s[key] as unknown as { id: string }[]
-    return { [key]: rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [row, ...rows] }
+    const rows = s[key] as unknown as Row[]
+    const match = (r: Row) =>
+      r.id === row.id || (replaces !== undefined && r.id === replaces)
+    return {
+      [key]: rows.some(match)
+        ? rows.map((r) => (match(r) ? row : r))
+        : [row, ...rows],
+    } as Partial<AdminState>
   })
 }
 
-function remove<K extends keyof AdminState>(key: K, id: string) {
-  set((s) => ({ [key]: (s[key] as unknown as { id: string }[]).filter((r) => r.id !== id) }))
+function putAll<K extends Key>(key: K, rows: Row[]) {
+  rows.forEach((r) => put(key, r))
 }
 
-function leadActivity(type: LeadActivity["type"], text: string): LeadActivity {
-  return { id: uid("ACT"), type, text, by: actor(), at: now() }
+function drop<K extends Key>(key: K, id: string) {
+  set(
+    (s) =>
+      ({
+        [key]: (s[key] as unknown as Row[]).filter((r) => r.id !== id),
+      }) as Partial<AdminState>
+  )
+}
+
+/** POST for a new row, PUT for a stored one; the saved row replaces the draft. */
+async function save<K extends Key, T extends Row>(
+  key: K,
+  path: string,
+  row: T
+) {
+  const saved = await attempt(() =>
+    isStored(row.id)
+      ? api<T>("PUT", `${path}/${row.id}`, row)
+      : api<T>("POST", path, row)
+  )
+  if (saved) put(key, saved, row.id)
+  return saved
 }
 
 /* ---------------- Actions ---------------- */
 
 export const admin = {
-  /* Auth — POST /api/admin/auth/login, POST /api/admin/auth/verify-otp */
-  findByEmail(email: string) {
-    return state.admins.find((a) => a.email.toLowerCase() === email.trim().toLowerCase())
+  /* Auth — /api/auth/admin */
+  /** Step one: checks the password and sends the one-time code. Throws ApiError for the form to show. */
+  startLogin(email: string, password: string) {
+    return api<{ phoneHint: string | null; devCode?: string }>(
+      "POST",
+      "/auth/admin/login",
+      { email, password }
+    )
   },
-  login(id: string) {
-    set({ sessionId: id })
-    patchRow("admins", id, { lastLoginAt: now() })
+  /** Step two. Throws ApiError for the form to show. */
+  async verifyLogin(email: string, code: string) {
+    const session = await api<{ accessToken: string; admin: Me }>(
+      "POST",
+      "/auth/admin/otp/verify",
+      { email, code }
+    )
+    setAccessToken(session.accessToken)
+    void signIn(session.admin)
+    return session.admin
   },
-  logout() {
-    set({ sessionId: null })
+  async logout() {
+    await api("POST", "/auth/admin/logout").catch(() => {})
+    signOut()
   },
-  resetDemo() {
-    const session = state.sessionId
-    state = { ...seed(), sessionId: session }
-    set({})
+  /** Reloads everything from the server. */
+  async reload() {
+    set({ loading: true })
+    await load()
+    set({ loading: false })
   },
 
-  /* Sellers — PATCH /api/admin/sellers/:id */
-  setSellerStatus(id: string, status: AccountStatus, reason?: string) {
-    patchRow("sellers", id, { status })
-    if (status === "suspended" || status === "blocked") {
-      // Hidden from buyers while the account is restricted.
-      set((s) => ({ listings: s.listings.map((l) => (l.sellerId === id && l.status === "published" ? { ...l, status: "deactivated" as const } : l)) }))
+  /* Sellers */
+  async setSellerStatus(id: string, status: AccountStatus, reason?: string) {
+    const row = await attempt(() =>
+      api<Seller>("PATCH", `/admin/sellers/${id}`, { status, reason })
+    )
+    if (!row) return false
+    put("sellers", row)
+    // Restricting a seller takes their live listings down.
+    if (status === "suspended" || status === "blocked") void load(["listings"])
+    return true
+  },
+  async reviewDocument(
+    sellerId: string,
+    docId: string,
+    status: VerificationStatus,
+    note?: string
+  ) {
+    const row = await attempt(() =>
+      api<Seller>("PATCH", `/admin/sellers/${sellerId}/documents/${docId}`, {
+        status,
+        note,
+      })
+    )
+    if (row) put("sellers", row)
+    return Boolean(row)
+  },
+  async setSellerVerification(
+    id: string,
+    verification: VerificationStatus,
+    reason?: string
+  ) {
+    const row = await attempt(() =>
+      api<Seller>("POST", `/admin/sellers/${id}/verification`, {
+        status: verification,
+        reason,
+      })
+    )
+    if (row) put("sellers", row)
+    return Boolean(row)
+  },
+  async toggleFeaturedSeller(id: string) {
+    const current = byId(state.sellers, id)
+    const row = await attempt(() =>
+      api<Seller>("PATCH", `/admin/sellers/${id}`, {
+        featured: !current?.featured,
+      })
+    )
+    if (row) put("sellers", row)
+    return Boolean(row)
+  },
+
+  /* Buyers */
+  async setBuyerStatus(id: string, status: AccountStatus) {
+    const row = await attempt(() =>
+      api<Buyer>("PATCH", `/admin/buyers/${id}`, { status })
+    )
+    if (row) put("buyers", row)
+    return Boolean(row)
+  },
+
+  /* Staff & roles */
+  /** Resolves to the one-time password for a new account, `true` for an edit, or null on failure. */
+  async saveAdmin(a: AdminUser): Promise<string | true | null> {
+    if (isStored(a.id)) {
+      const row = await attempt(() =>
+        api<AdminUser>("PUT", `/admin/staff/${a.id}`, a)
+      )
+      if (row) put("admins", row)
+      return row ? true : null
     }
-    log("users", `Set seller ${status.replace("_", " ")}${reason ? ` (${reason})` : ""}`, id)
+    const created = await attempt(() =>
+      api<{ admin: AdminUser; temporaryPassword: string }>(
+        "POST",
+        "/admin/staff",
+        a
+      )
+    )
+    if (!created) return null
+    put("admins", created.admin, a.id)
+    return created.temporaryPassword
   },
-  /* PATCH /api/admin/sellers/:id/documents/:docId */
-  reviewDocument(sellerId: string, docId: string, status: VerificationStatus, note?: string) {
-    patchRow("sellers", sellerId, (sl: Seller) => ({ documents: sl.documents.map((d) => (d.id === docId ? { ...d, status, note } : d)) }))
-    log("users", `Marked document ${status}`, `${sellerId}/${docId}`)
-  },
-  /* POST /api/admin/sellers/:id/verification */
-  setSellerVerification(id: string, verification: VerificationStatus) {
-    patchRow("sellers", id, (sl: Seller) => ({
-      verification,
-      status: verification === "verified" && sl.status === "pending_verification" ? "active" : sl.status,
-      documents: verification === "verified" ? sl.documents.map((d) => ({ ...d, status: "verified" as const })) : sl.documents,
-    }))
-    log("users", verification === "verified" ? "Verified seller KYC" : `Set KYC ${verification}`, id)
-  },
-  toggleFeaturedSeller(id: string) {
-    patchRow("sellers", id, (sl: Seller) => ({ featured: !sl.featured }))
-    log("users", "Toggled featured developer", id)
-  },
-
-  /* Buyers — PATCH /api/admin/buyers/:id */
-  setBuyerStatus(id: string, status: AccountStatus) {
-    patchRow("buyers", id, { status })
-    log("users", `Set buyer ${status.replace("_", " ")}`, id)
-  },
-
-  /* Staff — POST/PATCH /api/admin/staff, /api/admin/roles */
-  saveAdmin(a: AdminUser) {
-    upsert("admins", a)
-    log("settings", "Saved staff account", a.email)
-  },
-  setAdminStatus(id: string, status: AccountStatus) {
-    patchRow("admins", id, { status })
-    log("settings", `Set staff ${status}`, id)
+  async setAdminStatus(id: string, status: AccountStatus) {
+    const row = await attempt(() =>
+      api<AdminUser>("PATCH", `/admin/staff/${id}`, { status })
+    )
+    if (row) put("admins", row)
+    return Boolean(row)
   },
   saveRole(r: AdminRole) {
-    upsert("roles", r)
-    log("settings", "Saved role", r.name)
+    return save("roles", "/admin/roles", r)
   },
-  deleteRole(id: string) {
-    remove("roles", id)
-    log("settings", "Deleted role", id)
-  },
-
-  /* Listings — POST /api/admin/listings/:id/approve | /reject, PATCH /api/admin/listings/:id */
-  approveListings(ids: string[]) {
-    const validity = state.settings.listingValidityDays
-    set((s) => ({
-      listings: s.listings.map((l) =>
-        ids.includes(l.id)
-          ? {
-              ...l,
-              status: "published" as const,
-              rejectionReason: undefined,
-              updatedAt: now(),
-              expiresAt: ahead(validity),
-              log: [...l.log, { at: now(), action: "Approved & published", by: actor() }],
-            }
-          : l
-      ),
-    }))
-    ids.forEach((id) => log("listings", "Approved listing", id))
-  },
-  rejectListing(id: string, reason: string) {
-    patchRow("listings", id, (l: Listing) => ({
-      status: "rejected",
-      rejectionReason: reason,
-      updatedAt: now(),
-      log: [...l.log, { at: now(), action: "Rejected", by: actor(), note: reason }],
-    }))
-    log("listings", "Rejected listing", id)
-  },
-  setListingStatus(id: string, status: ListingStatus, note?: string) {
-    patchRow("listings", id, (l: Listing) => ({
-      status,
-      updatedAt: now(),
-      expiresAt: status === "published" ? (l.expiresAt && new Date(l.expiresAt) > new Date() ? l.expiresAt : ahead(state.settings.listingValidityDays)) : l.expiresAt,
-      log: [...l.log, { at: now(), action: LISTING_STATUS_LABELS[status], by: actor(), note }],
-    }))
-    log("listings", `Set listing ${LISTING_STATUS_LABELS[status].toLowerCase()}`, id)
-  },
-  setPromotion(id: string, promotion?: PromotionType) {
-    patchRow("listings", id, (l: Listing) => ({
-      promotion,
-      log: [...l.log, { at: now(), action: promotion ? `Marked ${promotion}` : "Promotion removed", by: actor() }],
-    }))
-    log("listings", promotion ? `Marked ${promotion}` : "Removed promotion", id)
-  },
-  extendListing(id: string, days: number) {
-    patchRow("listings", id, (l: Listing) => ({
-      status: l.status === "expired" ? "published" : l.status,
-      expiresAt: ahead(Math.max(0, l.expiresAt ? Math.ceil((new Date(l.expiresAt).getTime() - Date.now()) / 86_400_000) : 0) + days),
-      log: [...l.log, { at: now(), action: `Validity extended by ${days} days`, by: actor() }],
-    }))
-    log("listings", `Extended validity ${days}d`, id)
+  async deleteRole(id: string) {
+    const ok = await attempt(() => api("DELETE", `/admin/roles/${id}`))
+    if (ok !== null) drop("roles", id)
+    return ok !== null
   },
 
-  /* Catalog — /api/admin/categories, /amenities, /cities, /localities */
+  /* Listings */
+  async approveListings(ids: string[]) {
+    const rows = await attempt(() =>
+      api<Listing[]>("POST", "/admin/listings/approve", { ids })
+    )
+    if (rows) putAll("listings", rows)
+    return Boolean(rows)
+  },
+  async rejectListing(id: string, reason: string) {
+    const row = await attempt(() =>
+      api<Listing>("POST", `/admin/listings/${id}/reject`, { reason })
+    )
+    if (row) put("listings", row)
+    return Boolean(row)
+  },
+  async setListingStatus(id: string, status: ListingStatus, note?: string) {
+    const row = await attempt(() =>
+      api<Listing>("PATCH", `/admin/listings/${id}`, { status, note })
+    )
+    if (row) put("listings", row)
+    return Boolean(row)
+  },
+  async setPromotion(id: string, promotion?: PromotionType) {
+    const row = await attempt(() =>
+      api<Listing>("POST", `/admin/listings/${id}/promotion`, {
+        type: promotion ?? null,
+      })
+    )
+    if (row) put("listings", row)
+    return Boolean(row)
+  },
+  async extendListing(id: string, days: number) {
+    const row = await attempt(() =>
+      api<Listing>("POST", `/admin/listings/${id}/extend`, { days })
+    )
+    if (row) put("listings", row)
+    return Boolean(row)
+  },
+
+  /* Catalog */
   saveCategory(c: Category) {
-    upsert("categories", c)
-    log("catalog", "Saved category", c.name)
+    return save("categories", "/admin/categories", c)
   },
-  deleteCategory(id: string) {
-    set((s) => ({ categories: s.categories.filter((c) => c.id !== id).map((c) => (c.parentId === id ? { ...c, parentId: undefined } : c)) }))
-    log("catalog", "Deleted category", id)
+  async deleteCategory(id: string) {
+    const ok = await attempt(() => api("DELETE", `/admin/categories/${id}`))
+    if (ok === null) return false
+    // Child categories move to the top level on the server.
+    void load(["categories"])
+    return true
   },
   saveAmenity(a: Amenity) {
-    upsert("amenities", a)
-    log("catalog", "Saved amenity", a.name)
+    return save("amenities", "/admin/amenities", a)
   },
-  deleteAmenity(id: string) {
-    remove("amenities", id)
-    log("catalog", "Deleted amenity", id)
+  async deleteAmenity(id: string) {
+    const ok = await attempt(() => api("DELETE", `/admin/amenities/${id}`))
+    if (ok !== null) drop("amenities", id)
+    return ok !== null
   },
   saveCity(c: City) {
-    upsert("cities", c)
-    log("catalog", "Saved city", c.name)
+    return save("cities", "/admin/cities", c)
   },
-  saveLocality(cityId: string, loc: Locality) {
-    patchRow("cities", cityId, (c: City) => ({
-      localities: c.localities.some((l) => l.id === loc.id) ? c.localities.map((l) => (l.id === loc.id ? loc : l)) : [...c.localities, loc],
-    }))
-    log("catalog", "Saved locality", loc.name)
+  async saveLocality(cityId: string, loc: Locality) {
+    const base = `/admin/cities/${cityId}/localities`
+    const city = await attempt(() =>
+      isStored(loc.id)
+        ? api<City>("PUT", `${base}/${loc.id}`, loc)
+        : api<City>("POST", base, loc)
+    )
+    if (city) put("cities", city)
+    return Boolean(city)
   },
-  deleteLocality(cityId: string, locId: string) {
-    patchRow("cities", cityId, (c: City) => ({ localities: c.localities.filter((l) => l.id !== locId) }))
-    log("catalog", "Deleted locality", locId)
-  },
-
-  /* Leads — PATCH /api/admin/leads/:id, POST /api/admin/leads/assign */
-  assignLeads(ids: string[], adminId: string) {
-    const name = byId(state.admins, adminId)?.name ?? adminId
-    set((s) => ({
-      leads: s.leads.map((l) => (ids.includes(l.id) ? { ...l, assignedTo: adminId, activities: [leadActivity("assignment", `Assigned to ${name}`), ...l.activities] } : l)),
-    }))
-    log("leads", `Assigned ${ids.length} lead${ids.length > 1 ? "s" : ""} to ${name}`, ids.join(", "))
-  },
-  setLeadStatus(id: string, status: LeadStatus) {
-    patchRow("leads", id, (l: Lead) => ({
-      status,
-      nextFollowUpAt: status === "converted" || status === "lost" ? undefined : l.nextFollowUpAt,
-      activities: [leadActivity("status_change", `Status changed to ${LEAD_STATUS_LABELS[status]}`), ...l.activities],
-    }))
-    log("leads", `Lead → ${LEAD_STATUS_LABELS[status]}`, id)
-  },
-  setLeadPriority(id: string, priority: LeadPriority) {
-    patchRow("leads", id, { priority })
-  },
-  addLeadActivity(id: string, type: LeadActivity["type"], text: string) {
-    patchRow("leads", id, (l: Lead) => ({ activities: [leadActivity(type, text), ...l.activities] }))
-  },
-  setFollowUp(id: string, at?: string) {
-    patchRow("leads", id, (l: Lead) => ({
-      nextFollowUpAt: at,
-      activities: at ? [leadActivity("follow_up", `Follow-up set for ${new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`), ...l.activities] : l.activities,
-    }))
-  },
-  setVisitStatus(id: string, status: VisitStatus, feedback?: string) {
-    patchRow("visits", id, { status, ...(feedback !== undefined ? { feedback } : {}) })
-    const v = byId(state.visits, id)
-    if (v) admin.addLeadActivity(v.leadId, "site_visit", `Site visit ${VISIT_STATUS_LABELS[status].toLowerCase()}`)
-    log("leads", `Site visit → ${VISIT_STATUS_LABELS[status]}`, id)
+  async deleteLocality(cityId: string, locId: string) {
+    const city = await attempt(() =>
+      api<City>("DELETE", `/admin/cities/${cityId}/localities/${locId}`)
+    )
+    if (city) put("cities", city)
+    return Boolean(city)
   },
 
-  /* Billing — /api/admin/plans, /coupons, /subscriptions, /payments/:id/refund */
+  /* Leads */
+  async assignLeads(ids: string[], adminId: string) {
+    const rows = await attempt(() =>
+      api<Lead[]>("POST", "/admin/leads/assign", { ids, adminId })
+    )
+    if (rows) putAll("leads", rows)
+    return Boolean(rows)
+  },
+  async setLeadStatus(id: string, status: LeadStatus) {
+    const row = await attempt(() =>
+      api<Lead>("PATCH", `/admin/leads/${id}`, { status })
+    )
+    if (row) put("leads", row)
+    return Boolean(row)
+  },
+  async setLeadPriority(id: string, priority: LeadPriority) {
+    const row = await attempt(() =>
+      api<Lead>("PATCH", `/admin/leads/${id}`, { priority })
+    )
+    if (row) put("leads", row)
+    return Boolean(row)
+  },
+  async addLeadActivity(id: string, type: LeadActivity["type"], text: string) {
+    const row = await attempt(() =>
+      api<Lead>("POST", `/admin/leads/${id}/activities`, { type, text })
+    )
+    if (row) put("leads", row)
+    return Boolean(row)
+  },
+  async setFollowUp(id: string, at?: string) {
+    const row = await attempt(() =>
+      api<Lead>("PATCH", `/admin/leads/${id}`, { nextFollowUpAt: at ?? null })
+    )
+    if (row) put("leads", row)
+    return Boolean(row)
+  },
+  async setVisitStatus(id: string, status: VisitStatus, feedback?: string) {
+    const row = await attempt(() =>
+      api<SiteVisit>("PATCH", `/admin/site-visits/${id}`, { status, feedback })
+    )
+    if (!row) return false
+    put("visits", row)
+    // The visit is logged on its lead's timeline.
+    void load(["leads"])
+    return true
+  },
+
+  /* Billing */
   savePlan(p: Plan) {
-    upsert("plans", p)
-    log("billing", "Saved plan", p.name)
+    return save("plans", "/admin/plans", p)
   },
   saveCoupon(c: Coupon) {
-    upsert("coupons", c)
-    log("billing", "Saved coupon", c.code)
+    return save("coupons", "/admin/coupons", c)
   },
-  deleteCoupon(id: string) {
-    remove("coupons", id)
-    log("billing", "Deleted coupon", id)
+  /** A coupon that has been redeemed is deactivated instead of deleted. */
+  async deleteCoupon(id: string) {
+    const kept = await attempt(() =>
+      api<Coupon | undefined>("DELETE", `/admin/coupons/${id}`)
+    )
+    if (kept === null) return false
+    if (kept) put("coupons", kept)
+    else drop("coupons", id)
+    return true
   },
-  updateSubscription(id: string, patch: Partial<Subscription>, note: string) {
-    patchRow("subscriptions", id, patch)
-    log("billing", note, id)
+  async updateSubscription(
+    id: string,
+    patch: Partial<Subscription>,
+    note: string
+  ) {
+    const row = await attempt(() =>
+      api<Subscription>("PATCH", `/admin/subscriptions/${id}`, {
+        ...patch,
+        note,
+      })
+    )
+    if (!row) return false
+    put("subscriptions", row)
+    void load(["sellers"])
+    return true
   },
-  refundPayment(id: string, amount: number, reason: string) {
-    const p = byId(state.payments, id)
-    if (!p) return
-    const refunded = Math.min(p.amount, p.refundedAmount + amount)
-    patchRow("payments", id, { refundedAmount: refunded, status: refunded >= p.amount ? "refunded" : "partially_refunded" })
-    const inv = byId(state.invoices, p.invoiceId)
-    const tax = Math.round((amount * 18) / 118)
-    const n = state.invoices.filter((i) => i.type === "credit_note").length + 1
-    upsert("invoices", {
-      id: uid("CN"),
-      number: `NQX/CN/${inv?.number.split("/")[1] ?? "2026-27"}/${String(n).padStart(4, "0")}`,
-      type: "credit_note",
-      paymentId: id,
-      sellerId: p.sellerId,
-      subtotal: amount - tax,
-      tax,
-      total: amount,
-      status: "issued",
-      issuedAt: now(),
-    } satisfies Invoice)
-    log("billing", `Refunded ₹${amount.toLocaleString("en-IN")} (${reason})`, id)
+  async refundPayment(id: string, amount: number, reason: string) {
+    const result = await attempt(() =>
+      api<{ payment: Payment; invoice: Invoice }>(
+        "POST",
+        `/admin/payments/${id}/refund`,
+        { amount, reason }
+      )
+    )
+    if (!result) return false
+    put("payments", result.payment)
+    put("invoices", result.invoice)
+    void load(["subscriptions", "sellers"])
+    return true
   },
-  recordManualPayment(p: Payment) {
-    upsert("payments", p)
-    if (p.invoiceId) {
-      const n = state.invoices.filter((i) => i.type === "invoice").length + 1
-      const d = new Date()
-      const fy = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1
-      upsert("invoices", {
-        id: p.invoiceId,
-        number: `NQX/${fy}-${String(fy + 1).slice(2)}/${String(n).padStart(4, "0")}`,
-        type: "invoice",
-        paymentId: p.id,
-        sellerId: p.sellerId,
-        subtotal: p.amount - p.tax,
-        tax: p.tax,
-        total: p.amount,
-        status: "paid",
-        issuedAt: p.createdAt,
-      } satisfies Invoice)
-    }
-    log("billing", "Recorded offline payment", p.id)
+  /** An offline NEFT/cheque payment for a plan; the server prices it, activates the plan and issues the invoice. */
+  async recordManualPayment(input: {
+    sellerId: string
+    planId: string
+    reference: string
+  }) {
+    const result = await attempt(() =>
+      api<{ payment: Payment; invoice: Invoice }>(
+        "POST",
+        "/admin/payments/manual",
+        input
+      )
+    )
+    if (!result) return null
+    put("payments", result.payment)
+    put("invoices", result.invoice)
+    void load(["subscriptions", "sellers"])
+    return result.payment
   },
 
-  /* Ads — /api/admin/ad-slots, /api/admin/campaigns */
+  /* Ads */
   saveCampaign(c: Campaign) {
-    upsert("campaigns", c)
-    log("ads", "Saved campaign", c.name)
+    return save("campaigns", "/admin/campaigns", c)
   },
-  setCampaignStatus(id: string, status: CampaignStatus) {
-    patchRow("campaigns", id, { status })
-    log("ads", `Campaign → ${status}`, id)
+  async setCampaignStatus(id: string, status: CampaignStatus) {
+    const row = await attempt(() =>
+      api<Campaign>("PATCH", `/admin/campaigns/${id}`, { status })
+    )
+    if (row) put("campaigns", row)
+    return Boolean(row)
   },
   saveSlot(sl: AdSlot) {
-    upsert("slots", sl)
-    log("ads", "Saved ad slot", sl.name)
+    return save("slots", "/admin/ad-slots", sl)
   },
 
-  /* Content — /api/admin/blog, /api/admin/pages, /api/admin/contact-messages */
-  savePost(p: BlogPost) {
-    upsert("posts", { ...p, updatedAt: now(), publishedAt: p.status === "published" ? (p.publishedAt ?? now()) : p.publishedAt })
-    log("content", "Saved blog post", p.slug)
+  /* Content */
+  async savePost(p: BlogPost) {
+    const saved = await save("posts", "/admin/posts", p)
+    if (saved && !state.blogCategories.includes(saved.category))
+      void load(["blogCategories"])
+    return saved
   },
-  setPostStatus(id: string, status: ContentStatus) {
-    patchRow("posts", id, (p: BlogPost) => ({ status, updatedAt: now(), publishedAt: status === "published" ? (p.publishedAt ?? now()) : p.publishedAt }))
-    log("content", `Post → ${status}`, id)
+  async setPostStatus(id: string, status: ContentStatus) {
+    const row = await attempt(() =>
+      api<BlogPost>("PATCH", `/admin/posts/${id}`, { status })
+    )
+    if (row) put("posts", row)
+    return Boolean(row)
   },
-  deletePost(id: string) {
-    remove("posts", id)
-    log("content", "Deleted blog post", id)
+  async deletePost(id: string) {
+    const ok = await attempt(() => api("DELETE", `/admin/posts/${id}`))
+    if (ok !== null) drop("posts", id)
+    return ok !== null
   },
   savePage(p: CmsPage) {
-    upsert("pages", { ...p, updatedAt: now(), updatedBy: actor() })
-    log("content", "Saved page", p.slug)
+    return save("pages", "/admin/pages", p)
   },
-  setMessageStatus(id: string, status: ContactMessageStatus) {
-    patchRow("messages", id, { status })
+  async setMessageStatus(id: string, status: ContactMessageStatus) {
+    const row = await attempt(() =>
+      api<ContactMessage>("PATCH", `/admin/messages/${id}`, { status })
+    )
+    if (row) put("messages", row)
+    return Boolean(row)
   },
 
-  /* Notifications — POST /api/admin/broadcasts, PATCH /api/admin/templates/:id */
-  sendBroadcast(b: Omit<Broadcast, "id" | "createdBy">) {
-    upsert("broadcasts", { ...b, id: uid("BC"), createdBy: actor() } satisfies Broadcast)
-    log("notifications", b.status === "sent" ? "Sent broadcast" : "Scheduled broadcast", b.title)
+  /* Notifications */
+  async sendBroadcast(
+    b: Omit<Broadcast, "id" | "createdBy" | "recipients"> & {
+      recipients?: number
+    }
+  ) {
+    const row = await attempt(() =>
+      api<Broadcast>("POST", "/admin/broadcasts", b)
+    )
+    if (row) put("broadcasts", row)
+    return row
   },
   saveTemplate(t: NotificationTemplate) {
-    upsert("templates", t)
-    log("notifications", "Saved template", t.key)
+    return save("templates", "/admin/templates", t)
   },
-  markNotificationsRead(ids?: string[]) {
-    set((s) => ({ notifications: s.notifications.map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)) }))
+  async markNotificationsRead(ids?: string[]) {
+    // Local first: the bell badge should clear the moment it is clicked.
+    set((s) => ({
+      notifications: s.notifications.map((n) =>
+        !ids || ids.includes(n.id) ? { ...n, read: true } : n
+      ),
+    }))
+    await api("POST", "/admin/notifications/read", ids ? { ids } : {}).catch(
+      () => {}
+    )
   },
 
-  /* Settings — PUT /api/admin/settings */
-  saveSettings(settings: PlatformSettings) {
-    set({ settings })
-    log("settings", "Updated platform settings", "settings")
+  /* Settings */
+  async saveSettings(settings: PlatformSettings) {
+    const saved = await attempt(() =>
+      api<PlatformSettings | undefined>("PUT", "/admin/settings", settings)
+    )
+    if (saved === null) return false
+    set({ settings: saved ?? settings })
+    return true
   },
 }
-
-export { ago, ahead }

@@ -29,8 +29,7 @@ export function SettingsPage() {
   const setI = (patch: Partial<PlatformSettings["integrations"]>) => setF({ ...f, integrations: { ...i, ...patch } })
 
   const save = () => {
-    admin.saveSettings(f)
-    toast.add({ title: "Settings saved", type: "success", timeout: 1800 })
+    void admin.saveSettings(f).then((ok) => ok && toast.add({ title: "Settings saved", type: "success", timeout: 1800 }))
   }
 
   return (
@@ -154,6 +153,7 @@ export function SettingsPage() {
           <Integration icon={TbDeviceMobile} title="SMS & OTP" description="Login OTPs and lead alerts." connected={!!i.smsProvider}>
             <Field label="Provider" htmlFor="sms-prov">
               <select id="sms-prov" className="field" value={i.smsProvider} onChange={(e) => setI({ smsProvider: e.target.value })}>
+                <option value="">Not connected</option>
                 {["MSG91", "Twilio", "Gupshup", "Kaleyra"].map((p) => (
                   <option key={p}>{p}</option>
                 ))}

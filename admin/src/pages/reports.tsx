@@ -3,8 +3,7 @@ import { TbDownload, TbBuilding, TbCurrencyRupee, TbTarget, TbUsers } from "reac
 
 import { ColumnChart, DonutChart, HBarChart, Legend, PALETTE, ShareList, TrendChart } from "@/components/charts"
 import { btn, Card, CardHeader, Chip, PageHeader, StatCard, Table } from "@/components/shared"
-import { downloadCsv, formatINR, formatNumber, formatPercent, ITEM_TYPE_LABELS, LEAD_STATUS_LABELS, SOURCE_LABELS } from "@/lib/format"
-import { dailySeries, monthlySeries } from "@/lib/mock-data"
+import { downloadCsv, formatINR, formatNumber, formatPercent, ITEM_TYPE_LABELS, LEAD_STATUS_LABELS, SOURCE_LABELS, percentChange } from "@/lib/format"
 import { useAdmin } from "@/lib/store"
 import type { LeadSource, LeadStatus, OrderItemType } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -23,8 +22,15 @@ function ExportButton({ onClick }: { onClick: () => void }) {
 export function ReportsPage() {
   const s = useAdmin()
   const [months, setMonths] = useState(12)
-  const series = useMemo(() => monthlySeries(months), [months])
-  const days = useMemo(() => dailySeries(30), [])
+  const series = useMemo(() => s.stats?.monthly.slice(-months) ?? [], [s.stats, months])
+  // The same span just before, for the change figures; empty while history is shorter.
+  const before = useMemo(() => {
+    const all = s.stats?.monthly ?? []
+    return all.length >= months * 2 ? all.slice(-months * 2, -months) : []
+  }, [s.stats, months])
+  const days = s.stats?.daily ?? []
+  const sum = (rows: typeof series, pick: (m: (typeof series)[number]) => number) => rows.reduce((a, m) => a + pick(m), 0)
+  const delta = (pick: (m: (typeof series)[number]) => number) => (before.length ? percentChange(sum(series, pick), sum(before, pick)) : undefined)
 
   const totalRevenue = series.reduce((a, m) => a + m.revenue, 0)
   const totalLeads = series.reduce((a, m) => a + m.leads, 0)
@@ -94,10 +100,10 @@ export function ReportsPage() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Revenue" value={formatINR(totalRevenue)} icon={TbCurrencyRupee} tone="success" delta={18.2} hint={`last ${months} months`} />
-        <StatCard label="Leads generated" value={formatNumber(totalLeads)} icon={TbTarget} tone="brand" delta={11.4} />
-        <StatCard label="Lead conversion" value={formatPercent((totalConverted / totalLeads) * 100)} icon={TbTarget} tone="info" hint={`${formatNumber(totalConverted)} deals closed`} />
-        <StatCard label="New users" value={formatNumber(newUsers)} icon={TbUsers} delta={7.9} />
+        <StatCard label="Revenue" value={formatINR(totalRevenue)} icon={TbCurrencyRupee} tone="success" delta={delta((m) => m.revenue)} hint={`last ${months} months`} />
+        <StatCard label="Leads generated" value={formatNumber(totalLeads)} icon={TbTarget} tone="brand" delta={delta((m) => m.leads)} />
+        <StatCard label="Lead conversion" value={formatPercent((totalConverted / Math.max(1, totalLeads)) * 100)} icon={TbTarget} tone="info" hint={`${formatNumber(totalConverted)} deals closed`} />
+        <StatCard label="New users" value={formatNumber(newUsers)} icon={TbUsers} delta={delta((m) => m.sellers + m.buyers)} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">

@@ -3,14 +3,14 @@ import { Navigate, useNavigate, useSearchParams } from "react-router"
 import { TbArrowLeft, TbEye, TbEyeOff, TbKey, TbLock, TbShieldCheck } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
+import { FullPageSpinner } from "@/components/layout/app-shell"
 import { btn, Field } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { AUTH_IMAGE } from "@/lib/mock-data"
+import { errorMessage } from "@/lib/http"
 import { admin, currentAdmin, useAdmin } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-const DEMO_PASSWORD = "Admin@123"
-const DEMO_OTP = "123456"
+const AUTH_IMAGE = "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=70"
 
 export function LoginPage() {
   const s = useAdmin()
@@ -21,6 +21,9 @@ export function LoginPage() {
   const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [phoneHint, setPhoneHint] = useState<string | null>(null)
+  const [devCode, setDevCode] = useState<string>()
   const [otp, setOtp] = useState(["", "", "", "", "", ""])
   const [resendIn, setResendIn] = useState(0)
   const otpRefs = useRef<(HTMLInputElement | null)[]>([])
@@ -31,31 +34,57 @@ export function LoginPage() {
     return () => clearTimeout(t)
   }, [resendIn])
 
+  if (s.status === "booting") return <FullPageSpinner />
   if (currentAdmin(s)) return <Navigate to={params.get("next") || "/"} replace />
 
-  const account = admin.findByEmail(email)
-
-  function submitCredentials(e: FormEvent) {
-    e.preventDefault()
-    if (!account || password !== DEMO_PASSWORD) return setError("Email or password is incorrect.")
-    if (account.status !== "active") return setError("This staff account is suspended. Contact a Super Admin.")
-    setError("")
-    setStep("otp")
+  async function sendCode() {
+    const sent = await admin.startLogin(email.trim(), password)
+    setPhoneHint(sent.phoneHint)
+    setDevCode(sent.devCode)
     setResendIn(30)
-    toast.add({ title: "Verification code sent", description: `OTP sent to +91 ••••• ${account.phone.slice(-5)}`, type: "info", timeout: 2500 })
-    setTimeout(() => otpRefs.current[0]?.focus(), 50)
   }
 
-  function verify(code: string) {
-    if (code !== DEMO_OTP) {
-      setError("That code is incorrect. Try again.")
+  async function submitCredentials(e: FormEvent) {
+    e.preventDefault()
+    if (!email.trim() || !password) return setError("Enter your work email and password.")
+    setBusy(true)
+    try {
+      await sendCode()
+      setError("")
+      setOtp(["", "", "", "", "", ""])
+      setStep("otp")
+      setTimeout(() => otpRefs.current[0]?.focus(), 50)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verify(code: string) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const me = await admin.verifyLogin(email.trim(), code)
+      toast.add({ title: `Welcome back, ${me.name.split(" ")[0]}`, type: "success", timeout: 2500 })
+      navigate(params.get("next") || "/", { replace: true })
+    } catch (err) {
+      setError(errorMessage(err))
       setOtp(["", "", "", "", "", ""])
       otpRefs.current[0]?.focus()
-      return
+    } finally {
+      setBusy(false)
     }
-    admin.login(account!.id)
-    toast.add({ title: `Welcome back, ${account!.name.split(" ")[0]}`, type: "success", timeout: 2500 })
-    navigate(params.get("next") || "/", { replace: true })
+  }
+
+  async function resend() {
+    try {
+      await sendCode()
+      setError("")
+      toast.add({ title: "New code sent", type: "info", timeout: 2000 })
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
   function setDigit(i: number, v: string) {
@@ -64,7 +93,7 @@ export function LoginPage() {
       const next = digits.slice(0, 6).split("")
       const filled = [...next, ...Array(6 - next.length).fill("")]
       setOtp(filled)
-      if (next.length === 6) verify(next.join(""))
+      if (next.length === 6) void verify(next.join(""))
       else otpRefs.current[next.length]?.focus()
       return
     }
@@ -73,10 +102,8 @@ export function LoginPage() {
     setOtp(next)
     setError("")
     if (digits && i < 5) otpRefs.current[i + 1]?.focus()
-    if (next.every(Boolean)) verify(next.join(""))
+    if (next.every(Boolean)) void verify(next.join(""))
   }
-
-  const demoAccounts = s.admins.filter((a) => a.status === "active").slice(0, 7)
 
   return (
     <div className="grid min-h-svh lg:grid-cols-[1.05fr_1fr]">
@@ -129,32 +156,12 @@ export function LoginPage() {
                   </div>
                 </Field>
                 {error && <p className="rounded-lg bg-destructive/8 px-3 py-2 text-sm font-medium text-destructive">{error}</p>}
-                <button type="submit" className={cn(btn.primary, "w-full")}>
+                <button type="submit" className={cn(btn.primary, "w-full")} disabled={busy}>
                   <TbLock />
-                  Continue
+                  {busy ? "Checking…" : "Continue"}
                 </button>
               </form>
 
-              <div className="mt-8 rounded-xl border border-dashed p-4">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Demo accounts · password {DEMO_PASSWORD}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Each role sees only the modules it is allowed to manage.</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {demoAccounts.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => {
-                        setEmail(a.email)
-                        setPassword(DEMO_PASSWORD)
-                        setError("")
-                      }}
-                      className={cn("rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-muted", email === a.email && "border-primary bg-primary/8")}
-                    >
-                      {s.roles.find((r) => r.id === a.roleId)?.name} · {a.name.split(" ")[0]}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </>
           ) : (
             <>
@@ -167,7 +174,8 @@ export function LoginPage() {
               </span>
               <h2 className="mt-4 text-2xl font-bold">Enter verification code</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                We sent a 6-digit code to the phone ending {account?.phone.slice(-5)}. <span className="font-medium text-foreground">Demo code: {DEMO_OTP}</span>
+                {phoneHint ? `We sent a 6-digit code to the phone ending ${phoneHint}.` : "We sent a 6-digit code to your registered phone."}
+                {devCode && <span className="font-medium text-foreground"> Development code: {devCode}</span>}
               </p>
               <div className="mt-8 flex gap-2 sm:gap-3">
                 {otp.map((d, i) => (
@@ -189,8 +197,8 @@ export function LoginPage() {
                 ))}
               </div>
               {error && <p className="mt-3 text-sm font-medium text-destructive">{error}</p>}
-              <button type="button" className={cn(btn.primary, "mt-6 w-full")} disabled={otp.some((d) => !d)} onClick={() => verify(otp.join(""))}>
-                Verify & sign in
+              <button type="button" className={cn(btn.primary, "mt-6 w-full")} disabled={busy || otp.some((d) => !d)} onClick={() => void verify(otp.join(""))}>
+                {busy ? "Verifying…" : "Verify & sign in"}
               </button>
               <p className="mt-4 text-center text-sm text-muted-foreground">
                 {resendIn > 0 ? (
@@ -199,10 +207,7 @@ export function LoginPage() {
                   <button
                     type="button"
                     className="font-semibold text-primary hover:underline dark:text-foreground"
-                    onClick={() => {
-                      setResendIn(30)
-                      toast.add({ title: "New code sent", type: "info", timeout: 2000 })
-                    }}
+                    onClick={() => void resend()}
                   >
                     Resend code
                   </button>

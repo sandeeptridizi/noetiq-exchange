@@ -19,7 +19,6 @@ import { Modal } from "@/components/modal"
 import { btn, Card, EmptyState, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, Table, TableEmpty, Tabs, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { formatDate, formatDateTime, formatNumber, formatPhone, MESSAGE_STATUS_LABELS, MESSAGE_TYPE_LABELS, slugify, timeAgo } from "@/lib/format"
-import { BLOG_CATEGORIES } from "@/lib/mock-data"
 import { admin, currentAdmin, uid, useAdmin } from "@/lib/store"
 import type { BlogPost, CmsPage, ContactMessageStatus, ContentStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -36,7 +35,7 @@ export function ContentPage() {
     id: uid("post"),
     title: "",
     slug: "",
-    category: BLOG_CATEGORIES[0],
+    category: s.blogCategories[0] ?? "Company news",
     excerpt: "",
     body: "",
     author: currentAdmin(s)?.name ?? "",
@@ -107,7 +106,7 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
             { value: "archived", label: "Archived" },
           ]}
         />
-        <FilterSelect label="Category" value={cat} onChange={setCat} options={[{ value: "all", label: "All categories" }, ...BLOG_CATEGORIES.map((c) => ({ value: c, label: c }))]} />
+        <FilterSelect label="Category" value={cat} onChange={setCat} options={[{ value: "all", label: "All categories" }, ...s.blogCategories.map((c) => ({ value: c, label: c }))]} />
       </Toolbar>
       <Table
         head={
@@ -322,9 +321,11 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
   const valid = f.title.trim() && f.slug && !slugTaken && f.body.trim()
 
   const save = (status: ContentStatus) => {
-    admin.savePost({ ...f, status, seoTitle: f.seoTitle || f.title })
-    toast.add({ title: status === "published" ? "Article published" : "Draft saved", type: "success", timeout: 1800 })
-    onClose()
+    void admin.savePost({ ...f, status, seoTitle: f.seoTitle || f.title }).then((saved) => {
+      if (!saved) return
+      toast.add({ title: status === "published" ? "Article published" : "Draft saved", type: "success", timeout: 1800 })
+      onClose()
+    })
   }
 
   return (
@@ -357,7 +358,7 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
         </Field>
         <Field label="Category" htmlFor="po-cat">
           <select id="po-cat" className="field" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
-            {BLOG_CATEGORIES.map((c) => (
+            {s.blogCategories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -424,9 +425,11 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
 function PageModal({ value, onClose }: { value: CmsPage; onClose: () => void }) {
   const [f, setF] = useState(value)
   const save = (status: ContentStatus) => {
-    admin.savePage({ ...f, status })
-    toast.add({ title: status === "published" ? "Page published" : "Draft saved", type: "success", timeout: 1800 })
-    onClose()
+    void admin.savePage({ ...f, status }).then((saved) => {
+      if (!saved) return
+      toast.add({ title: status === "published" ? "Page published" : "Draft saved", type: "success", timeout: 1800 })
+      onClose()
+    })
   }
   return (
     <Modal

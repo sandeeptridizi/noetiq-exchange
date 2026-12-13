@@ -104,8 +104,7 @@ export function CategoriesPage() {
               e.preventDefault()
               const name = amenity.trim()
               if (!name || s.amenities.some((a) => a.name.toLowerCase() === name.toLowerCase())) return
-              admin.saveAmenity({ id: uid("am"), name, active: true })
-              setAmenity("")
+              void admin.saveAmenity({ id: uid("am"), name, active: true }).then((saved) => saved && setAmenity(""))
             }}
           >
             <input value={amenity} onChange={(e) => setAmenity(e.target.value)} placeholder="Add an amenity, e.g. Solar power" className="field max-w-sm" aria-label="New amenity" />
@@ -160,9 +159,11 @@ function CategoryModal({ value, onClose }: { value: Category; onClose: () => voi
             className={btn.primary}
             disabled={!f.name.trim()}
             onClick={() => {
-              admin.saveCategory({ ...f, slug: f.slug || slugify(f.name) })
-              toast.add({ title: "Category saved", type: "success", timeout: 1800 })
-              onClose()
+              void admin.saveCategory({ ...f, slug: f.slug || slugify(f.name) }).then((saved) => {
+                if (!saved) return
+                toast.add({ title: "Category saved", type: "success", timeout: 1800 })
+                onClose()
+              })
             }}
           >
             Save
@@ -253,7 +254,7 @@ export function LocationsPage() {
           </button>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[20rem_1fr]">
         <Card className="h-fit overflow-hidden">
           <CardHeader title="Cities" description={`${s.cities.filter((c) => c.active).length} of ${s.cities.length} live`} />
           <ul className="max-h-[36rem] divide-y overflow-y-auto">
@@ -372,9 +373,11 @@ function CityModal({ value, onClose, onSaved }: { value: City; onClose: () => vo
             className={btn.primary}
             disabled={!f.name.trim() || !f.state.trim()}
             onClick={() => {
-              admin.saveCity(f)
-              onSaved(f.id)
-              onClose()
+              void admin.saveCity(f).then((saved) => {
+                if (!saved) return
+                onSaved(saved.id)
+                onClose()
+              })
             }}
           >
             Save
@@ -412,8 +415,7 @@ function LocalityModal({ cityId, value, onClose }: { cityId: string; value: Loca
             className={btn.primary}
             disabled={!valid}
             onClick={() => {
-              admin.saveLocality(cityId, f)
-              onClose()
+              void admin.saveLocality(cityId, f).then((saved) => saved && onClose())
             }}
           >
             Save

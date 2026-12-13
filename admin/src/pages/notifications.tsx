@@ -13,18 +13,18 @@ import { Modal } from "@/components/modal"
 import { btn, Card, CardHeader, Chip, Field, PageHeader, StatusPill, Switch, Table, TableEmpty, Tabs } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { AUDIENCE_LABELS, CHANNEL_LABELS, formatDateTime } from "@/lib/format"
-import { PLATFORM_TOTALS } from "@/lib/mock-data"
-import { admin, useAdmin } from "@/lib/store"
-import type { Audience, NotificationChannel, NotificationTemplate } from "@/lib/types"
+import { admin, useAdmin, type AdminState } from "@/lib/store"
+import type { Audience, NotificationChannel, NotificationTemplate, SellerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const CHANNEL_ICON: Record<NotificationChannel, typeof TbMail> = { in_app: TbBell, email: TbMail, sms: TbDeviceMobile, whatsapp: TbMessageCircle }
 
-/** Estimated reach per audience, from platform totals. */
-function reach(a: Audience) {
-  const sellers = PLATFORM_TOTALS.sellers
-  const buyers = PLATFORM_TOTALS.buyers
-  return { all: sellers + buyers, sellers, buyers, developers: Math.round(sellers * 0.22), brokers: Math.round(sellers * 0.41), owners: Math.round(sellers * 0.37) }[a]
+/** Active accounts a broadcast to this audience reaches. */
+function reach(s: AdminState, a: Audience) {
+  const sellers = s.sellers.filter((x) => x.status === "active")
+  const buyers = s.buyers.filter((x) => x.status === "active").length
+  const ofType = (t: SellerType) => sellers.filter((x) => x.type === t).length
+  return { all: sellers.length + buyers, sellers: sellers.length, buyers, developers: ofType("developer"), brokers: ofType("broker"), owners: ofType("owner") }[a]
 }
 
 export function NotificationsPage() {
@@ -45,7 +45,7 @@ export function NotificationsPage() {
         ]}
       />
       {tab === "compose" ? (
-        <div className="grid gap-6 xl:grid-cols-[28rem_1fr]">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[28rem_1fr]">
           <Composer />
           <Card className="h-fit">
             <CardHeader title="Sent & scheduled" />
@@ -145,7 +145,7 @@ function Composer() {
     <Card className="h-fit">
       <CardHeader title="New broadcast" description="Announcements, offers and maintenance notices." />
       <div className="space-y-4 p-5">
-        <Field label="Audience" htmlFor="bc-aud" hint={`≈ ${reach(audience).toLocaleString("en-IN")} recipients`}>
+        <Field label="Audience" htmlFor="bc-aud" hint={`≈ ${reach(s, audience).toLocaleString("en-IN")} recipients`}>
           <select id="bc-aud" className="field" value={audience} onChange={(e) => setAudience(e.target.value as Audience)}>
             {Object.entries(AUDIENCE_LABELS).map(([v, l]) => (
               <option key={v} value={v}>
@@ -204,7 +204,7 @@ function Composer() {
         open={confirm}
         onClose={() => setConfirm(false)}
         title={when === "now" ? "Send to everyone selected?" : "Schedule this broadcast?"}
-        description={`${AUDIENCE_LABELS[audience]} · about ${reach(audience).toLocaleString("en-IN")} people via ${channels.map((c) => CHANNEL_LABELS[c]).join(", ")}. This can't be unsent.`}
+        description={`${AUDIENCE_LABELS[audience]} · about ${reach(s, audience).toLocaleString("en-IN")} people via ${channels.map((c) => CHANNEL_LABELS[c]).join(", ")}. This can't be unsent.`}
         footer={
           <>
             <button type="button" className={btn.outline} onClick={() => setConfirm(false)}>
@@ -214,20 +214,23 @@ function Composer() {
               type="button"
               className={btn.primary}
               onClick={() => {
-                admin.sendBroadcast({
-                  title: title.trim(),
-                  body: body.trim(),
-                  audience,
-                  channels,
-                  status: when === "now" ? "sent" : "scheduled",
-                  sendAt: when === "now" ? new Date().toISOString() : new Date(at).toISOString(),
-                  recipients: reach(audience),
-                })
-                toast.add({ title: when === "now" ? "Broadcast sent" : "Broadcast scheduled", type: "success", timeout: 2200 })
-                setConfirm(false)
-                setTitle("")
-                setBody("")
-                setAt("")
+                void admin
+                  .sendBroadcast({
+                    title: title.trim(),
+                    body: body.trim(),
+                    audience,
+                    channels,
+                    status: when === "now" ? "sent" : "scheduled",
+                    sendAt: when === "now" ? new Date().toISOString() : new Date(at).toISOString(),
+                  })
+                  .then((sent) => {
+                    setConfirm(false)
+                    if (!sent) return
+                    toast.add({ title: when === "now" ? "Broadcast sent" : "Broadcast scheduled", description: `${sent.recipients.toLocaleString("en-IN")} recipients`, type: "success", timeout: 2200 })
+                    setTitle("")
+                    setBody("")
+                    setAt("")
+                  })
               }}
             >
               Confirm
@@ -259,9 +262,11 @@ function TemplateModal({ value, onClose }: { value: NotificationTemplate; onClos
             className={btn.primary}
             disabled={!f.body.trim()}
             onClick={() => {
-              admin.saveTemplate(f)
-              toast.add({ title: "Template saved", type: "success", timeout: 1600 })
-              onClose()
+              void admin.saveTemplate(f).then((saved) => {
+                if (!saved) return
+                toast.add({ title: "Template saved", type: "success", timeout: 1600 })
+                onClose()
+              })
             }}
           >
             Save template

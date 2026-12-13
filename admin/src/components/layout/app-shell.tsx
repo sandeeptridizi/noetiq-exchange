@@ -35,7 +35,7 @@ import { Logo } from "@/components/brand/logo"
 import { Avatar, btn, EmptyState } from "@/components/shared"
 import { useTheme } from "@/components/theme-provider"
 import { toast } from "@/components/ui/toast"
-import { timeAgo } from "@/lib/format"
+import { timeAgo, refOf } from "@/lib/format"
 import { admin, currentAdmin, permissionsOf, useAdmin, type AdminState } from "@/lib/store"
 import type { Permission } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -239,7 +239,7 @@ function AccountMenu({ s }: { s: AdminState }) {
             <p className="truncate font-semibold">{me.name}</p>
             <p className="truncate text-xs text-muted-foreground">{me.email}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {me.designation} · {me.id}
+              {me.designation}
             </p>
           </div>
           <div className="my-1 h-px bg-border" />
@@ -255,20 +255,18 @@ function AccountMenu({ s }: { s: AdminState }) {
             type="button"
             className={item}
             onClick={() => {
-              admin.resetDemo()
               setOpen(false)
-              toast.add({ title: "Demo data restored", type: "info", timeout: 2000 })
+              void admin.reload().then(() => toast.add({ title: "Data refreshed", type: "info", timeout: 2000 }))
             }}
           >
             <TbRotate />
-            Reset demo data
+            Refresh data
           </button>
           <div className="my-1 h-px bg-border" />
           <button
             type="button"
             onClick={() => {
-              admin.logout()
-              navigate("/login")
+              void admin.logout().then(() => navigate("/login"))
             }}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/8"
           >
@@ -293,19 +291,19 @@ function GlobalSearch({ s }: { s: AdminState }) {
   const results = term
     ? [
         ...(perms.includes("listings")
-          ? s.listings.filter((l) => has(l.title, l.id, l.locality)).slice(0, 4).map((l) => ({ key: l.id, label: l.title, meta: `Listing · ${l.id}`, to: `/listings?id=${l.id}` }))
+          ? s.listings.filter((l) => has(l.title, l.code, l.locality)).slice(0, 4).map((l) => ({ key: l.id, label: l.title, meta: `Listing · ${refOf(l)}`, to: `/listings?id=${l.id}` }))
           : []),
         ...(perms.includes("users")
           ? [
-              ...s.sellers.filter((x) => has(x.name, x.company, x.id, x.email, x.phone)).slice(0, 3).map((x) => ({ key: x.id, label: x.company || x.name, meta: `Seller · ${x.id}`, to: `/sellers?id=${x.id}` })),
-              ...s.buyers.filter((x) => has(x.name, x.id, x.email, x.phone)).slice(0, 3).map((x) => ({ key: x.id, label: x.name, meta: `Buyer · ${x.id}`, to: `/buyers?id=${x.id}` })),
+              ...s.sellers.filter((x) => has(x.name, x.company, x.email, x.phone)).slice(0, 3).map((x) => ({ key: x.id, label: x.company || x.name, meta: `Seller · ${x.city}`, to: `/sellers?id=${x.id}` })),
+              ...s.buyers.filter((x) => has(x.name, x.email, x.phone)).slice(0, 3).map((x) => ({ key: x.id, label: x.name, meta: `Buyer · ${x.phone}`, to: `/buyers?id=${x.id}` })),
             ]
           : []),
         ...(perms.includes("leads")
-          ? s.leads.filter((l) => has(l.name, l.id, l.phone)).slice(0, 3).map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${l.id}`, to: `/leads?id=${l.id}` }))
+          ? s.leads.filter((l) => has(l.name, l.code, l.phone)).slice(0, 3).map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${refOf(l)}`, to: `/leads?id=${l.id}` }))
           : []),
         ...(perms.includes("billing")
-          ? s.payments.filter((p) => has(p.id, p.orderId, p.invoiceId)).slice(0, 3).map((p) => ({ key: p.id, label: p.description, meta: `Payment · ${p.id}`, to: `/payments?id=${p.id}` }))
+          ? s.payments.filter((p) => has(p.razorpayPaymentId, p.orderId, p.description)).slice(0, 3).map((p) => ({ key: p.id, label: p.description, meta: `Payment · ${p.orderId}`, to: `/payments?id=${p.id}` }))
           : []),
       ]
     : []
@@ -354,6 +352,14 @@ function GlobalSearch({ s }: { s: AdminState }) {
   )
 }
 
+export function FullPageSpinner({ inline }: { inline?: boolean }) {
+  return (
+    <div className={cn("flex items-center justify-center", inline ? "py-32" : "min-h-svh")} role="status" aria-label="Loading">
+      <span className="size-8 animate-spin rounded-full border-3 border-primary/20 border-t-primary" />
+    </div>
+  )
+}
+
 /** Hides a module from staff whose role doesn't grant it. */
 export function RequirePermission({ perm, children }: { perm: Permission; children: ReactNode }) {
   const s = useAdmin()
@@ -381,6 +387,7 @@ export function AppShell() {
     window.scrollTo(0, 0)
   }, [location.pathname])
 
+  if (s.status === "booting") return <FullPageSpinner />
   if (!currentAdmin(s)) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
 
   return (
@@ -414,7 +421,7 @@ export function AppShell() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <Outlet />
+          {s.loading ? <FullPageSpinner inline /> : <Outlet />}
         </main>
       </div>
     </div>
