@@ -4,12 +4,13 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { TbKey, TbLogout, TbDevices } from "react-icons/tb"
 
+import { BUYER_TYPES } from "@/components/auth/register-form"
 import { PageTitle } from "@/components/dashboard/dashboard-shell"
 import { Chip } from "@/components/search/filter-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
-import { CATEGORY_LABELS, formatDate, formatINR, initials } from "@/lib/format"
+import { BUYER_TYPE_LABELS, CATEGORY_LABELS, formatDate, formatINR, initials } from "@/lib/format"
 import { errorMessage } from "@/lib/http"
 import { useMeta } from "@/lib/meta"
 import { buyer, useBuyer } from "@/lib/store"
@@ -102,7 +103,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
             <span className="flex size-16 items-center justify-center rounded-full bg-brand text-xl font-bold text-white">{initials(draft.name || "?")}</span>
             <div>
               <p className="font-semibold">{draft.name || "Your name"}</p>
-              <p className="text-sm text-muted-foreground">{user.buyerType} · +91 {user.phone}</p>
+              <p className="text-sm text-muted-foreground">{BUYER_TYPE_LABELS[user.buyerType]} · +91 {user.phone}</p>
             </div>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -125,9 +126,9 @@ function ProfileForm({ user }: { user: BuyerUser }) {
             </Field>
             <Field label="I am a">
               <div className="grid grid-cols-3 gap-1 rounded-3xl bg-input/50 p-1">
-                {(["End user", "Investor", "Corporate"] as const).map((t) => (
-                  <button key={t} type="button" onClick={() => set("buyerType", t)} className={cn("rounded-3xl py-2 text-xs font-semibold", draft.buyerType === t ? "bg-card shadow-sm" : "text-muted-foreground")}>
-                    {t}
+                {BUYER_TYPES.map(({ value, label }) => (
+                  <button key={value} type="button" onClick={() => set("buyerType", value)} className={cn("rounded-3xl py-2 text-xs font-semibold", draft.buyerType === value ? "bg-card shadow-sm" : "text-muted-foreground")}>
+                    {label}
                   </button>
                 ))}
               </div>

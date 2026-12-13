@@ -6,21 +6,24 @@ import { usePathname } from "next/navigation"
 import {
   TbBell,
   TbBookmark,
+  TbBriefcase,
   TbCalendarCheck,
   TbGitCompare,
   TbHeart,
   TbLayoutDashboard,
   TbLock,
+  TbMapPin,
   TbMessageDots,
+  TbSearch,
   TbUser,
 } from "react-icons/tb"
 import type { IconType } from "react-icons"
 
-import { initials } from "@/lib/format"
+import { BUYER_TYPE_LABELS, initials } from "@/lib/format"
 import { buyer, useBuyer, useHydrated } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-type NavItem = { href: string; label: string; icon: IconType; count?: number }
+type NavItem = { href: string; label: string; icon: IconType; count?: number; alert?: boolean }
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -93,63 +96,116 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const upcoming = s.visits.filter((v) => v.status === "Requested" || v.status === "Confirmed").length
   const unread = s.notifications.filter((n) => !n.read).length
-  const nav: NavItem[] = [
-    { href: "/dashboard", label: "Overview", icon: TbLayoutDashboard },
-    { href: "/dashboard/shortlist", label: "Shortlisted", icon: TbHeart, count: s.shortlist.length },
-    { href: "/compare", label: "Compare", icon: TbGitCompare, count: s.compare.length },
-    { href: "/dashboard/saved-searches", label: "Saved searches", icon: TbBookmark, count: s.savedSearches.length },
-    { href: "/dashboard/enquiries", label: "My enquiries", icon: TbMessageDots, count: s.enquiries.length },
-    { href: "/dashboard/site-visits", label: "Site visits", icon: TbCalendarCheck, count: upcoming },
-    { href: "/dashboard/notifications", label: "Notifications", icon: TbBell, count: unread },
-    { href: "/dashboard/profile", label: "Profile & settings", icon: TbUser },
+  const groups: { title?: string; items: NavItem[] }[] = [
+    { items: [{ href: "/dashboard", label: "Overview", icon: TbLayoutDashboard }] },
+    {
+      title: "My search",
+      items: [
+        { href: "/dashboard/shortlist", label: "Shortlisted", icon: TbHeart, count: s.shortlist.length },
+        { href: "/compare", label: "Compare", icon: TbGitCompare, count: s.compare.length },
+        { href: "/dashboard/saved-searches", label: "Saved searches", icon: TbBookmark, count: s.savedSearches.length },
+      ],
+    },
+    {
+      title: "Activity",
+      items: [
+        { href: "/dashboard/enquiries", label: "My enquiries", icon: TbMessageDots, count: s.enquiries.length },
+        { href: "/dashboard/site-visits", label: "Site visits", icon: TbCalendarCheck, count: upcoming },
+        { href: "/dashboard/notifications", label: "Notifications", icon: TbBell, count: unread, alert: true },
+      ],
+    },
+    { title: "Account", items: [{ href: "/dashboard/profile", label: "Profile & settings", icon: TbUser }] },
   ]
   const isActive = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href))
 
   return (
-    <div className="container-page grid grid-cols-1 gap-8 py-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="container-page grid grid-cols-1 gap-6 py-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8 lg:py-8">
       {/* min-w-0 lets the tab strip scroll inside the page instead of widening it. */}
       <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-        <div className="hidden items-center gap-3 rounded-2xl border bg-card p-4 lg:flex">
-          <span className="flex size-11 items-center justify-center rounded-full bg-brand font-bold text-white">
-            {initials(s.user.name)}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{s.user.name}</p>
-            <p className="text-xs text-muted-foreground">{s.user.buyerType} · {s.user.city}</p>
+        <div className="lg:overflow-hidden lg:rounded-2xl lg:border lg:bg-card lg:shadow-sm">
+          {/* Profile header (desktop) */}
+          <div className="relative hidden border-b p-4 lg:block">
+            <div className="flex items-center gap-3">
+              <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand/80 text-sm font-bold text-white shadow-sm ring-4 ring-brand-soft">
+                {initials(s.user.name)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-semibold leading-tight">{s.user.name}</p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{s.user.email}</p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/8 px-2 py-0.5 text-[11px] font-semibold text-primary dark:bg-white/10 dark:text-foreground">
+                <TbBriefcase className="size-3" />
+                {BUYER_TYPE_LABELS[s.user.buyerType]}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <TbMapPin className="size-3" />
+                {s.user.city}
+              </span>
+            </div>
+          </div>
+
+          <nav
+            ref={navRef}
+            aria-label="Dashboard"
+            className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:gap-0 lg:p-2"
+          >
+            {groups.map((group, gi) => (
+              <div key={gi} className="contents lg:block lg:py-1">
+                {group.title && (
+                  <p className="hidden px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase lg:block">
+                    {group.title}
+                  </p>
+                )}
+                {group.items.map((item) => {
+                  const active = isActive(item.href)
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm whitespace-nowrap transition-colors lg:my-0.5",
+                        active
+                          ? "bg-primary font-semibold text-primary-foreground shadow-sm lg:bg-primary/8 lg:text-primary lg:shadow-none dark:lg:bg-white/10 dark:lg:text-foreground"
+                          : "border bg-card font-medium text-muted-foreground hover:bg-muted hover:text-foreground lg:border-transparent lg:bg-transparent"
+                      )}
+                    >
+                      {active && <span aria-hidden className="absolute top-1/2 -left-2 hidden h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary lg:block dark:bg-foreground" />}
+                      <item.icon className={cn("size-4.5 shrink-0", !active && "text-muted-foreground/80 group-hover:text-foreground")} />
+                      <span className="flex-1">{item.label}</span>
+                      {!!item.count && (
+                        <span
+                          className={cn(
+                            "min-w-5 rounded-full px-1.5 py-px text-center text-[11px] font-semibold tabular-nums",
+                            item.alert
+                              ? "bg-brand text-white"
+                              : active
+                                ? "bg-white/20 lg:bg-primary/10"
+                                : "bg-muted text-muted-foreground"
+                          )}
+                        >
+                          {item.count}
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })}
+              </div>
+            ))}
+          </nav>
+
+          {/* Quick action (desktop) */}
+          <div className="hidden border-t p-3 lg:block">
+            <Link
+              href="/search"
+              className="flex items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <TbSearch className="size-4" /> Find properties
+            </Link>
           </div>
         </div>
-        <nav
-          ref={navRef}
-          aria-label="Dashboard"
-          className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:mt-3 lg:flex-col lg:px-0"
-        >
-          {nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive(item.href) ? "page" : undefined}
-              className={cn(
-                "flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors",
-                isActive(item.href)
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-            >
-              <item.icon className="size-4.5" />
-              <span className="flex-1">{item.label}</span>
-              {!!item.count && (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 text-xs font-semibold",
-                    isActive(item.href) ? "bg-white/20" : item.href.endsWith("notifications") ? "bg-brand text-white" : "bg-muted"
-                  )}
-                >
-                  {item.count}
-                </span>
-              )}
-            </Link>
-          ))}
-        </nav>
       </aside>
       <div className="min-w-0">{children}</div>
     </div>
@@ -168,8 +224,8 @@ export function PageTitle({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
-        {description && <p className="mt-1 text-muted-foreground">{description}</p>}
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>

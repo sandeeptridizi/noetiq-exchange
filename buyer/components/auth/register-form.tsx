@@ -3,11 +3,13 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Building2Icon, CheckIcon, MapPinIcon, StoreIcon, TrendingUpIcon } from "lucide-react"
 
 import { isValidPhone, OtpStep } from "@/components/auth/otp-step"
 import { Chip } from "@/components/search/filter-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
 import { CATEGORY_LABELS } from "@/lib/format"
 import { ApiError, errorMessage } from "@/lib/http"
@@ -16,7 +18,14 @@ import { buyer } from "@/lib/store"
 import type { BuyerUser, Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type Errors = Partial<Record<"name" | "email" | "phone" | "terms" | "form", string>>
+// The stored value stays "End user" (the API maps it to "individual"); only the wording changes.
+export const BUYER_TYPES = [
+  { value: "End user", label: "Business owner", hint: "For my own use", Icon: StoreIcon },
+  { value: "Investor", label: "Investor", hint: "For rental returns", Icon: TrendingUpIcon },
+  { value: "Corporate", label: "Corporate", hint: "For my company", Icon: Building2Icon },
+] as const satisfies readonly { value: BuyerUser["buyerType"]; label: string; hint: string; Icon: unknown }[]
+
+type Errors =Partial<Record<"name" | "email" | "phone" | "terms" | "form", string>>
 
 export function RegisterForm({ next, phone }: { next: string; phone?: string }) {
   const router = useRouter()
@@ -88,43 +97,77 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
         }}
         className="mt-8 space-y-4"
       >
-        <div>
-          <p className="mb-1.5 text-sm font-medium">I am a</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(["End user", "Investor", "Corporate"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setForm({ ...form, buyerType: t })}
-                className={cn(
-                  "rounded-2xl border px-2 py-2.5 text-sm font-medium transition",
-                  form.buyerType === t ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted"
-                )}
-              >
-                {t}
-              </button>
-            ))}
+        <div role="radiogroup" aria-label="I am a">
+          <p className="mb-2 text-sm font-medium">I am a</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {BUYER_TYPES.map(({ value, label, hint, Icon }) => {
+              const active = form.buyerType === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setForm({ ...form, buyerType: value })}
+                  className={cn(
+                    "group relative flex items-center gap-3 rounded-2xl border bg-card px-3 py-3 text-left transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:flex-col sm:items-start sm:gap-2",
+                    active
+                      ? "border-primary bg-primary/[0.04] shadow-sm ring-1 ring-primary"
+                      : "border-border hover:border-primary/40 hover:bg-muted/50"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors",
+                      active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground group-hover:text-foreground"
+                    )}
+                  >
+                    <Icon className="size-4.5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold leading-tight">{label}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "absolute top-2.5 right-2.5 flex size-4 items-center justify-center rounded-full border transition-all",
+                      active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
+                    )}
+                  >
+                    {active && <CheckIcon className="size-2.5" strokeWidth={3.5} />}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
         <FieldRow id="name" label="Full name" error={errors.name}>
-          <Input id="name" autoComplete="name" value={form.name} aria-invalid={!!errors.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-11" />
+          <Input id="name" autoComplete="name" value={form.name} aria-invalid={!!errors.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-11 px-4" />
         </FieldRow>
         <FieldRow id="email" label="Work email" error={errors.email}>
-          <Input id="email" type="email" autoComplete="email" value={form.email} aria-invalid={!!errors.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="h-11" />
+          <Input id="email" type="email" autoComplete="email" value={form.email} aria-invalid={!!errors.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="h-11 px-4" />
         </FieldRow>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_10rem]">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_11rem]">
           <FieldRow id="phone" label="Mobile number" error={errors.phone}>
             <div className="flex gap-2">
-              <span className="flex h-11 items-center rounded-3xl bg-input/50 px-3 text-sm">+91</span>
-              <Input id="phone" inputMode="numeric" maxLength={10} value={form.phone} aria-invalid={!!errors.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} className="h-11" />
+              <span className="flex h-11 shrink-0 items-center rounded-3xl bg-input/50 px-3.5 text-sm font-medium text-muted-foreground">+91</span>
+              <Input id="phone" inputMode="numeric" maxLength={10} value={form.phone} aria-invalid={!!errors.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} className="h-11 px-4" />
             </div>
           </FieldRow>
           <FieldRow id="city" label="City">
-            <select id="city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="h-11 w-full rounded-3xl bg-input/50 px-3 text-sm outline-none">
-              {(cities.length ? cities : [{ name: form.city }]).map((c) => (
-                <option key={c.name}>{c.name}</option>
-              ))}
-            </select>
+            <Select value={form.city} onValueChange={(v) => v && setForm({ ...form, city: v as string })}>
+              <SelectTrigger id="city" className="h-11! w-full gap-2 pr-3.5 pl-3.5 data-popup-open:border-ring data-popup-open:ring-3 data-popup-open:ring-ring/30 [&>svg:last-child]:transition-transform data-popup-open:[&>svg:last-child]:rotate-180">
+                <MapPinIcon className="size-4 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} sideOffset={6} className="max-h-64 p-1.5">
+                {(cities.length ? cities : [{ name: form.city }]).map((c) => (
+                  <SelectItem key={c.name} value={c.name} className="py-2.5 data-selected:text-primary dark:data-selected:text-foreground">
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </FieldRow>
         </div>
         <div>

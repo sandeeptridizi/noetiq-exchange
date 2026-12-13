@@ -1,10 +1,13 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
+  TbArrowsSort,
   TbChevronRight,
+  TbMapPin,
+  TbWorld,
   TbLayoutGrid,
   TbList,
   TbSearch,
@@ -16,6 +19,7 @@ import {
 import { PropertyCard, PropertyListItem } from "@/components/property/property-card"
 import { FilterPanel } from "@/components/search/filter-panel"
 import { SaveSearchButton } from "@/components/search/save-search-dialog"
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { toast } from "@/components/ui/toast"
 import { filtersToQuery, queryToFilters, searchProperties } from "@/lib/api"
@@ -35,6 +39,8 @@ const SORTS: { value: SortKey; label: string }[] = [
 ]
 
 const PAGE_SIZE = 12
+// Stands for "no city filter" in the city dropdown; never sent to the API.
+const ALL_CITIES = "__all"
 
 /** What the API last returned, tagged with the query it answers. */
 interface Loaded {
@@ -55,6 +61,10 @@ export function SearchView() {
   const [q, setQ] = useState(filters.q ?? "")
 
   const { cities } = useMeta()
+  const cityItems = useMemo(
+    () => [{ value: ALL_CITIES, label: "All cities" }, ...cities.map((c) => ({ value: c.name, label: c.name }))],
+    [cities]
+  )
 
   const key = useMemo(() => filtersToQuery(filters), [filters])
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -160,19 +170,30 @@ export function SearchView() {
         }}
         className="mt-4 flex flex-col gap-2 rounded-2xl border bg-card p-2 shadow-xs sm:flex-row"
       >
-        <select
-          aria-label="City"
-          value={filters.city ?? ""}
-          onChange={(e) => update({ city: e.target.value || undefined })}
-          className="h-11 cursor-pointer rounded-xl bg-muted px-3 text-sm font-medium outline-none sm:w-44"
+        <Select
+          items={cityItems}
+          value={filters.city ?? ALL_CITIES}
+          onValueChange={(v) => update({ city: !v || v === ALL_CITIES ? undefined : (v as string) })}
         >
-          <option value="">All cities</option>
-          {cities.map((c) => (
-            <option key={c.name} value={c.name}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger
+            aria-label="City"
+            className="h-11! w-full cursor-pointer gap-2 rounded-xl bg-muted px-3.5 font-medium hover:bg-muted/80 sm:w-48 data-popup-open:ring-3 data-popup-open:ring-ring/30 [&>svg:last-child]:transition-transform data-popup-open:[&>svg:last-child]:rotate-180"
+          >
+            <TbMapPin className="size-4 text-brand" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false} align="start" sideOffset={6} className="max-h-72 min-w-52 rounded-2xl p-1.5">
+            {cityItems.map((c, i) => (
+              <Fragment key={c.value}>
+                <SelectItem value={c.value} className="rounded-xl py-2.5 data-selected:text-primary dark:data-selected:text-foreground">
+                  {c.value === ALL_CITIES ? <TbWorld className="size-4 text-muted-foreground" /> : <TbMapPin className="size-4 text-muted-foreground" />}
+                  {c.label}
+                </SelectItem>
+                {i === 0 && cityItems.length > 1 && <SelectSeparator className="mx-1" />}
+              </Fragment>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="flex flex-1 items-center gap-2 px-2">
           <TbSearch className="size-4.5 text-muted-foreground" />
           <input
@@ -235,18 +256,23 @@ export function SearchView() {
               </button>
             ))}
             <div className="ml-auto flex items-center gap-2">
-              <select
-                aria-label="Sort by"
-                value={filters.sort ?? "relevance"}
-                onChange={(e) => update({ sort: e.target.value as SortKey })}
-                className="h-9 cursor-pointer rounded-full border bg-card px-3 text-sm outline-none"
-              >
-                {SORTS.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    Sort: {s.label}
-                  </option>
-                ))}
-              </select>
+              <Select items={SORTS} value={filters.sort ?? "relevance"} onValueChange={(v) => v && update({ sort: v as SortKey })}>
+                <SelectTrigger
+                  aria-label="Sort by"
+                  className="h-9! cursor-pointer gap-2 rounded-full border-border bg-card pr-3 pl-3.5 shadow-xs hover:bg-muted/60 data-popup-open:border-ring data-popup-open:ring-3 data-popup-open:ring-ring/30 [&>svg:last-child]:transition-transform data-popup-open:[&>svg:last-child]:rotate-180"
+                >
+                  <TbArrowsSort className="size-4 text-muted-foreground" />
+                  <span className="text-muted-foreground">Sort:</span>
+                  <SelectValue className="font-semibold" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false} align="end" sideOffset={6} className="min-w-52 rounded-2xl p-1.5">
+                  {SORTS.map((s) => (
+                    <SelectItem key={s.value} value={s.value} className="rounded-xl py-2.5 data-selected:text-primary dark:data-selected:text-foreground">
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <div className="hidden rounded-full border bg-card p-0.5 sm:flex">
                 {(["list", "grid"] as const).map((v) => {
                   const Icon = v === "list" ? TbList : TbLayoutGrid

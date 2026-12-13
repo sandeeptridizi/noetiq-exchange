@@ -1,4 +1,4 @@
-import type { Category, Property, Transaction } from "./types"
+import type { BuyerUser, Category, Property, Transaction } from "./types"
 
 /** Indian-style compact amount: ₹4.25 Cr, ₹85 L, ₹45,000. */
 export function formatINR(amount: number): string {
@@ -78,4 +78,11 @@ export function initials(name: string) {
     .slice(0, 2)
     .map((s) => s[0]?.toUpperCase())
     .join("")
+}
+
+// How each buyer type is shown. "End user" stays the stored value (the API maps it to "individual").
+export const BUYER_TYPE_LABELS: Record<BuyerUser["buyerType"], string> = {
+  "End user": "Business owner",
+  Investor: "Investor",
+  Corporate: "Corporate",
 }
