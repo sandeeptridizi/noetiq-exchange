@@ -388,10 +388,11 @@ export interface CmsPage {
   slug: string
   body: string
   status: ContentStatus
+  seoTitle: string
+  seoDescription: string
   updatedAt: string
   updatedBy: string
 }
-
 export interface ContactMessage {
   id: string
   name: string

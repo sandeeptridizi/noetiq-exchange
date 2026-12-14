@@ -12,8 +12,7 @@
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx src/scripts/seed.ts",
     "db:seed:demo": "tsx src/scripts/seed-demo.ts",
-    "db:seed:admin": "tsx src/scripts/seed-admin.ts",
-    "listing:review": "tsx src/scripts/review-listing.ts"
+    "db:seed:admin": "tsx src/scripts/seed-admin.ts",    "listing:review": "tsx src/scripts/review-listing.ts"
   },
   "keywords": [],
   "author": "",

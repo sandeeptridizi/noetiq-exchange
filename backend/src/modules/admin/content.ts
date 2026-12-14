@@ -5,6 +5,7 @@ import { iso, slugify } from "../../lib/format.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { adminOf, requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
+import type { StaffType } from "./profile.js";
 import { audit, staffNames } from "./shared.js";
 
 /** Blog, CMS pages and contact-form messages. */
@@ -183,6 +184,8 @@ interface PageRow {
   slug: string;
   content: string;
   status: "draft" | "published" | "archived";
+  metaTitle: string | null;
+  metaDescription: string | null;
   updatedAt: Date;
   updatedById: string | null;
 }
@@ -193,9 +196,17 @@ const toPage = (p: PageRow, names: Map<string, string>) => ({
   slug: p.slug,
   body: p.content,
   status: p.status,
+  seoTitle: p.metaTitle ?? "",
+  seoDescription: p.metaDescription ?? "",
   updatedAt: iso(p.updatedAt)!,
   updatedBy: p.updatedById ? (names.get(p.updatedById) ?? "Staff") : "System",
 });
+
+async function pageById(id: string) {
+  const row = await db.orm.public.CmsPage.where({ id }).first();
+  if (!row) throw notFound("Page");
+  return toPage(row, await staffNames());
+}
 
 // Pages are served from the site root, so they cannot take a path the website already uses.
 const RESERVED_SLUGS = ["blog", "compare", "dashboard", "login", "property", "register", "search"];
@@ -205,6 +216,20 @@ const pageInput = z.object({
   slug: slug.refine((v) => !RESERVED_SLUGS.includes(v), "The website already uses this address. Choose another."),
   body: z.string().trim().min(1, "Write the page content.").max(200_000),
   status: contentStatus.default("draft"),
+  seoTitle: z.string().trim().max(200).default(""),
+  seoDescription: z.string().trim().max(500).default(""),
+});
+type PageInput = z.output<typeof pageInput>;
+
+const pageFields = (body: PageInput, me: { type: StaffType; id: string }) => ({
+  title: body.title,
+  slug: body.slug,
+  content: body.body,
+  status: body.status,
+  metaTitle: body.seoTitle || null,
+  metaDescription: body.seoDescription || null,
+  updatedByType: me.type,
+  updatedById: me.id,
 });
 
 async function assertPageSlug(value: string, exceptId?: string) {
@@ -220,16 +245,8 @@ contentRouter.get("/pages", can, async (_req, res) => {
 contentRouter.post("/pages", can, async (req, res) => {
   const body = parse(pageInput, req.body);
   await assertPageSlug(body.slug);
-  const me = adminOf(req);
-  const page = await db.orm.public.CmsPage.create({
-    title: body.title,
-    slug: body.slug,
-    content: body.body,
-    status: body.status,
-    updatedByType: me.type,
-    updatedById: me.id,
-  });
-  await audit(req, "content", "Created page", page.slug);
+  const page = await db.orm.public.CmsPage.create(pageFields(body, adminOf(req)));
+  await audit(req, "content", body.status === "published" ? "Published page" : "Created page", page.slug);
   res.status(201).json(toPage(page, await staffNames()));
 });
 
@@ -237,18 +254,28 @@ contentRouter.put("/pages/:id", can, async (req, res) => {
   const id = idParam(req.params.id, "Page");
   const body = parse(pageInput, req.body);
   await assertPageSlug(body.slug, id);
-  const me = adminOf(req);
-  const page = await db.orm.public.CmsPage.where({ id }).update({
-    title: body.title,
-    slug: body.slug,
-    content: body.body,
-    status: body.status,
-    updatedByType: me.type,
-    updatedById: me.id,
-  });
+  const page = await db.orm.public.CmsPage.where({ id }).update(pageFields(body, adminOf(req)));
   if (!page) throw notFound("Page");
   await audit(req, "content", "Saved page", page.slug);
   res.json(toPage(page, await staffNames()));
+});
+
+contentRouter.patch("/pages/:id", can, async (req, res) => {
+  const id = idParam(req.params.id, "Page");
+  const body = parse(z.object({ status: contentStatus }), req.body);
+  const me = adminOf(req);
+  const page = await db.orm.public.CmsPage.where({ id }).update({ status: body.status, updatedByType: me.type, updatedById: me.id });
+  if (!page) throw notFound("Page");
+  await audit(req, "content", `Page → ${body.status}`, page.slug);
+  res.json(await pageById(id));
+});
+
+contentRouter.delete("/pages/:id", can, async (req, res) => {
+  const id = idParam(req.params.id, "Page");
+  const page = await db.orm.public.CmsPage.where({ id }).delete();
+  if (!page) throw notFound("Page");
+  await audit(req, "content", "Deleted page", page.slug);
+  res.status(204).end();
 });
 
 /* ---------------- Contact messages ---------------- */

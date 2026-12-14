@@ -8,6 +8,7 @@ import {
   TbBuildings,
   TbCreditCard,
   TbExternalLink,
+  TbFileCertificate,
   TbFileText,
   TbLayoutDashboard,
   TbLock,
@@ -90,6 +91,7 @@ function useNav(s: AdminState): { heading: string; items: NavItem[] }[] {
       heading: "Website",
       items: [
         { to: "/content", label: "Content & blog", icon: TbFileText, perm: "content", count: n(newMessages) },
+        { to: "/pages", label: "Policy & legal pages", icon: TbFileCertificate, perm: "content" },
         { to: "/notifications", label: "Notifications", icon: TbBellRinging, perm: "notifications" },
       ],
     },

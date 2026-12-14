@@ -1,23 +1,37 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import type { IconType } from "react-icons"
 import {
+  TbAlertTriangle,
   TbArchive,
+  TbBold,
+  TbCircleCheck,
   TbExternalLink,
   TbEye,
+  TbFileText,
+  TbH2,
+  TbH3,
   TbInbox,
+  TbLink,
+  TbList,
+  TbListDetails,
+  TbListNumbers,
   TbMail,
   TbPencil,
   TbPhone,
   TbPlus,
+  TbQuote,
   TbSend,
+  TbShieldCheck,
+  TbTable,
   TbTrash,
   TbUpload,
 } from "react-icons/tb"
-import { useSearchParams } from "react-router"
+import { Navigate, useSearchParams } from "react-router"
 
 import { ActionMenu } from "@/components/action-menu"
 import { ContentBadge, MessageBadge } from "@/components/badges"
 import { Modal } from "@/components/modal"
-import { btn, Card, EmptyState, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, Table, TableEmpty, Tabs, Toolbar } from "@/components/shared"
+import { btn, Card, CardHeader, EmptyState, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, Table, TableEmpty, Tabs, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { formatDate, formatDateTime, formatNumber, formatPhone, MESSAGE_STATUS_LABELS, MESSAGE_TYPE_LABELS, slugify, timeAgo } from "@/lib/format"
 import { SITE_URL } from "@/lib/http"
@@ -25,30 +39,55 @@ import { admin, currentAdmin, uid, useAdmin } from "@/lib/store"
 import type { BlogPost, CmsPage, ContactMessageStatus, ContentStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type Tab = "blog" | "pages" | "inbox"
+type Tab = "blog" | "inbox"
 
-export function ContentPage() {
+/** Privacy, terms and every other static website page, stored in the database and edited here. */
+export function WebsitePagesPage() {
   const s = useAdmin()
-  const [params, setParams] = useSearchParams()
-  const wanted = params.get("tab")
-  const tab: Tab = wanted === "pages" || wanted === "inbox" ? wanted : "blog"
-  const setTab = (next: Tab) => setParams(next === "blog" ? {} : { tab: next }, { replace: true })
-  const [post, setPost] = useState<BlogPost | null>(null)
   const [page, setPage] = useState<CmsPage | null>(null)
-
-  useEffect(() => {
-    void admin.refreshMessages()
-  }, [])
-
   const blankPage = (): CmsPage => ({
     id: uid("page"),
     title: "",
     slug: "",
     body: "",
     status: "draft",
+    seoTitle: "",
+    seoDescription: "",
     updatedAt: new Date().toISOString(),
     updatedBy: currentAdmin(s)?.name ?? "",
   })
+  return (
+    <>
+      <PageHeader
+        title="Policy & legal pages"
+        description="Privacy policy, terms, refund policy and other website pages. What you save here is what the website shows."
+        actions={
+          <button type="button" className={btn.primary} onClick={() => setPage(blankPage())}>
+            <TbPlus />
+            New page
+          </button>
+        }
+      />
+      <Pages onEdit={setPage} />
+      {page && <PageModal value={page} onClose={() => setPage(null)} />}
+    </>
+  )
+}
+
+export function ContentPage() {
+  const s = useAdmin()
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get("tab")
+  const tab: Tab = wanted === "inbox" ? wanted : "blog"
+  const setTab = (next: Tab) => setParams(next === "blog" ? {} : { tab: next }, { replace: true })
+  const [post, setPost] = useState<BlogPost | null>(null)
+
+  useEffect(() => {
+    void admin.refreshMessages()
+  }, [])
+
+  // Pages moved to their own screen; old links still land there.
+  if (wanted === "pages") return <Navigate to="/pages" replace />
 
   const blank = (): BlogPost => ({
     id: uid("post"),
@@ -71,20 +110,13 @@ export function ContentPage() {
     <>
       <PageHeader
         title="Content & blog"
-        description="Blog articles, static website pages and messages from the contact form."
+        description="Blog articles and messages from the contact form. Policy and legal pages have their own screen."
         actions={
-          tab === "blog" ? (
+          tab === "blog" && (
             <button type="button" className={btn.primary} onClick={() => setPost(blank())}>
               <TbPlus />
               New article
             </button>
-          ) : (
-            tab === "pages" && (
-              <button type="button" className={btn.primary} onClick={() => setPage(blankPage())}>
-                <TbPlus />
-                New page
-              </button>
-            )
           )
         }
       />
@@ -94,15 +126,12 @@ export function ContentPage() {
         onChange={setTab}
         items={[
           { value: "blog", label: "Blog", count: s.posts.length },
-          { value: "pages", label: "Website pages", count: s.pages.length },
           { value: "inbox", label: "Contact inbox", count: s.messages.filter((m) => m.status === "new").length },
         ]}
       />
       {tab === "blog" && <Blog onEdit={setPost} />}
-      {tab === "pages" && <Pages onEdit={setPage} />}
       {tab === "inbox" && <Inbox />}
       {post && <PostModal value={post} onClose={() => setPost(null)} />}
-      {page && <PageModal value={page} onClose={() => setPage(null)} />}
     </>
   )
 }
@@ -195,46 +224,153 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
   )
 }
 
+/** Same rule as the website: these pages share the legal layout and sit in the footer's bottom bar. */
+const isLegalPage = (slug: string) => /terms|privacy|disclaimer|policy|refund|cookie/.test(slug)
+
+/** Addresses the website links to directly, so changing them breaks a link. */
+const LINKED_SLUGS: Record<string, string> = {
+  terms: "Linked from the sign-up form",
+  privacy: "Linked from the sign-up form",
+  contact: "Intro text of the contact page",
+}
+
 function Pages({ onEdit }: { onEdit: (p: CmsPage) => void }) {
   const s = useAdmin()
+  const [deleting, setDeleting] = useState<CmsPage | null>(null)
+  const legal = s.pages.filter((p) => isLegalPage(p.slug))
+  const other = s.pages.filter((p) => !isLegalPage(p.slug))
+
+  return (
+    <div className="space-y-4">
+      <PageGroup
+        title="Legal & policies"
+        description="Privacy, terms and other policies. Published pages appear in the website footer and in each other's sidebar."
+        icon={TbShieldCheck}
+        rows={legal}
+        onEdit={onEdit}
+        onDelete={setDeleting}
+      />
+      <PageGroup title="Company & other pages" description="About, careers and any other page. Published pages appear under “Company” in the footer." icon={TbFileText} rows={other} onEdit={onEdit} onDelete={setDeleting} />
+
+      {deleting && (
+        <Modal
+          open
+          onClose={() => setDeleting(null)}
+          title={`Delete “${deleting.title}”?`}
+          description={`noetiq.exchange/${deleting.slug} will stop working. This cannot be undone.`}
+          footer={
+            <>
+              <button type="button" className={btn.outline} onClick={() => setDeleting(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={btn.danger}
+                onClick={() => {
+                  const target = deleting
+                  setDeleting(null)
+                  void admin.deletePage(target.id).then((ok) => ok && toast.add({ title: "Page deleted", type: "info", timeout: 1800 }))
+                }}
+              >
+                <TbTrash />
+                Delete page
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-muted-foreground">
+            To take it off the website but keep the text, <strong className="text-foreground">unpublish</strong> or <strong className="text-foreground">archive</strong> it instead.
+          </p>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function PageGroup({
+  title,
+  description,
+  icon: Icon,
+  rows,
+  onEdit,
+  onDelete,
+}: {
+  title: string
+  description: string
+  icon: IconType
+  rows: CmsPage[]
+  onEdit: (p: CmsPage) => void
+  onDelete: (p: CmsPage) => void
+}) {
   return (
     <Card>
+      <CardHeader title={title} description={description} />
       <Table
         head={
           <>
             <th>Page</th>
-            <th>URL</th>
             <th>Status</th>
+            <th>Search listing</th>
             <th>Last edited</th>
-            <th className="w-44" />
+            <th className="w-36" />
           </>
         }
       >
-        {s.pages.map((p) => (
-          <tr key={p.id}>
-            <td className="font-semibold">{p.title}</td>
-            <td className="font-mono text-xs text-muted-foreground">/{p.slug}</td>
+        {rows.map((p) => (
+          <tr key={p.id} className="cursor-pointer hover:bg-muted/40" onClick={() => onEdit(p)}>
+            <td className="min-w-64">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <Icon className="size-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{p.title}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    /{p.slug}
+                    {LINKED_SLUGS[p.slug] && <span className="ml-2 font-sans text-[0.7rem] text-info">· {LINKED_SLUGS[p.slug]}</span>}
+                  </p>
+                </div>
+              </div>
+            </td>
             <td>
               <ContentBadge status={p.status} />
             </td>
-            <td className="text-xs text-muted-foreground">
+            <td className="text-xs whitespace-nowrap">
+              {p.seoDescription ? (
+                <span className="inline-flex items-center gap-1 text-success">
+                  <TbCircleCheck className="size-3.5" /> Ready
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-warning">
+                  <TbAlertTriangle className="size-3.5" /> No description
+                </span>
+              )}
+            </td>
+            <td className="text-xs whitespace-nowrap text-muted-foreground">
               {timeAgo(p.updatedAt)} by {p.updatedBy}
             </td>
-            <td className="whitespace-nowrap">
-              <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => onEdit(p)}>
-                <TbPencil />
-                Edit
-              </button>
-              {p.status === "published" && (
-                <a href={`${SITE_URL}/${p.slug}`} target="_blank" rel="noreferrer" className={cn(btn.ghost, btn.sm)}>
-                  <TbExternalLink />
-                  View
-                </a>
-              )}
+            <td className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-end gap-1">
+                <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => onEdit(p)}>
+                  <TbPencil />
+                  Edit
+                </button>
+                <ActionMenu
+                  actions={[
+                    p.status === "published"
+                      ? { label: "Unpublish", icon: TbArchive, onSelect: () => void admin.setPageStatus(p.id, "draft") }
+                      : { label: "Publish", icon: TbUpload, onSelect: () => void admin.setPageStatus(p.id, "published") },
+                    ...(p.status !== "archived" ? [{ label: "Archive", icon: TbArchive, onSelect: () => void admin.setPageStatus(p.id, "archived") }] : []),
+                    ...(p.status === "published" ? [{ label: "View on site", icon: TbExternalLink, onSelect: () => window.open(`${SITE_URL}/${p.slug}`, "_blank") }] : []),
+                    "separator" as const,
+                    { label: "Delete", icon: TbTrash, danger: true, onSelect: () => onDelete(p) },
+                  ]}
+                />
+              </div>
             </td>
           </tr>
         ))}
-        {s.pages.length === 0 && <TableEmpty cols={5} />}
+        {rows.length === 0 && <TableEmpty cols={5} />}
       </Table>
     </Card>
   )
@@ -457,48 +593,210 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
   )
 }
 
+/** The `## ` headings, as the website's "On this page" list shows them. */
+function outlineOf(markdown: string) {
+  const out: string[] = []
+  let fenced = false
+  for (const line of markdown.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    const match = !fenced && /^#{1,2}\s+(.+?)\s*#*\s*$/.exec(line)
+    if (match) out.push(match[1].replace(/[*_`]/g, ""))
+  }
+  return out
+}
+
+/** Editor toolbar: what goes before and after the selection, and whether it prefixes whole lines. */
+const TOOLS: { label: string; icon: IconType; format: [before: string, after: string, perLine: boolean] }[] = [
+  { label: "Section heading", icon: TbH2, format: ["## ", "", true] },
+  { label: "Sub-heading", icon: TbH3, format: ["### ", "", true] },
+  { label: "Bold", icon: TbBold, format: ["**", "**", false] },
+  { label: "Bulleted list", icon: TbList, format: ["- ", "", true] },
+  { label: "Numbered list", icon: TbListNumbers, format: ["1. ", "", true] },
+  { label: "Link", icon: TbLink, format: ["[", "](/privacy)", false] },
+  { label: "Summary box", icon: TbQuote, format: ["> ", "", true] },
+  { label: "Table", icon: TbTable, format: ["\n| Column | Column |\n| --- | --- |\n| Value | Value |\n", "", false] },
+]
+
 function PageModal({ value, onClose }: { value: CmsPage; onClose: () => void }) {
   const s = useAdmin()
   const [f, setF] = useState(value)
+  const editor = useRef<HTMLTextAreaElement>(null)
   const isNew = !s.pages.some((p) => p.id === value.id)
+  const slugTaken = s.pages.some((p) => p.slug === f.slug && p.id !== f.id)
+  const slugMoved = !isNew && value.status === "published" && f.slug !== value.slug
+  const valid = f.title.trim().length >= 2 && f.slug && !slugTaken && f.body.trim()
+  const outline = outlineOf(f.body)
+  const words = f.body.split(/\s+/).filter(Boolean).length
+  const legal = isLegalPage(f.slug)
+
   const save = (status: ContentStatus) => {
     void admin.savePage({ ...f, status }).then((saved) => {
       if (!saved) return
-      toast.add({ title: status === "published" ? "Page published" : "Draft saved", type: "success", timeout: 1800 })
+      toast.add({ title: status === "published" ? (value.status === "published" ? "Page updated" : "Page published") : "Draft saved", type: "success", timeout: 1800 })
       onClose()
     })
   }
+
+  /** Wraps the selection, or prefixes each selected line, keeping the cursor in place. */
+  const format = (before: string, after = "", perLine = false) => {
+    const el = editor.current
+    if (!el) return
+    const { selectionStart: start, selectionEnd: end, value: text } = el
+    const selected = text.slice(start, end)
+    let insert: string
+    let from = start
+    if (perLine) {
+      // Whole lines: the prefix goes at the start of each one.
+      from = text.lastIndexOf("\n", start - 1) + 1
+      const lines = text.slice(from, end).split("\n")
+      insert = lines.map((l, i) => before.replace("1.", `${i + 1}.`) + l.replace(/^(#{1,6}\s|[-*]\s|\d+\.\s|>\s)/, "")).join("\n")
+    } else if (before.startsWith("\n")) {
+      // A block snippet (the table) goes in as it is, after the selection.
+      from = end
+      insert = before
+    } else {
+      insert = before + (selected || "text") + after
+    }
+    const next = text.slice(0, from) + insert + text.slice(end)
+    setF({ ...f, body: next })
+    requestAnimationFrame(() => {
+      el.focus()
+      if (perLine) el.setSelectionRange(from + insert.length, from + insert.length)
+      else el.setSelectionRange(from + before.length, from + insert.length - after.length)
+    })
+  }
+
   return (
     <Modal
       open
       onClose={onClose}
       title={isNew ? "New page" : `Edit “${value.title}”`}
-      description={`noetiq.exchange/${f.slug || "…"}`}
-      className="sm:max-w-3xl"
+      description={
+        <span className="inline-flex items-center gap-2">
+          noetiq.exchange/{f.slug || "…"} <ContentBadge status={value.status} />
+        </span>
+      }
+      className="sm:max-w-6xl"
       footer={
         <>
-          <button type="button" className={btn.outline} onClick={() => save("draft")}>
-            Save draft
+          <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
+            {formatNumber(words)} words · {Math.max(1, Math.round(words / 200))} min read
+          </span>
+          <button type="button" className={btn.outline} onClick={onClose}>
+            Cancel
           </button>
-          <button type="button" className={btn.primary} onClick={() => save("published")}>
+          <button type="button" className={btn.outline} disabled={!valid} onClick={() => save("draft")}>
+            {value.status === "published" ? "Unpublish & save" : "Save draft"}
+          </button>
+          <button type="button" className={btn.primary} disabled={!valid} onClick={() => save("published")}>
             <TbUpload />
-            Publish
+            {value.status === "published" ? "Update" : "Publish"}
           </button>
         </>
       }
     >
-      <div className="space-y-4">
-        <Field label="Page title" htmlFor="pg-title">
-          <input id="pg-title" className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value, slug: isNew ? slugify(e.target.value) : f.slug })} />
-        </Field>
-        {isNew && (
-          <Field label="URL slug" htmlFor="pg-slug" hint="Use about, terms, privacy or listing-policy for the site's standard links.">
-            <input id="pg-slug" className="field font-mono text-xs" value={f.slug} onChange={(e) => setF({ ...f, slug: slugify(e.target.value) })} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="min-w-0 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
+            <Field label="Page title" htmlFor="pg-title" required>
+              <input id="pg-title" className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value, slug: isNew ? slugify(e.target.value) : f.slug })} />
+            </Field>
+            <Field
+              label="URL slug"
+              htmlFor="pg-slug"
+              required
+              error={slugTaken ? "Another page uses this slug" : undefined}
+              hint={slugMoved ? <span className="text-warning">The old address will stop working.</span> : LINKED_SLUGS[f.slug]}
+            >
+              <input id="pg-slug" className="field font-mono text-xs" value={f.slug} onChange={(e) => setF({ ...f, slug: slugify(e.target.value) })} />
+            </Field>
+          </div>
+
+          <Field label="Content (Markdown)" htmlFor="pg-body" required>
+            <div className="overflow-hidden rounded-lg border bg-card focus-within:ring-3 focus-within:ring-ring/30">
+              <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-1.5 py-1">
+                {TOOLS.map((t) => (
+                  <button key={t.label} type="button" title={t.label} aria-label={t.label} onClick={() => format(...t.format)} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground">
+                    <t.icon className="size-4" />
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="pg-body"
+                ref={editor}
+                rows={22}
+                spellCheck
+                className="block w-full resize-y bg-transparent px-3 py-2.5 font-mono text-xs leading-relaxed outline-none"
+                value={f.body}
+                onChange={(e) => setF({ ...f, body: e.target.value })}
+              />
+            </div>
           </Field>
-        )}
-        <Field label="Content (Markdown)" htmlFor="pg-body">
-          <textarea id="pg-body" rows={16} className="field h-auto py-2 font-mono text-xs leading-relaxed" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
-        </Field>
+
+          <div className="rounded-lg border p-4">
+            <p className="mb-3 text-sm font-semibold">Search engine listing</p>
+            <div className="grid gap-3">
+              <Field label="SEO title" htmlFor="pg-seot" hint={<Counter value={f.seoTitle || f.title} max={60} />}>
+                <input id="pg-seot" className="field" value={f.seoTitle} placeholder={f.title} onChange={(e) => setF({ ...f, seoTitle: e.target.value })} />
+              </Field>
+              <Field label="Summary & meta description" htmlFor="pg-seod" hint={<Counter value={f.seoDescription} max={160} />}>
+                <textarea
+                  id="pg-seod"
+                  rows={2}
+                  className="field h-auto py-2"
+                  value={f.seoDescription}
+                  placeholder="One or two sentences. Shown under the page title on the website and in Google results."
+                  onChange={(e) => setF({ ...f, seoDescription: e.target.value })}
+                />
+              </Field>
+              <div className="rounded-md bg-muted/50 p-3">
+                <p className="truncate text-xs text-success">noetiq.exchange › {f.slug || "…"}</p>
+                <p className="truncate text-base font-medium text-info">{f.seoTitle || f.title || "Page title"}</p>
+                <p className="line-clamp-2 text-xs text-muted-foreground">{f.seoDescription || "Meta description shown in Google results."}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside className="space-y-4">
+          <div className="rounded-lg border p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <TbListDetails className="size-4 text-muted-foreground" /> On this page
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Built from the ## section headings.</p>
+            {outline.length ? (
+              <ol className="mt-3 space-y-1.5 border-l pl-3 text-xs">
+                {outline.map((h, i) => (
+                  <li key={`${h}-${i}`} className="line-clamp-2">
+                    {h}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">No sections yet. Start a line with “## ” to add one.</p>
+            )}
+          </div>
+
+          <div className="rounded-lg border p-4 text-xs leading-relaxed text-muted-foreground">
+            <p className="mb-2 text-sm font-semibold text-foreground">How it looks on the site</p>
+            <ul className="space-y-2">
+              <li>
+                <code className="rounded bg-muted px-1 text-foreground">## 3. Sharing</code> shows a numbered section badge.
+              </li>
+              <li>
+                <code className="rounded bg-muted px-1 text-foreground">&gt; In short…</code> becomes a highlighted summary box.
+              </li>
+              <li>Tables, lists and links are styled for reading. Raw HTML is not shown.</li>
+              <li>{legal ? "This is a legal page: it gets the legal layout, a contents sidebar and links to the other policies." : "Slugs containing privacy, terms, policy, refund, cookie or disclaimer get the legal layout."}</li>
+            </ul>
+          </div>
+
+          {!isNew && (
+            <p className="px-1 text-xs text-muted-foreground">
+              Last edited {formatDateTime(value.updatedAt)} by {value.updatedBy}.
+            </p>
+          )}
+        </aside>
       </div>
     </Modal>
   )

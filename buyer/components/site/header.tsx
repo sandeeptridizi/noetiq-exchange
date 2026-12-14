@@ -71,7 +71,7 @@ export function SiteHeader() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 transition-all duration-300",
+        "sticky top-0 z-40 transition-all duration-300 print:hidden",
         overHero
           ? "border-transparent bg-transparent"
           : "border-b bg-background/90 shadow-xs backdrop-blur-md",

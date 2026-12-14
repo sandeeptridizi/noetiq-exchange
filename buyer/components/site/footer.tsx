@@ -6,6 +6,7 @@ import { TbMail, TbMapPin, TbPhone } from "react-icons/tb"
 import { Logo } from "@/components/brand/logo"
 import { CATEGORY_LABELS } from "@/lib/format"
 import { useMeta } from "@/lib/meta"
+import { isLegalPage, sortLegal } from "@/lib/pages"
 import type { Category } from "@/lib/types"
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
@@ -15,11 +16,11 @@ export function SiteFooter() {
   const meta = useMeta()
   const cities = [...meta.cities].sort((a, b) => b.listings - a.listings).slice(0, 6)
   // Legal pages sit in the bottom bar, the rest under "Company". "contact" is the contact form's intro.
-  const legal = meta.pages.filter((p) => /terms|privacy|disclaimer|policy|refund|cookie/.test(p.slug))
+  const legal = sortLegal(meta.pages.filter((p) => isLegalPage(p.slug)))
   const company = meta.pages.filter((p) => !legal.includes(p) && p.slug !== "contact")
 
   return (
-    <footer className="mt-24 bg-navy text-navy-foreground">
+    <footer className="mt-24 bg-navy text-navy-foreground print:hidden">
       <div className="container-page grid grid-cols-1 gap-10 py-14 md:grid-cols-2 lg:grid-cols-6">
         <div className="lg:col-span-2">
           <Logo inverted />

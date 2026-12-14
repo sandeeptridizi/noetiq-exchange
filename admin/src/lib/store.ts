@@ -759,6 +759,18 @@ export const admin = {
   savePage(p: CmsPage) {
     return save("pages", "/admin/pages", p)
   },
+  async setPageStatus(id: string, status: ContentStatus) {
+    const row = await attempt(() =>
+      api<CmsPage>("PATCH", `/admin/pages/${id}`, { status })
+    )
+    if (row) put("pages", row)
+    return Boolean(row)
+  },
+  async deletePage(id: string) {
+    const ok = await attempt(() => api("DELETE", `/admin/pages/${id}`))
+    if (ok !== null) drop("pages", id)
+    return ok !== null
+  },
   async setMessageStatus(id: string, status: ContactMessageStatus) {
     const row = await attempt(() =>
       api<ContactMessage>("PATCH", `/admin/messages/${id}`, { status })

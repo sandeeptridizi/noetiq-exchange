@@ -9,7 +9,7 @@ import { AdsPage } from "@/pages/ads"
 import { LoginPage } from "@/pages/auth"
 import { BuyersPage } from "@/pages/buyers"
 import { CategoriesPage, LocationsPage } from "@/pages/catalog"
-import { ContentPage } from "@/pages/content"
+import { ContentPage, WebsitePagesPage } from "@/pages/content"
 import { DashboardPage } from "@/pages/dashboard"
 import { LeadsPage } from "@/pages/leads"
 import { ListingsPage } from "@/pages/listings"
@@ -57,6 +57,7 @@ export const routes: RouteObject[] = [
       { path: "/payments", element: guard("billing", <PaymentsPage />) },
       { path: "/ads", element: guard("ads", <AdsPage />) },
       { path: "/content", element: guard("content", <ContentPage />) },
+      { path: "/pages", element: guard("content", <WebsitePagesPage />) },
       { path: "/notifications", element: guard("notifications", <NotificationsPage />) },
       { path: "/settings", element: guard("settings", <SettingsPage />) },
       { path: "*", element: <NotFound /> },
