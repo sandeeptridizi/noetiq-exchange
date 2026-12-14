@@ -36,6 +36,7 @@ import { Avatar, btn, EmptyState } from "@/components/shared"
 import { useTheme } from "@/components/theme-provider"
 import { toast } from "@/components/ui/toast"
 import { timeAgo, refOf } from "@/lib/format"
+import { SITE_URL } from "@/lib/http"
 import { admin, currentAdmin, permissionsOf, useAdmin, type AdminState } from "@/lib/store"
 import type { Permission } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -243,7 +244,7 @@ function AccountMenu({ s }: { s: AdminState }) {
             </p>
           </div>
           <div className="my-1 h-px bg-border" />
-          <a href="http://localhost:3000" target="_blank" rel="noreferrer" className={item}>
+          <a href={SITE_URL} target="_blank" rel="noreferrer" className={item}>
             <TbExternalLink />
             View public website
           </a>

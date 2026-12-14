@@ -6,12 +6,14 @@ import { notifyBuyer } from "../../lib/notify.js";
 import { email, idParam, parse, phone } from "../../lib/validate.js";
 import { optionalBuyer } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
+import { publicContentRouter } from "./content.js";
 import { submitEnquiry } from "./enquiries.js";
 import { filterSchema } from "./filters.js";
 import { bumpCounter, bumpDailyStat, listingById, listingsByIds, searchListings, similarListings } from "./listings.js";
 
 /** Mounted at /api/public: everything the buyer website shows without logging in. */
 export const publicRouter = Router();
+publicRouter.use(publicContentRouter);
 
 const limiter = (limit: number, windowMs = 15 * 60_000) =>
   rateLimit({
@@ -34,7 +36,7 @@ const STAGE_LABELS = {
 publicRouter.get("/meta", async (_req, res) => {
   const open = () =>
     db.orm.public.Property.where({ status: "published", availability: "available" }).where((p) => p.deletedAt.isNull());
-  const [categories, cities, byCategory, byCity, projects] = await Promise.all([
+  const [categories, cities, byCategory, byCity, projects, pages] = await Promise.all([
     db.orm.public.PropertyCategory.where({ isActive: true }).orderBy((c) => c.sortOrder.asc()).all(),
     db.orm.public.City.where({ isActive: true })
       .orderBy((c) => c.sortOrder.asc())
@@ -51,9 +53,11 @@ publicRouter.get("/meta", async (_req, res) => {
       .orderBy([(p) => p.viewCount.desc(), (p) => p.createdAt.desc()])
       .limit(12)
       .all(),
+    db.orm.public.CmsPage.where({ status: "published" }).select("slug", "title").orderBy((p) => p.title.asc()).all(),
   ]);
 
   res.json({
+    pages,
     categories: categories.map((c) => ({
       slug: c.slug,
       name: c.name,

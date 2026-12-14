@@ -44,6 +44,7 @@ import {
   pricePerSqft,
   TRANSACTION_LABELS,
 } from "@/lib/format"
+import { SITE_URL } from "@/lib/api"
 import { compressImage } from "@/lib/image"
 import { listingChecks, listingScore, scoreTone } from "@/lib/listing-score"
 import { activeListingCount, ApiError, currentPlan, seller, useSeller } from "@/lib/store"
@@ -1191,7 +1192,7 @@ function ReviewStep({
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" />
           <span className="text-muted-foreground">
             I confirm I'm authorised to list this property and the details are accurate. I agree to the{" "}
-            <a href="#" className="font-semibold text-foreground hover:underline">
+            <a href={`${SITE_URL}/listing-policy`} target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:underline">
               Listing Policy
             </a>
             .

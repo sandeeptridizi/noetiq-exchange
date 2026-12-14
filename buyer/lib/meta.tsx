@@ -4,7 +4,7 @@ import { createContext, useContext } from "react"
 
 import type { Meta } from "./types"
 
-const MetaContext = createContext<Meta>({ categories: [], cities: [], projects: [] })
+const MetaContext = createContext<Meta>({ categories: [], cities: [], projects: [], pages: [] })
 
 /** Cities, categories and projects, fetched once in the root layout. */
 export function MetaProvider({ value, children }: { value: Meta; children: React.ReactNode }) {

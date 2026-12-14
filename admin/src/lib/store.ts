@@ -752,6 +752,10 @@ export const admin = {
     if (ok !== null) drop("posts", id)
     return ok !== null
   },
+  /** The inbox fills from the public site, so it is re-read when the screen opens. */
+  refreshMessages() {
+    return load(["messages"])
+  },
   savePage(p: CmsPage) {
     return save("pages", "/admin/pages", p)
   },

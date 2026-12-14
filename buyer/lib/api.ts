@@ -6,8 +6,12 @@
 import { api, ApiError, assetUrl } from "./http"
 import type {
   AppNotification,
+  BlogList,
+  BlogPost,
   BuyerUser,
   Category,
+  CmsPage,
+  ContactInput,
   Enquiry,
   Furnishing,
   Meta,
@@ -200,12 +204,65 @@ export function recordView(id: string) {
   return api("POST", `/public/properties/${id}/view`).catch(() => {})
 }
 
-export const EMPTY_META: Meta = { categories: [], cities: [], projects: [] }
+export const EMPTY_META: Meta = { categories: [], cities: [], projects: [], pages: [] }
 
 /** GET /public/meta */
 export async function getMeta(): Promise<Meta> {
   const meta = await api<Meta>("GET", "/public/meta", undefined, { revalidate: 60 })
-  return { ...meta, projects: meta.projects.map((p) => ({ ...p, image: p.image && assetUrl(p.image) })) }
+  return {
+    ...meta,
+    // A cached or not-yet-updated API response may not carry the pages.
+    pages: meta.pages ?? [],
+    projects: meta.projects.map((p) => ({ ...p, image: p.image && assetUrl(p.image) })),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Blog, content pages and the contact form
+// ---------------------------------------------------------------------------
+// Posts and pages are always fetched fresh: Next keeps serving a cached copy
+// when revalidation gets a 404, so unpublishing would never take effect.
+
+/** GET /public/posts */
+export async function getPosts(options: { category?: string; page?: number; pageSize?: number } = {}) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(options)) if (value) params.set(key, String(value))
+  const list = await api<BlogList>("GET", `/public/posts?${params}`)
+  return { ...list, items: list.items.map((p) => ({ ...p, cover: assetUrl(p.cover) })) }
+}
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** undefined when nothing published has this address. */
+async function bySlug<T>(path: string, slug: string): Promise<T | undefined> {
+  if (!SLUG.test(slug)) return undefined
+  try {
+    return await api<T>("GET", `${path}/${slug}`)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined
+    throw error
+  }
+}
+
+/** GET /public/posts/:slug */
+export async function getPost(slug: string) {
+  const post = await bySlug<BlogPost>("/public/posts", slug)
+  return post && { ...post, cover: assetUrl(post.cover) }
+}
+
+/** GET /public/pages/:slug */
+export function getPage(slug: string) {
+  return bySlug<CmsPage>("/public/pages", slug)
+}
+
+/** POST /public/posts/:slug/view */
+export function recordPostView(slug: string) {
+  return api("POST", `/public/posts/${slug}/view`).catch(() => {})
+}
+
+/** POST /public/contact */
+export function sendContactMessage(input: ContactInput) {
+  return api("POST", "/public/contact", input)
 }
 
 // ---------------------------------------------------------------------------

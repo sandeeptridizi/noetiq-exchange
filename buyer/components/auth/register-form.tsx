@@ -194,7 +194,15 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
         <div>
           <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
             <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" />
-            I agree to the Terms of use and Privacy policy, and consent to be contacted about properties I enquire on.
+            I agree to the{" "}
+            <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:underline">
+              Terms of use
+            </a>{" "}
+            and{" "}
+            <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:underline">
+              Privacy policy
+            </a>
+            , and consent to be contacted about properties I enquire on.
           </label>
           {errors.terms && <p className="mt-1 text-sm text-destructive">{errors.terms}</p>}
         </div>

@@ -12,11 +12,15 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
 
 export function SiteFooter() {
   // Cities with the most live listings first.
-  const cities = [...useMeta().cities].sort((a, b) => b.listings - a.listings).slice(0, 6)
+  const meta = useMeta()
+  const cities = [...meta.cities].sort((a, b) => b.listings - a.listings).slice(0, 6)
+  // Legal pages sit in the bottom bar, the rest under "Company". "contact" is the contact form's intro.
+  const legal = meta.pages.filter((p) => /terms|privacy|disclaimer|policy|refund|cookie/.test(p.slug))
+  const company = meta.pages.filter((p) => !legal.includes(p) && p.slug !== "contact")
 
   return (
     <footer className="mt-24 bg-navy text-navy-foreground">
-      <div className="container-page grid grid-cols-1 gap-10 py-14 md:grid-cols-2 lg:grid-cols-5">
+      <div className="container-page grid grid-cols-1 gap-10 py-14 md:grid-cols-2 lg:grid-cols-6">
         <div className="lg:col-span-2">
           <Logo inverted />
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/65">
@@ -61,14 +65,27 @@ export function SiteFooter() {
           <FooterLink href="/search?preLeased=1">Pre-leased investments</FooterLink>
           <FooterLink href="/register">Create a free account</FooterLink>
         </FooterCol>
+
+        <FooterCol title="Company">
+          {company.map((p) => (
+            <FooterLink key={p.slug} href={`/${p.slug}`}>
+              {p.title}
+            </FooterLink>
+          ))}
+          <FooterLink href="/blog">Blog</FooterLink>
+          <FooterLink href="/contact">Contact us</FooterLink>
+          <FooterLink href="/contact?type=advertise">Advertise with us</FooterLink>
+        </FooterCol>
       </div>
       <div className="border-t border-white/10">
         <div className="container-page flex flex-col gap-2 py-5 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} NOETIQ Exchange. All rights reserved.</p>
-          <div className="flex gap-5">
-            <span>Terms of use</span>
-            <span>Privacy policy</span>
-            <span>RERA disclaimer</span>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {legal.map((p) => (
+              <Link key={p.slug} href={`/${p.slug}`} className="hover:text-white">
+                {p.title}
+              </Link>
+            ))}
           </div>
         </div>
       </div>

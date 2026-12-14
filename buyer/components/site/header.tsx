@@ -259,6 +259,12 @@ export function SiteHeader() {
             <Link href="/compare" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
               Compare properties
             </Link>
+            <Link href="/blog" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
+              Blog
+            </Link>
+            <Link href="/contact" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
+              Contact us
+            </Link>
             <a href={SELLER_URL} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
               Post property <span className="ml-1 rounded-full bg-success px-2 py-0.5 text-[0.65rem] font-bold text-white">FREE</span>
             </a>

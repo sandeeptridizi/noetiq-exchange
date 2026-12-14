@@ -6,6 +6,9 @@
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "")
 if (!API_URL) throw new Error("VITE_API_URL is not set. Copy .env.example to .env.")
 
+/** The public website, where the terms and policy pages live. */
+export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "")
+
 /** Uploaded files are stored as "/uploads/…" paths on the API server. */
 export function assetUrl(url: string) {
   return url.startsWith("/uploads/") ? API_URL + url : url

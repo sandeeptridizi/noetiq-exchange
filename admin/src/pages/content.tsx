@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   TbArchive,
   TbExternalLink,
@@ -12,6 +12,7 @@ import {
   TbTrash,
   TbUpload,
 } from "react-icons/tb"
+import { useSearchParams } from "react-router"
 
 import { ActionMenu } from "@/components/action-menu"
 import { ContentBadge, MessageBadge } from "@/components/badges"
@@ -19,6 +20,7 @@ import { Modal } from "@/components/modal"
 import { btn, Card, EmptyState, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, Table, TableEmpty, Tabs, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { formatDate, formatDateTime, formatNumber, formatPhone, MESSAGE_STATUS_LABELS, MESSAGE_TYPE_LABELS, slugify, timeAgo } from "@/lib/format"
+import { SITE_URL } from "@/lib/http"
 import { admin, currentAdmin, uid, useAdmin } from "@/lib/store"
 import type { BlogPost, CmsPage, ContactMessageStatus, ContentStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -27,9 +29,26 @@ type Tab = "blog" | "pages" | "inbox"
 
 export function ContentPage() {
   const s = useAdmin()
-  const [tab, setTab] = useState<Tab>("blog")
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get("tab")
+  const tab: Tab = wanted === "pages" || wanted === "inbox" ? wanted : "blog"
+  const setTab = (next: Tab) => setParams(next === "blog" ? {} : { tab: next }, { replace: true })
   const [post, setPost] = useState<BlogPost | null>(null)
   const [page, setPage] = useState<CmsPage | null>(null)
+
+  useEffect(() => {
+    void admin.refreshMessages()
+  }, [])
+
+  const blankPage = (): CmsPage => ({
+    id: uid("page"),
+    title: "",
+    slug: "",
+    body: "",
+    status: "draft",
+    updatedAt: new Date().toISOString(),
+    updatedBy: currentAdmin(s)?.name ?? "",
+  })
 
   const blank = (): BlogPost => ({
     id: uid("post"),
@@ -54,11 +73,18 @@ export function ContentPage() {
         title="Content & blog"
         description="Blog articles, static website pages and messages from the contact form."
         actions={
-          tab === "blog" && (
+          tab === "blog" ? (
             <button type="button" className={btn.primary} onClick={() => setPost(blank())}>
               <TbPlus />
               New article
             </button>
+          ) : (
+            tab === "pages" && (
+              <button type="button" className={btn.primary} onClick={() => setPage(blankPage())}>
+                <TbPlus />
+                New page
+              </button>
+            )
           )
         }
       />
@@ -147,7 +173,7 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
                     ? { label: "Unpublish", icon: TbArchive, onSelect: () => admin.setPostStatus(p.id, "draft") }
                     : { label: "Publish", icon: TbUpload, onSelect: () => admin.setPostStatus(p.id, "published") },
                   ...(p.status !== "archived" ? [{ label: "Archive", icon: TbArchive, onSelect: () => admin.setPostStatus(p.id, "archived") }] : []),
-                  ...(p.status === "published" ? [{ label: "View on site", icon: TbExternalLink, onSelect: () => window.open(`http://localhost:3000/blog/${p.slug}`, "_blank") }] : []),
+                  ...(p.status === "published" ? [{ label: "View on site", icon: TbExternalLink, onSelect: () => window.open(`${SITE_URL}/blog/${p.slug}`, "_blank") }] : []),
                   "separator" as const,
                   {
                     label: "Delete",
@@ -180,7 +206,7 @@ function Pages({ onEdit }: { onEdit: (p: CmsPage) => void }) {
             <th>URL</th>
             <th>Status</th>
             <th>Last edited</th>
-            <th className="w-24" />
+            <th className="w-44" />
           </>
         }
       >
@@ -194,14 +220,21 @@ function Pages({ onEdit }: { onEdit: (p: CmsPage) => void }) {
             <td className="text-xs text-muted-foreground">
               {timeAgo(p.updatedAt)} by {p.updatedBy}
             </td>
-            <td>
+            <td className="whitespace-nowrap">
               <button type="button" className={cn(btn.ghost, btn.sm)} onClick={() => onEdit(p)}>
                 <TbPencil />
                 Edit
               </button>
+              {p.status === "published" && (
+                <a href={`${SITE_URL}/${p.slug}`} target="_blank" rel="noreferrer" className={cn(btn.ghost, btn.sm)}>
+                  <TbExternalLink />
+                  View
+                </a>
+              )}
             </td>
           </tr>
         ))}
+        {s.pages.length === 0 && <TableEmpty cols={5} />}
       </Table>
     </Card>
   )
@@ -235,7 +268,7 @@ function Inbox() {
                   <span className={cn("truncate text-sm", x.status === "new" ? "font-bold" : "font-medium")}>{x.name}</span>
                   <span className="shrink-0 text-[0.7rem] text-muted-foreground">{timeAgo(x.createdAt)}</span>
                 </div>
-                <p className="truncate text-sm">{x.subject}</p>
+                <p className="truncate text-sm">{x.subject || x.message}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">{MESSAGE_TYPE_LABELS[x.type]}</span>
                   <MessageBadge status={x.status} />
@@ -251,7 +284,7 @@ function Inbox() {
         <Card className="h-fit">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b px-6 py-5">
             <div>
-              <h2 className="text-lg font-bold">{m.subject}</h2>
+              <h2 className="text-lg font-bold break-words">{m.subject || "No subject"}</h2>
               <p className="text-sm text-muted-foreground">
                 {m.name} · {MESSAGE_TYPE_LABELS[m.type]} · {formatDateTime(m.createdAt)}
               </p>
@@ -265,16 +298,18 @@ function Inbox() {
             </select>
           </div>
           <div className="space-y-4 p-6">
-            <p className="leading-relaxed whitespace-pre-line">{m.message}</p>
+            <p className="leading-relaxed break-words whitespace-pre-line">{m.message}</p>
             <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <TbMail className="size-4" />
+              <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
+                <TbMail className="size-4 shrink-0" />
                 {m.email}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <TbPhone className="size-4" />
-                {formatPhone(m.phone)}
-              </span>
+              {m.phone && (
+                <span className="inline-flex items-center gap-1.5">
+                  <TbPhone className="size-4" />
+                  {formatPhone(m.phone)}
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap gap-2 border-t pt-4">
               <a
@@ -423,7 +458,9 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
 }
 
 function PageModal({ value, onClose }: { value: CmsPage; onClose: () => void }) {
+  const s = useAdmin()
   const [f, setF] = useState(value)
+  const isNew = !s.pages.some((p) => p.id === value.id)
   const save = (status: ContentStatus) => {
     void admin.savePage({ ...f, status }).then((saved) => {
       if (!saved) return
@@ -435,8 +472,8 @@ function PageModal({ value, onClose }: { value: CmsPage; onClose: () => void }) 
     <Modal
       open
       onClose={onClose}
-      title={`Edit “${value.title}”`}
-      description={`noetiq.exchange/${value.slug}`}
+      title={isNew ? "New page" : `Edit “${value.title}”`}
+      description={`noetiq.exchange/${f.slug || "…"}`}
       className="sm:max-w-3xl"
       footer={
         <>
@@ -452,8 +489,13 @@ function PageModal({ value, onClose }: { value: CmsPage; onClose: () => void }) 
     >
       <div className="space-y-4">
         <Field label="Page title" htmlFor="pg-title">
-          <input id="pg-title" className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          <input id="pg-title" className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value, slug: isNew ? slugify(e.target.value) : f.slug })} />
         </Field>
+        {isNew && (
+          <Field label="URL slug" htmlFor="pg-slug" hint="Use about, terms, privacy or listing-policy for the site's standard links.">
+            <input id="pg-slug" className="field font-mono text-xs" value={f.slug} onChange={(e) => setF({ ...f, slug: slugify(e.target.value) })} />
+          </Field>
+        )}
         <Field label="Content (Markdown)" htmlFor="pg-body">
           <textarea id="pg-body" rows={16} className="field h-auto py-2 font-mono text-xs leading-relaxed" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
         </Field>

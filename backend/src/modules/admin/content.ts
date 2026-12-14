@@ -197,9 +197,12 @@ const toPage = (p: PageRow, names: Map<string, string>) => ({
   updatedBy: p.updatedById ? (names.get(p.updatedById) ?? "Staff") : "System",
 });
 
+// Pages are served from the site root, so they cannot take a path the website already uses.
+const RESERVED_SLUGS = ["blog", "compare", "dashboard", "login", "property", "register", "search"];
+
 const pageInput = z.object({
   title: z.string().trim().min(2, "Add a title.").max(200),
-  slug,
+  slug: slug.refine((v) => !RESERVED_SLUGS.includes(v), "The website already uses this address. Choose another."),
   body: z.string().trim().min(1, "Write the page content.").max(200_000),
   status: contentStatus.default("draft"),
 });

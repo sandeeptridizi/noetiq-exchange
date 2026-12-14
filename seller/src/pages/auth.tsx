@@ -18,6 +18,7 @@ import { Logo } from "@/components/brand/logo"
 import { btn, Field } from "@/components/shared"
 import { SessionGate } from "@/components/session-gate"
 import { toast } from "@/components/ui/toast"
+import { SITE_URL } from "@/lib/api"
 import { errorMessage, seller, useSeller } from "@/lib/store"
 import type { SellerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -96,11 +97,11 @@ export function AuthLayout() {
         </div>
         <p className="px-5 pb-6 text-center text-xs text-muted-foreground">
           © {new Date().getFullYear()} NOETIQ Exchange ·{" "}
-          <a href="#" className="hover:underline">
+          <a href={`${SITE_URL}/terms`} target="_blank" rel="noreferrer" className="hover:underline">
             Terms
           </a>{" "}
           ·{" "}
-          <a href="#" className="hover:underline">
+          <a href={`${SITE_URL}/privacy`} target="_blank" rel="noreferrer" className="hover:underline">
             Privacy
           </a>
         </p>
@@ -635,11 +636,11 @@ export function RegisterPage() {
                 <input type="checkbox" checked={form.agree} onChange={(e) => upd("agree", e.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" />
                 <span className="text-muted-foreground">
                   I agree to the{" "}
-                  <a href="#" className="font-semibold text-foreground hover:underline">
+                  <a href={`${SITE_URL}/terms`} target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:underline">
                     Terms of Use
                   </a>{" "}
                   and{" "}
-                  <a href="#" className="font-semibold text-foreground hover:underline">
+                  <a href={`${SITE_URL}/listing-policy`} target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:underline">
                     Listing Policy
                   </a>
                   , and to be contacted about my listings.

@@ -113,6 +113,53 @@ export interface Meta {
   categories: { slug: Category; name: string; listings: number }[]
   cities: CityMeta[]
   projects: ProjectSummary[]
+  /** Published content pages, for the footer. */
+  pages: { slug: string; title: string }[]
+}
+
+export interface BlogPostSummary {
+  slug: string
+  title: string
+  excerpt: string
+  cover: string
+  category: string
+  author: string
+  publishedAt: string
+}
+
+export interface BlogPost extends BlogPostSummary {
+  body: string
+  tags: string[]
+  seoTitle: string
+  seoDescription: string
+}
+
+export interface BlogList {
+  items: BlogPostSummary[]
+  total: number
+  page: number
+  pageSize: number
+  categories: { slug: string; name: string }[]
+}
+
+export interface CmsPage {
+  slug: string
+  title: string
+  body: string
+  seoTitle: string
+  seoDescription: string
+  updatedAt: string
+}
+
+export interface ContactInput {
+  type: "general" | "advertise" | "support" | "partnership" | "feedback"
+  name: string
+  email: string
+  phone: string
+  subject: string
+  message: string
+  /** Honeypot: stays empty unless a bot filled in the form. */
+  website: string
 }
 
 export interface SearchFilters {

@@ -27,6 +27,7 @@ import { Logo } from "@/components/brand/logo"
 import { SessionGate } from "@/components/session-gate"
 import { btn, Progress } from "@/components/shared"
 import { useTheme } from "@/components/theme-provider"
+import { SITE_URL } from "@/lib/api"
 import { daysUntil, initials, SELLER_TYPE_LABELS, timeAgo } from "@/lib/format"
 import { activeListingCount, currentPlan, seller, useSeller, type SellerState } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -280,7 +281,7 @@ function AccountMenu({ s }: { s: SellerState }) {
             </button>
           ))}
           <a
-            href="http://localhost:3000"
+            href={SITE_URL}
             target="_blank"
             rel="noreferrer"
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-muted"
