@@ -1,15 +1,17 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import { TbBan, TbDownload, TbMail, TbPlayerPause, TbPhone, TbPlayerPlay } from "react-icons/tb"
 
 import { ActionMenu } from "@/components/action-menu"
 import { AccountBadge, LeadBadge } from "@/components/badges"
 import { Drawer } from "@/components/modal"
-import { btn, Card, DL, FilterSelect, Identity, MiniStat, PageHeader, Pagination, SearchInput, SectionTitle, Table, TableEmpty, Tabs, Toolbar, usePaged } from "@/components/shared"
+import { btn, Card, CursorPagination, DL, FilterSelect, Identity, MiniStat, PageHeader, SearchInput, SectionTitle, Table, TableEmpty, TableLoading, Tabs, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
-import { ACCOUNT_STATUS_LABELS, BUYER_TYPE_LABELS, downloadCsv, formatDate, formatPhone, msSince, timeAgo, refOf } from "@/lib/format"
-import { admin, byId, useAdmin } from "@/lib/store"
-import type { AccountStatus, Buyer, BuyerType } from "@/lib/types"
+import { ACCOUNT_STATUS_LABELS, BUYER_TYPE_LABELS, downloadCsv, formatDate, formatPhone, timeAgo, refOf } from "@/lib/format"
+import { errorMessage } from "@/lib/http"
+import { fetchAll, useApi, useCursorTable, useRecord } from "@/lib/lists"
+import { admin, permissionsOf, useAdmin } from "@/lib/store"
+import type { AccountStatus, Buyer, BuyerLead, BuyerSummary, BuyerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export function BuyersPage() {
@@ -19,18 +21,15 @@ export function BuyersPage() {
   const [status, setStatus] = useState<"all" | AccountStatus>("all")
   const [city, setCity] = useState("all")
   const [q, setQ] = useState("")
-  const open = byId(s.buyers, params.get("id") ?? undefined)
-
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return s.buyers
-      .filter((x) => type === "all" || x.type === type)
-      .filter((x) => status === "all" || x.status === status)
-      .filter((x) => city === "all" || x.city === city)
-      .filter((x) => !term || [x.name, x.id, x.email, x.phone, x.company ?? ""].some((v) => v.toLowerCase().includes(term)))
-      .sort((a, b) => b.joinedAt.localeCompare(a.joinedAt))
-  }, [s.buyers, type, status, city, q])
-  const paged = usePaged(rows, 12)
+  const [exporting, setExporting] = useState(false)
+  const table = useCursorTable<Buyer>("buyers", "/admin/buyers", {
+    type,
+    status,
+    city,
+    q,
+  })
+  const summary = useApi<BuyerSummary>("/admin/buyers/summary", ["buyers", "leads", "visits"]).data
+  const open = useRecord("buyers", "/admin/buyers", params.get("id"), table.rows)
 
   const setOpen = (id: string | null) => {
     const next = new URLSearchParams(params)
@@ -41,7 +40,11 @@ export function BuyersPage() {
 
   const setStatusOf = (b: Buyer, st: AccountStatus) => {
     admin.setBuyerStatus(b.id, st)
-    toast.add({ title: `${b.name} ${st === "active" ? "reactivated" : st}`, type: st === "active" ? "success" : "info", timeout: 2000 })
+    toast.add({
+      title: `${b.name} ${st === "active" ? "reactivated" : st}`,
+      type: st === "active" ? "success" : "info",
+      timeout: 2000,
+    })
   }
 
   return (
@@ -53,23 +56,37 @@ export function BuyersPage() {
           <button
             type="button"
             className={btn.outline}
-            onClick={() =>
-              downloadCsv("buyers.csv", [
-                ["ID", "Name", "Type", "Company", "Email", "Phone", "City", "Enquiries", "Shortlisted", "Status", "Joined"],
-                ...rows.map((x) => [x.id, x.name, x.type, x.company ?? "", x.email, x.phone, x.city, x.enquiries, x.shortlisted, x.status, formatDate(x.joinedAt)]),
-              ])
-            }
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true)
+              try {
+                // Every buyer matching the current filters, read page by page.
+                const rows = await fetchAll<Buyer>("/admin/buyers", table.params)
+                downloadCsv("buyers.csv", [
+                  ["ID", "Name", "Type", "Company", "Email", "Phone", "City", "Enquiries", "Shortlisted", "Status", "Joined"],
+                  ...rows.map((x) => [x.id, x.name, x.type, x.company ?? "", x.email, x.phone, x.city, x.enquiries, x.shortlisted, x.status, formatDate(x.joinedAt)]),
+                ])
+              } catch (e) {
+                toast.add({
+                  title: "Export failed",
+                  description: errorMessage(e),
+                  type: "error",
+                })
+              } finally {
+                setExporting(false)
+              }
+            }}
           >
             <TbDownload />
-            Export
+            {exporting ? "Exporting…" : "Export"}
           </button>
         }
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MiniStat label="Buyers" value={s.buyers.length} />
-        <MiniStat label="Active this week" value={s.buyers.filter((b) => msSince(b.lastLoginAt) < 7 * 86_400_000).length} />
-        <MiniStat label="Total enquiries" value={s.buyers.reduce((a, b) => a + b.enquiries, 0)} />
-        <MiniStat label="Site visits" value={s.buyers.reduce((a, b) => a + b.siteVisits, 0)} />
+        <MiniStat label="Buyers" value={summary?.total ?? "—"} />
+        <MiniStat label="Active this week" value={summary?.activeThisWeek ?? "—"} />
+        <MiniStat label="Total enquiries" value={summary?.enquiries ?? "—"} />
+        <MiniStat label="Site visits" value={summary?.siteVisits ?? "—"} />
       </div>
       <Card>
         <Tabs
@@ -77,13 +94,28 @@ export function BuyersPage() {
           value={type}
           onChange={setType}
           items={[
-            { value: "all", label: "All buyers", count: s.buyers.length },
-            ...(["individual", "investor", "corporate"] as const).map((t) => ({ value: t, label: BUYER_TYPE_LABELS[t], count: s.buyers.filter((x) => x.type === t).length })),
+            { value: "all", label: "All buyers", count: summary?.total },
+            ...(["individual", "investor", "corporate"] as const).map((t) => ({
+              value: t,
+              label: BUYER_TYPE_LABELS[t],
+              count: summary?.byType[t],
+            })),
           ]}
         />
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email, phone, ID" />
-          <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "Any status" }, ...Object.entries(ACCOUNT_STATUS_LABELS).map(([v, l]) => ({ value: v as AccountStatus, label: l }))]} />
+          <FilterSelect
+            label="Status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "all", label: "Any status" },
+              ...Object.entries(ACCOUNT_STATUS_LABELS).map(([v, l]) => ({
+                value: v as AccountStatus,
+                label: l,
+              })),
+            ]}
+          />
           <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...s.cities.map((x) => x.name).map((c) => ({ value: c, label: c }))]} />
         </Toolbar>
         <Table
@@ -101,7 +133,7 @@ export function BuyersPage() {
             </>
           }
         >
-          {paged.slice.map((b) => (
+          {table.rows.map((b) => (
             <tr key={b.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(b.id)}>
               <td className="min-w-56">
                 <Identity name={b.name} sub={`${refOf(b)} · ${b.email}`} />
@@ -123,18 +155,35 @@ export function BuyersPage() {
                   actions={
                     b.status === "active"
                       ? [
-                          { label: "Suspend", icon: TbPlayerPause, onSelect: () => setStatusOf(b, "suspended"), danger: true },
-                          { label: "Block", icon: TbBan, onSelect: () => setStatusOf(b, "blocked"), danger: true },
+                          {
+                            label: "Suspend",
+                            icon: TbPlayerPause,
+                            onSelect: () => setStatusOf(b, "suspended"),
+                            danger: true,
+                          },
+                          {
+                            label: "Block",
+                            icon: TbBan,
+                            onSelect: () => setStatusOf(b, "blocked"),
+                            danger: true,
+                          },
                         ]
-                      : [{ label: "Reactivate", icon: TbPlayerPlay, onSelect: () => setStatusOf(b, "active") }]
+                      : [
+                          {
+                            label: "Reactivate",
+                            icon: TbPlayerPlay,
+                            onSelect: () => setStatusOf(b, "active"),
+                          },
+                        ]
                   }
                 />
               </td>
             </tr>
           ))}
-          {paged.slice.length === 0 && <TableEmpty cols={9} />}
+          {table.loading && <TableLoading cols={9} />}
+          {!table.loading && table.rows.length === 0 && <TableEmpty cols={9} />}
         </Table>
-        <Pagination paged={paged} />
+        <CursorPagination table={table} />
       </Card>
 
       {open && (
@@ -176,7 +225,9 @@ export function BuyersPage() {
 
 function BuyerDetail({ b }: { b: Buyer }) {
   const s = useAdmin()
-  const leads = s.leads.filter((l) => l.buyerId === b.id || l.phone === b.phone)
+  // Enquiry history is lead data: only read it for staff who can see leads.
+  const canLeads = permissionsOf(s).includes("leads")
+  const leads = useCursorTable<BuyerLead>("leads", `/admin/buyers/${b.id}/leads`, {}, { limit: 6, enabled: canLeads })
   return (
     <div className="space-y-6 p-6">
       <div className="grid grid-cols-4 gap-2">
@@ -210,25 +261,37 @@ function BuyerDetail({ b }: { b: Buyer }) {
           ]}
         />
       </div>
-      <div>
-        <SectionTitle>Enquiry history</SectionTitle>
-        <ul className="divide-y rounded-lg border">
-          {leads.map((l) => (
-            <li key={l.id}>
-              <Link to={`/leads?id=${l.id}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm hover:bg-muted/40">
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{byId(s.listings, l.listingId)?.title}</span>
-                  <span className="text-xs text-muted-foreground">
-                    <span className="font-mono">{refOf(l)}</span> · {timeAgo(l.createdAt)}
+      {canLeads && (
+        <div>
+          <SectionTitle>Enquiry history</SectionTitle>
+          <ul className="divide-y rounded-lg border">
+            {leads.rows.map((l) => (
+              <li key={l.id}>
+                <Link to={`/leads?id=${l.id}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm hover:bg-muted/40">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{l.listing?.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      <span className="font-mono">{refOf(l)}</span> · {timeAgo(l.createdAt)}
+                    </span>
                   </span>
-                </span>
-                <LeadBadge status={l.status} />
-              </Link>
-            </li>
-          ))}
-          {leads.length === 0 && <li className="px-3.5 py-6 text-center text-sm text-muted-foreground">No enquiries linked to this account yet.</li>}
-        </ul>
-      </div>
+                  <LeadBadge status={l.status} />
+                </Link>
+              </li>
+            ))}
+            {leads.loading && (
+              <li className="px-3.5 py-2.5" aria-hidden>
+                <div className="h-9 animate-pulse rounded bg-muted" />
+              </li>
+            )}
+            {!leads.loading && leads.rows.length === 0 && <li className="px-3.5 py-6 text-center text-sm text-muted-foreground">No enquiries linked to this account yet.</li>}
+          </ul>
+          {(leads.hasPrev || leads.hasNext || leads.error) && (
+            <div className="mt-2 overflow-hidden rounded-lg border [&>div]:border-t-0">
+              <CursorPagination table={leads} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

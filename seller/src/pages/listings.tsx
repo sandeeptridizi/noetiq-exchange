@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import {
   TbAlertCircle,
@@ -28,11 +28,14 @@ import {
 
 import { ActionMenu } from "@/components/action-menu"
 import { Modal } from "@/components/modal"
+import { SearchPicker, searchLeads, type PickerOption } from "@/components/search-picker"
 import {
   btn,
   Card,
   EmptyState,
   ListingStatusBadge,
+  ListNotice,
+  LoadMore,
   PageHeader,
   Progress,
   PropertyImage,
@@ -55,6 +58,7 @@ import { listingScore, scoreTone } from "@/lib/listing-score"
 import { activeListingCount, currentPlan, seller, useSeller } from "@/lib/store"
 import { toastError } from "@/lib/toast-error"
 import type { Availability, Category, Listing, ListingStatus, PromotionType, Transaction } from "@/lib/types"
+import { useCursorList, useDebounced } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 type TabKey = "all" | ListingStatus
@@ -86,27 +90,18 @@ export function ListingsPage() {
 
   const plan = currentPlan(s)
   const used = activeListingCount(s)
+  const counts: Record<TabKey, number> = { all: s.overview.listings.total, ...s.overview.listings.byStatus }
+  const search = useDebounced(q.trim())
+  const filtered = Boolean(search || category || transaction)
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: s.listings.length }
-    for (const l of s.listings) c[l.status] = (c[l.status] ?? 0) + 1
-    return c
-  }, [s.listings])
-
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return s.listings
-      .filter((l) => tab === "all" || l.status === tab)
-      .filter((l) => !category || l.category === category)
-      .filter((l) => !transaction || l.transaction === transaction)
-      .filter((l) => !term || [l.title, l.code, l.locality, l.city].some((v) => v.toLowerCase().includes(term)))
-      .sort((a, b) => {
-        if (sort === "views") return b.stats.views - a.stats.views
-        if (sort === "enquiries") return b.stats.enquiries - a.stats.enquiries
-        if (sort === "price") return b.price - a.price
-        return b.updatedAt.localeCompare(a.updatedAt)
-      })
-  }, [s.listings, tab, category, transaction, q, sort])
+  // Filtered, searched and sorted on the server, a page at a time.
+  const inTab = (l: Listing) => tab === "all" || l.status === tab
+  const list = useCursorList<Listing>(
+    "/seller/listings",
+    { status: tab === "all" ? undefined : tab, category, transaction, q: search, sort },
+    { topic: "listings", keep: inTab, prepend: (l) => sort === "updated" && !filtered && inTab(l) }
+  )
+  const rows = list.items
 
   async function act(l: Listing, kind: "activate" | "deactivate" | "renew" | "duplicate" | "submit") {
     if ((kind === "activate" || kind === "renew") && used >= plan.listings && l.status !== "published") {
@@ -206,12 +201,14 @@ export function ListingsPage() {
           </div>
         </div>
 
-        {rows.length === 0 ? (
+        {rows.length === 0 && (list.loading || list.error) ? (
+          <ListNotice list={list} />
+        ) : rows.length === 0 ? (
           <div className="p-5">
             <EmptyState
               icon={TbBuildings}
-              title={s.listings.length ? "No listings match these filters" : "You haven't posted a property yet"}
-              body={s.listings.length ? "Try a different status tab or clear the search." : "Post your first property free. Listings with 5+ photos get 3× more enquiries."}
+              title={s.overview.listings.total ? "No listings match these filters" : "You haven't posted a property yet"}
+              body={s.overview.listings.total ? "Try a different status tab or clear the search." : "Post your first property free. Listings with 5+ photos get 3× more enquiries."}
               action={
                 <Link to="/listings/new" className={btn.brand}>
                   <TbPlus /> Post property
@@ -232,6 +229,7 @@ export function ListingsPage() {
             ))}
           </div>
         )}
+        {rows.length > 0 && <LoadMore list={list} className="border-t" />}
       </Card>
 
       <BoostDialog listing={boost} onClose={() => setBoost(null)} />
@@ -555,14 +553,13 @@ export function BoostDialog({ listing, onClose }: { listing: Listing | null; onC
 }
 
 function CloseOutDialog({ listing, onClose }: { listing: Listing | null; onClose: () => void }) {
-  const s = useSeller()
   const [value, setValue] = useState<Availability>("sold")
   const [via, setVia] = useState("noetiq")
-  const [leadId, setLeadId] = useState("")
+  const [lead, setLead] = useState<PickerOption | null>(null)
+  const leadId = lead?.id ?? ""
   const options: { v: Availability; label: string }[] = listing?.transaction === "sale"
     ? [{ v: "sold", label: "Sold" }, { v: "unavailable", label: "No longer available" }]
     : [{ v: listing?.transaction === "rent" ? "rented" : "leased", label: listing?.transaction === "rent" ? "Rented out" : "Leased out" }, { v: "unavailable", label: "No longer available" }]
-  const leads = s.leads.filter((l) => l.listingId === listing?.id)
 
   return (
     <Modal
@@ -618,17 +615,18 @@ function CloseOutDialog({ listing, onClose }: { listing: Listing | null; onClose
             <option value="offline">Offline / direct</option>
           </select>
         </fieldset>
-        {via === "noetiq" && leads.length > 0 && (
+        {via === "noetiq" && listing && (
           <fieldset>
             <legend className="text-sm font-medium">Which lead? (optional)</legend>
-            <select value={leadId} onChange={(e) => setLeadId(e.target.value)} className="field mt-2">
-              <option value="">Select lead</option>
-              {leads.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} · {l.code}
-                </option>
-              ))}
-            </select>
+            <SearchPicker
+              className="mt-2"
+              value={lead}
+              onChange={setLead}
+              search={(q) => searchLeads(q, { listingId: listing.id })}
+              placeholder="Search this listing's leads"
+              emptyLabel="Select lead"
+              ariaLabel="Lead"
+            />
             <p className="mt-1 text-xs text-muted-foreground">The lead is marked Converted and counted in your conversion report.</p>
           </fieldset>
         )}

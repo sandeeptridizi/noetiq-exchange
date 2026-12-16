@@ -37,12 +37,12 @@ function TxBadge({ p }: { p: Property }) {
   )
 }
 
-function ImageBadges({ p }: { p: Property }) {
+function ImageBadges({ p, showFeatured = true }: { p: Property; showFeatured?: boolean }) {
   return (
     <>
       <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
         <TxBadge p={p} />
-        {p.featured && (
+        {showFeatured && p.featured && (
           <span className="rounded-full bg-brand px-2.5 py-1 text-[0.7rem] font-semibold tracking-wide text-brand-foreground uppercase shadow-sm">
             Featured
           </span>
@@ -66,10 +66,13 @@ export function PropertyCard({
   property: p,
   className,
   showCompare = true,
+  showFeatured = true,
 }: {
   property: Property
   className?: string
   showCompare?: boolean
+  /** Hide the "Featured" badge, e.g. where the whole section is already featured. */
+  showFeatured?: boolean
 }) {
   return (
     <article
@@ -84,7 +87,7 @@ export function PropertyCard({
           alt={p.title}
           className="size-full transition-transform duration-500 group-hover:scale-105"
         />
-        <ImageBadges p={p} />
+        <ImageBadges p={p} showFeatured={showFeatured} />
         <ShortlistButton id={p.id} className="absolute top-3 right-3 z-10" />
       </div>
 

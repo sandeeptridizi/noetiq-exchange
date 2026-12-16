@@ -1,12 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords } from "../../lib/cursor.js";
 import { conflict, notFound } from "../../lib/errors.js";
 import { iso, slugify } from "../../lib/format.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { adminOf, requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
 import type { StaffType } from "./profile.js";
-import { audit, staffNames } from "./shared.js";
+import { audit, isUuid, staffNames } from "./shared.js";
 
 /** Blog, CMS pages and contact-form messages. */
 export const contentRouter = Router();
@@ -118,11 +120,43 @@ const postFields = async (body: PostInput) => ({
   metaDescription: body.seoDescription || null,
 });
 
-contentRouter.get("/posts", can, async (_req, res) => {
-  const rows = await postQuery()
-    .orderBy((p) => p.updatedAt.desc())
-    .all();
-  res.json(rows.map(toPost));
+const postList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  status: contentStatus.optional(),
+  /** Category name, as the panel lists them. */
+  category: z.string().trim().max(60).optional(),
+});
+const POST_CURSOR = { updatedAt: "date", id: "string" } as const;
+
+/** One page of articles, most recently edited first. `total` comes with the first page. */
+contentRouter.get("/posts", can, async (req, res) => {
+  const { cursor, limit, q, status, category } = parse(postList, req.query);
+  let query = postQuery();
+  if (status) query = query.where({ status });
+  if (category) query = query.where((p) => p.category.some((c) => c.name.eq(category)));
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((p) =>
+      or(p.title.ilike(like), p.slug.ilike(like), p.authorName.ilike(like), ...(isUuid(word) ? [p.id.eq(word)] : [])),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, POST_CURSOR);
+  const ordered = query.orderBy([(p) => p.updatedAt.desc(), (p) => p.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (p) => ({ updatedAt: p.updatedAt, id: p.id }));
+  res.json({ items: page.rows.map(toPost), nextCursor: page.nextCursor, total });
+});
+
+/** Counts for the blog tab. */
+contentRouter.get("/posts/summary", can, async (_req, res) => {
+  const rows = await db.orm.public.BlogPost.groupBy("status").aggregate((a) => ({ n: a.count() }));
+  const byStatus = { draft: 0, published: 0, archived: 0 };
+  for (const r of rows) byStatus[r.status] += r.n;
+  res.json({ total: rows.reduce((a, r) => a + r.n, 0), byStatus });
+});
+
+contentRouter.get("/posts/:id", can, async (req, res) => {
+  res.json(await postById(idParam(req.params.id, "Post")));
 });
 
 contentRouter.post("/posts", can, async (req, res) => {
@@ -304,9 +338,50 @@ const toMessage = (m: {
   createdAt: iso(m.createdAt)!,
 });
 
-contentRouter.get("/messages", can, async (_req, res) => {
-  const rows = await db.orm.public.ContactMessage.orderBy((m) => m.createdAt.desc()).all();
-  res.json(rows.map(toMessage));
+const messageType = z.enum(["general", "advertise", "support", "partnership", "feedback"]);
+const messageList = pageQuery(20).extend({
+  q: z.string().trim().max(100).optional(),
+  status: messageStatus.optional(),
+  type: messageType.optional(),
+});
+const MESSAGE_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** One page of contact-form messages, newest first. `total` comes with the first page. */
+contentRouter.get("/messages", can, async (req, res) => {
+  const { cursor, limit, q, status, type } = parse(messageList, req.query);
+  let query = db.orm.public.ContactMessage.where((m) => m.id.isNotNull());
+  if (status) query = query.where({ status });
+  if (type) query = query.where({ type });
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((m) =>
+      or(m.name.ilike(like), m.email.ilike(like), m.phone.ilike(like), m.subject.ilike(like), m.message.ilike(like), m.company.ilike(like)),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, MESSAGE_CURSOR);
+  const ordered = query.orderBy([(m) => m.createdAt.desc(), (m) => m.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (m) => ({ createdAt: m.createdAt, id: m.id }));
+  res.json({ items: page.rows.map(toMessage), nextCursor: page.nextCursor, total });
+});
+
+/** Counts for the inbox tab and its filters. */
+contentRouter.get("/messages/summary", can, async (_req, res) => {
+  const rows = await db.orm.public.ContactMessage.groupBy("status", "type").aggregate((a) => ({ n: a.count() }));
+  const byStatus = { new: 0, in_progress: 0, resolved: 0, spam: 0 };
+  const byType = { general: 0, advertise: 0, support: 0, partnership: 0, feedback: 0 };
+  for (const r of rows) {
+    byStatus[r.status] += r.n;
+    byType[r.type] += r.n;
+  }
+  res.json({ total: rows.reduce((a, r) => a + r.n, 0), byStatus, byType });
+});
+
+contentRouter.get("/messages/:id", can, async (req, res) => {
+  const id = idParam(req.params.id, "Message");
+  const message = await db.orm.public.ContactMessage.where({ id }).first();
+  if (!message) throw notFound("Message");
+  res.json(toMessage(message));
 });
 
 contentRouter.patch("/messages/:id", can, async (req, res) => {

@@ -1,10 +1,12 @@
 import { type NextFunction, type Request, type Response, Router } from "express";
 import { z } from "zod";
 import { forbidden } from "../../lib/errors.js";
-import { num } from "../../lib/format.js";
+import { iso, num } from "../../lib/format.js";
 import { parse } from "../../lib/validate.js";
-import { adminOf } from "../../middleware/auth.js";
+import { adminOf, requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
+import { type Permission, PERMISSIONS } from "./profile.js";
+import { sellerBriefs, staffNames } from "./shared.js";
 
 /** Platform totals and time series for the dashboard and reports. */
 export const statsRouter = Router();
@@ -122,5 +124,307 @@ statsRouter.get("/stats", dashboardOrReports, async (req, res) => {
     totals: { sellers: sellers.n, buyers: buyers.n, listings: listings.n, monthlyVisits: visits30.n },
     monthly,
     daily,
+  });
+});
+
+/* ---------------- Dashboard & reports ---------------- */
+
+/*
+ * Everything else the two screens show, worked out with SQL aggregates and
+ * short limited reads. Listing and seller figures are open to every role
+ * that can open the screen (staff can read the directory anyway); lead,
+ * billing, ads and audit sections are null when the role lacks that module.
+ */
+
+const OPEN_LEAD = ["converted", "lost"] as const;
+const ITEM_TYPES = ["subscription", "listing_package", "listing_promotion", "advertisement"] as const;
+type Count = { label: string; value: number };
+
+const can = (req: Request, p: Permission) => adminOf(req).permissions.includes(p);
+const count = async (run: () => Promise<{ n: number }>) => (await run()).n;
+const liveListings = () => db.orm.public.Property.where((p) => p.deletedAt.isNull());
+const liveLeads = () => db.orm.public.Lead.where((l) => l.deletedAt.isNull());
+const byValue = (a: Count, b: Count) => b.value - a.value;
+
+/** Listing counts per city name, for the given listings. */
+async function listingsByCity(published: boolean): Promise<Count[]> {
+  const base = published ? liveListings().where({ status: "published" }) : liveListings();
+  const groups = await base.groupBy("cityId").aggregate((a) => ({ n: a.count() }));
+  if (!groups.length) return [];
+  const cities = await db.orm.public.City.where((c) => c.id.in(groups.map((g) => g.cityId)))
+    .select("id", "name")
+    .all();
+  const name = new Map(cities.map((c) => [c.id, c.name]));
+  return groups.map((g) => ({ label: name.get(g.cityId) ?? "Unknown", value: g.n })).sort(byValue);
+}
+
+/** Listing counts per category; with `rollUp`, child categories count toward their parent. */
+async function listingsByCategory(rollUp: boolean): Promise<Count[]> {
+  const [groups, categories] = await Promise.all([
+    liveListings()
+      .groupBy("categoryId")
+      .aggregate((a) => ({ n: a.count() })),
+    db.orm.public.PropertyCategory.select("id", "name", "parentId").all(),
+  ]);
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const totals = new Map<string, number>();
+  for (const g of groups) {
+    const category = byId.get(g.categoryId);
+    const key = rollUp && category?.parentId ? category.parentId : g.categoryId;
+    totals.set(key, (totals.get(key) ?? 0) + g.n);
+  }
+  return [...totals]
+    .map(([id, value]) => ({ label: byId.get(id)?.name ?? "Other", value }))
+    .filter((d) => d.value)
+    .sort(byValue);
+}
+
+statsRouter.get("/dashboard", requirePermission("dashboard"), async (req, res) => {
+  const now = new Date();
+  const [
+    pendingListings,
+    pendingRows,
+    byCategory,
+    byCity,
+    newest,
+    pendingKyc,
+    unassignedLeads,
+    overdueFollowUps,
+    sources,
+    failedPayments,
+    activeSubscriptions,
+    payments,
+    audit,
+    ads,
+  ] = await Promise.all([
+    count(() => liveListings().where({ status: "pending_approval" }).aggregate((a) => ({ n: a.count() }))),
+    liveListings()
+      .where({ status: "pending_approval" })
+      .include("city")
+      .include("locality")
+      .include("media", (m) =>
+        m
+          .where({ type: "image" })
+          .select("url", "sortOrder")
+          .orderBy((x) => x.sortOrder.asc())
+          .limit(1),
+      )
+      .orderBy([(p) => p.submittedAt.asc({ nulls: "first" }), (p) => p.createdAt.asc(), (p) => p.id.asc()])
+      .limit(5)
+      .all(),
+    listingsByCategory(true),
+    listingsByCity(true),
+    db.orm.public.Seller.where((s) => s.deletedAt.isNull())
+      .include("city")
+      .orderBy([(s) => s.createdAt.desc(), (s) => s.id.desc()])
+      .limit(5)
+      .all(),
+    can(req, "users")
+      ? count(() =>
+          db.orm.public.Seller.where({ verificationStatus: "pending" })
+            .where((s) => s.deletedAt.isNull())
+            .aggregate((a) => ({ n: a.count() })),
+        )
+      : null,
+    can(req, "leads")
+      ? count(() =>
+          liveLeads()
+            .where((l) => l.assignedAdminId.isNull())
+            .where((l) => l.status.notIn([...OPEN_LEAD]))
+            .aggregate((a) => ({ n: a.count() })),
+        )
+      : null,
+    can(req, "leads")
+      ? count(() =>
+          liveLeads()
+            .where((l) => l.nextFollowUpAt.lt(now))
+            .aggregate((a) => ({ n: a.count() })),
+        )
+      : null,
+    can(req, "leads") ? liveLeads().groupBy("source").aggregate((a) => ({ n: a.count() })) : null,
+    can(req, "billing")
+      ? count(() => db.orm.public.Payment.where({ status: "failed" }).aggregate((a) => ({ n: a.count() })))
+      : null,
+    can(req, "billing")
+      ? count(() => db.orm.public.Subscription.where({ status: "active" }).aggregate((a) => ({ n: a.count() })))
+      : null,
+    can(req, "billing")
+      ? db.orm.public.Payment.include("order", (o) => o.include("items", (i) => i.orderBy((x) => x.createdAt.asc()).limit(1)))
+          .orderBy([(p) => p.createdAt.desc(), (p) => p.id.desc()])
+          .limit(5)
+          .all()
+      : null,
+    can(req, "settings")
+      ? Promise.all([
+          db.orm.public.AuditLog.where((a) => a.entityType.in([...PERMISSIONS]))
+            .orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()])
+            .limit(6)
+            .all(),
+          staffNames(),
+        ])
+      : null,
+    can(req, "ads")
+      ? Promise.all([
+          count(() => db.orm.public.AdCampaign.where({ status: "active" }).aggregate((a) => ({ n: a.count() }))),
+          db.orm.public.Advertisement.aggregate((a) => ({ impressions: a.sum("impressions"), clicks: a.sum("clicks") })),
+          db.orm.public.Advertisement.where((a) => a.campaign.some((c) => c.status.eq("active")))
+            .groupBy("campaignId")
+            .aggregate((a) => ({ clicks: a.sum("clicks") })),
+        ])
+      : null,
+  ]);
+
+  const [sellers, topCampaign] = await Promise.all([
+    sellerBriefs([...pendingRows.map((p) => p.sellerId), ...(payments ?? []).map((p) => p.order?.sellerId)]),
+    (async () => {
+      if (!ads || !ads[0]) return null;
+      const best = [...ads[2]].sort((a, b) => (b.clicks ?? 0) - (a.clicks ?? 0))[0];
+      const query = best
+        ? db.orm.public.AdCampaign.where({ id: best.campaignId })
+        : db.orm.public.AdCampaign.where({ status: "active" }).orderBy((c) => c.createdAt.desc());
+      return (await query.select("name").first())?.name ?? null;
+    })(),
+  ]);
+
+  res.json({
+    queue: {
+      pendingListings,
+      pendingKyc,
+      // No listing reports are stored yet.
+      reportedListings: 0,
+      unassignedLeads,
+      overdueFollowUps,
+      failedPayments,
+    },
+    pending: pendingRows.map((p) => ({
+      id: p.id,
+      title: p.title,
+      image: p.media[0]?.url,
+      seller: sellers.get(p.sellerId)?.name ?? "",
+      locality: p.locality?.name ?? "",
+      city: p.city.name,
+      status: p.status,
+      submittedAt: iso(p.submittedAt ?? p.createdAt)!,
+    })),
+    activeSubscriptions,
+    listingsByCategory: byCategory,
+    liveListingsByCity: byCity,
+    leadSources: sources
+      ?.map((s) => ({ source: s.source, count: s.n }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5) ?? null,
+    recentPayments:
+      payments?.map((p) => {
+        const item = p.order?.items[0];
+        return {
+          id: p.id,
+          seller: (p.order?.sellerId && sellers.get(p.order.sellerId)?.name) || "",
+          description: item?.description ?? "",
+          amount: Number(p.amount),
+          status: p.status,
+        };
+      }) ?? null,
+    newestSellers: newest.map((s) => ({
+      id: s.id,
+      name: s.companyName || s.name,
+      type: s.sellerType,
+      city: s.city?.name ?? "",
+      joinedAt: iso(s.createdAt)!,
+    })),
+    recentActivity:
+      audit?.[0].map((a) => ({
+        id: a.id,
+        at: iso(a.createdAt)!,
+        actor: (a.actorId && audit[1].get(a.actorId)) || "System",
+        action: a.action,
+        target: a.entityId ?? "",
+      })) ?? null,
+    ads: ads
+      ? { running: ads[0], impressions: ads[1].impressions ?? 0, clicks: ads[1].clicks ?? 0, top: topCampaign }
+      : null,
+  });
+});
+
+statsRouter.get("/reports", requirePermission("reports"), async (req, res) => {
+  const [byCity, byCategory, leadGroups, utmGroups, staffGroups, names, revenue, adBudget] = await Promise.all([
+    listingsByCity(false),
+    listingsByCategory(false),
+    can(req, "leads") ? liveLeads().groupBy("source", "status").aggregate((a) => ({ n: a.count() })) : null,
+    can(req, "leads")
+      ? liveLeads()
+          .where((l) => l.utmSource.isNotNull())
+          .groupBy("utmSource", "utmCampaign", "status")
+          .aggregate((a) => ({ n: a.count() }))
+      : null,
+    can(req, "leads")
+      ? liveLeads()
+          .where((l) => l.assignedAdminId.isNotNull())
+          .groupBy("assignedAdminId", "status")
+          .aggregate((a) => ({ n: a.count() }))
+      : null,
+    can(req, "leads") ? staffNames() : null,
+    // A payment counts toward the type of what its order bought (orders hold one kind of item).
+    can(req, "billing")
+      ? Promise.all(
+          ITEM_TYPES.map((type) =>
+            db.orm.public.Payment.where({ status: "captured" })
+              .where((p) => p.order.some((o) => o.items.some((i) => i.type.eq(type))))
+              .aggregate((a) => ({ total: a.sum("amount") })),
+          ),
+        )
+      : null,
+    can(req, "ads")
+      ? db.orm.public.AdCampaign.where((c) => c.status.in(["active", "completed"])).aggregate((a) => ({ total: a.sum("budget") }))
+      : null,
+  ]);
+
+  const leadsByStatus: Record<string, number> = {};
+  const sources = new Map<string, { source: string; total: number; converted: number }>();
+  for (const g of leadGroups ?? []) {
+    leadsByStatus[g.status] = (leadsByStatus[g.status] ?? 0) + g.n;
+    const row = sources.get(g.source) ?? { source: g.source, total: 0, converted: 0 };
+    row.total += g.n;
+    if (g.status === "converted") row.converted += g.n;
+    sources.set(g.source, row);
+  }
+
+  const utm = new Map<string, { source: string; campaign: string; leads: number; converted: number }>();
+  for (const g of utmGroups ?? []) {
+    const key = `${g.utmSource}|${g.utmCampaign ?? ""}`;
+    const row = utm.get(key) ?? { source: g.utmSource ?? "", campaign: g.utmCampaign ?? "", leads: 0, converted: 0 };
+    row.leads += g.n;
+    if (g.status === "converted") row.converted += g.n;
+    utm.set(key, row);
+  }
+
+  const staff = new Map<string, { id: string; name: string; total: number; open: number; converted: number }>();
+  for (const g of staffGroups ?? []) {
+    const name = g.assignedAdminId && names?.get(g.assignedAdminId);
+    if (!name) continue;
+    const row = staff.get(g.assignedAdminId!) ?? { id: g.assignedAdminId!, name, total: 0, open: 0, converted: 0 };
+    row.total += g.n;
+    if (g.status === "converted") row.converted += g.n;
+    if (!(OPEN_LEAD as readonly string[]).includes(g.status)) row.open += g.n;
+    staff.set(g.assignedAdminId!, row);
+  }
+
+  const revenueByType =
+    revenue || adBudget
+      ? Object.fromEntries(
+          ITEM_TYPES.map((type, i) => [
+            type,
+            Math.round((num(revenue?.[i]?.total) ?? 0) + (type === "advertisement" ? (num(adBudget?.total) ?? 0) : 0)),
+          ]),
+        )
+      : null;
+
+  res.json({
+    revenueByType,
+    leadsByStatus: leadGroups ? leadsByStatus : null,
+    leadSources: leadGroups ? [...sources.values()].sort((a, b) => b.total - a.total) : null,
+    utmCampaigns: utmGroups ? [...utm.values()].sort((a, b) => b.leads - a.leads).slice(0, 50) : null,
+    staff: staffGroups ? [...staff.values()].sort((a, b) => b.total - a.total) : null,
+    listingsByCity: byCity,
+    listingsByCategory: byCategory,
   });
 });

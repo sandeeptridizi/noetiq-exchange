@@ -5,6 +5,7 @@
  */
 import { api, ApiError, assetUrl } from "./http"
 import type {
+  AccountSummary,
   AppNotification,
   BlogList,
   BlogPost,
@@ -12,9 +13,12 @@ import type {
   Category,
   CmsPage,
   ContactInput,
+  CursorPage,
   Enquiry,
+  EnquiryStatus,
   Furnishing,
   Meta,
+  NotificationKind,
   Possession,
   PosterType,
   Property,
@@ -151,8 +155,9 @@ function fromApiFilters(f: ApiFilters): SearchFilters {
 }
 
 interface SearchOptions {
-  page?: number
-  pageSize?: number
+  /** `nextCursor` from the previous page. */
+  cursor?: string | null
+  limit?: number
   /** Only listings with a running Featured promotion. */
   featured?: boolean
   revalidate?: number
@@ -165,8 +170,8 @@ export async function searchProperties(filters: SearchFilters, options: SearchOp
     params.set(key, Array.isArray(value) ? value.join(",") : String(value))
   }
   if (options.featured) params.set("featured", "1")
-  if (options.page) params.set("page", String(options.page))
-  if (options.pageSize) params.set("pageSize", String(options.pageSize))
+  if (options.cursor) params.set("cursor", options.cursor)
+  if (options.limit) params.set("limit", String(options.limit))
   const result = await api<Omit<SearchResult, "items"> & { items: ApiProperty[] }>(
     "GET",
     `/public/properties?${params}`,
@@ -224,7 +229,7 @@ export async function getMeta(): Promise<Meta> {
 // when revalidation gets a 404, so unpublishing would never take effect.
 
 /** GET /public/posts */
-export async function getPosts(options: { category?: string; page?: number; pageSize?: number } = {}) {
+export async function getPosts(options: { category?: string; cursor?: string; before?: string; limit?: number } = {}) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(options)) if (value) params.set(key, String(value))
   const list = await api<BlogList>("GET", `/public/posts?${params}`)
@@ -330,6 +335,49 @@ export function toSavedSearch(s: ApiSavedSearch): SavedSearch {
 }
 
 export type ApiNotification = AppNotification
+
+const ENQUIRY_STATUS_API = invert(ENQUIRY_STATUS)
+
+interface PageOptions {
+  /** `nextCursor` from the previous page. */
+  cursor?: string | null
+  limit?: number
+}
+
+function pageParams(options: PageOptions, filters: Record<string, string | undefined> = {}) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
+  if (options.cursor) params.set("cursor", options.cursor)
+  if (options.limit) params.set("limit", String(options.limit))
+  return params
+}
+
+/** GET /buyer/enquiries — newest first, optionally one status. */
+export async function getEnquiries(options: PageOptions & { status?: EnquiryStatus } = {}): Promise<CursorPage<Enquiry>> {
+  const params = pageParams(options, { status: options.status && ENQUIRY_STATUS_API[options.status] })
+  const page = await api<CursorPage<ApiEnquiry>>("GET", `/buyer/enquiries?${params}`)
+  return { ...page, items: page.items.map(toEnquiry) }
+}
+
+/** GET /buyer/site-visits — upcoming soonest first; past (and all) latest first. */
+export async function getVisits(options: PageOptions & { when?: "upcoming" | "past" } = {}): Promise<CursorPage<SiteVisit>> {
+  const params = pageParams(options, { when: options.when })
+  const page = await api<CursorPage<ApiVisit>>("GET", `/buyer/site-visits?${params}`)
+  return { ...page, items: page.items.map(toVisit) }
+}
+
+/** GET /buyer/notifications — newest first, optionally only unread or one kind. */
+export function getNotifications(
+  options: PageOptions & { unread?: boolean; kind?: NotificationKind } = {}
+): Promise<CursorPage<AppNotification>> {
+  const params = pageParams(options, { unread: options.unread ? "1" : undefined, kind: options.kind })
+  return api<CursorPage<ApiNotification>>("GET", `/buyer/notifications?${params}`)
+}
+
+/** GET /buyer/summary */
+export function getAccountSummary() {
+  return api<AccountSummary>("GET", "/buyer/summary")
+}
 
 // ---------------------------------------------------------------------------
 // Search URLs

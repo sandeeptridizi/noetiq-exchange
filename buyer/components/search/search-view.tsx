@@ -47,7 +47,7 @@ interface Loaded {
   key: string
   items: Property[]
   total: number
-  page: number
+  nextCursor: string | null
   error?: string
 }
 
@@ -75,14 +75,14 @@ export function SearchView() {
     let stale = false
     // A short pause so dragging through filters doesn't fire a request per step.
     const timer = setTimeout(() => {
-      searchProperties(queryToFilters(Object.fromEntries(new URLSearchParams(key))), { pageSize: PAGE_SIZE })
+      searchProperties(queryToFilters(Object.fromEntries(new URLSearchParams(key))), { limit: PAGE_SIZE })
         .then((r) => {
           if (stale) return
           primeProperties(r.items)
-          setLoaded({ key, items: r.items, total: r.total, page: 1 })
+          setLoaded({ key, items: r.items, total: r.total ?? r.items.length, nextCursor: r.nextCursor })
         })
         .catch((error) => {
-          if (!stale) setLoaded({ key, items: [], total: 0, page: 1, error: errorMessage(error) })
+          if (!stale) setLoaded({ key, items: [], total: 0, nextCursor: null, error: errorMessage(error) })
         })
     }, 150)
     return () => {
@@ -98,19 +98,22 @@ export function SearchView() {
   const error = !loading ? loaded?.error : undefined
 
   async function loadMore() {
-    if (!loaded || loading || loadingMore) return
+    if (!loaded?.nextCursor || loading || loadingMore) return
     setLoadingMore(true)
     try {
-      const next = await searchProperties(filters, { pageSize: PAGE_SIZE, page: loaded.page + 1 })
+      const next = await searchProperties(filters, { limit: PAGE_SIZE, cursor: loaded.nextCursor })
       primeProperties(next.items)
       setLoaded((current) => {
         if (!current || current.key !== loaded.key) return current
+        // A listing can move across the cursor while someone pages (its views or
+        // promotion changed); show it once.
         const seen = new Set(current.items.map((p) => p.id))
+        const items = [...current.items, ...next.items.filter((p) => !seen.has(p.id))]
         return {
           ...current,
-          items: [...current.items, ...next.items.filter((p) => !seen.has(p.id))],
-          total: next.total,
-          page: next.page,
+          items,
+          total: Math.max(current.total, items.length),
+          nextCursor: next.nextCursor,
         }
       })
     } catch (e) {
@@ -349,7 +352,7 @@ export function SearchView() {
             </div>
           )}
 
-          {loaded && !error && results.length < total && (
+          {loaded && !error && loaded.nextCursor && (
             <div className="mt-8 flex flex-col items-center gap-2">
               <p className="text-xs text-muted-foreground">
                 Showing {results.length} of {total.toLocaleString("en-IN")}

@@ -92,18 +92,18 @@ const searchSchema = filterSchema.extend({
     .pipe(z.array(z.uuid()).max(60))
     .optional(),
   exclude: z.uuid().optional(),
-  page: z.coerce.number().int().min(1).max(500).default(1),
-  pageSize: z.coerce.number().int().min(1).max(60).default(24),
+  cursor: z.string().max(1024).optional(),
+  limit: z.coerce.number().int().min(1).max(60).default(24),
 });
 
 publicRouter.get("/properties", async (req, res) => {
-  const { ids, exclude, page, pageSize, ...filters } = parse(searchSchema, req.query);
+  const { ids, exclude, cursor, limit, ...filters } = parse(searchSchema, req.query);
   if (ids) {
     const items = await listingsByIds(ids);
-    res.json({ items, total: items.length, page: 1, pageSize: items.length });
+    res.json({ items, total: items.length, nextCursor: null });
     return;
   }
-  res.json(await searchListings(filters, { page, pageSize, exclude }));
+  res.json(await searchListings(filters, { cursor, limit, exclude }));
 });
 
 publicRouter.get("/properties/:id", async (req, res) => {

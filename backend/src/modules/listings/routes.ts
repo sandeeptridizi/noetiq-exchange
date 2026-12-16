@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { pageQuery } from "../../lib/cursor.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { sellerOf } from "../../middleware/auth.js";
 import { listingSchema } from "./schema.js";
@@ -9,8 +10,22 @@ export const listingRouter = Router();
 
 const submitFlag = z.object({ submit: z.boolean().default(false) });
 
+const flag = z.enum(["1", "true"]).optional().transform(Boolean);
+
+const listQuery = pageQuery(20, 100).extend({
+  status: z.enum(listings.LISTING_STATUSES).optional(),
+  category: z.string().max(40).optional(),
+  transaction: z.enum(["sale", "lease", "rent"]).optional(),
+  projectId: z.uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+  tracked: flag,
+  attention: flag,
+  sort: z.enum(["updated", "views", "enquiries", "price"]).default("updated"),
+});
+
+/** One page of the seller's listings: `{ items, nextCursor }`. */
 listingRouter.get("/", async (req, res) => {
-  res.json(await listings.listListings(sellerOf(req).sellerId));
+  res.json(await listings.listListings(sellerOf(req).sellerId, parse(listQuery, req.query)));
 });
 
 listingRouter.post("/", async (req, res) => {

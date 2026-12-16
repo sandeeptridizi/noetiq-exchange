@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { useSearchParams } from "react-router"
 import {
   TbAlarm,
@@ -24,12 +24,15 @@ import {
 import type { IconType } from "react-icons"
 
 import { Drawer, Modal } from "@/components/modal"
+import { SearchPicker, searchListings, searchProjects, type PickerOption } from "@/components/search-picker"
 import {
   btn,
   Card,
   EmptyState,
   Field,
   LeadStatusBadge,
+  ListNotice,
+  LoadMore,
   PageHeader,
   PriorityBadge,
   StatCard,
@@ -50,9 +53,10 @@ import {
   SOURCE_LABELS,
   timeAgo,
 } from "@/lib/format"
-import { ApiError, seller, useSeller, type SellerState } from "@/lib/store"
+import { ApiError, seller, useSeller } from "@/lib/store"
 import { toastError } from "@/lib/toast-error"
-import type { EnquiryType, Lead, LeadActivityType, LeadPriority, LeadSource, LeadStatus } from "@/lib/types"
+import type { EnquiryType, Lead, LeadActivityType, LeadPriority, LeadSource, LeadStatus, SiteVisit } from "@/lib/types"
+import { fetchAll, toQuery, useCursorList, useDebounced, useFetch, useRecord } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 const ACTIVITY_ICON: Record<LeadActivityType, IconType> = {
@@ -66,15 +70,20 @@ const ACTIVITY_ICON: Record<LeadActivityType, IconType> = {
   follow_up: TbAlarm,
 }
 
-function propertyName(s: SellerState, lead: Lead) {
-  return s.listings.find((l) => l.id === lead.listingId)?.title ?? s.projects.find((p) => p.id === lead.projectId)?.name ?? "General enquiry"
+function propertyName(lead: Lead) {
+  return lead.listingTitle ?? lead.projectName ?? "General enquiry"
 }
 
-function exportCsv(s: SellerState, leads: Lead[]) {
+/** Listings, and projects for developers and brokers, matching the search. */
+function searchProperties(q: string, withProjects: boolean) {
+  return Promise.all([searchListings(q), withProjects ? searchProjects(q) : Promise.resolve([])]).then(([a, b]) => [...a, ...b])
+}
+
+function exportCsv(leads: Lead[]) {
   const header = ["Lead ID", "Name", "Phone", "Email", "Company", "Property", "Source", "Type", "Status", "Priority", "Budget", "Received"]
   const esc = (v: string | number | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`
   const rows = leads.map((l) =>
-    [l.code, l.name, l.phone, l.email, l.company, propertyName(s, l), SOURCE_LABELS[l.source], ENQUIRY_TYPE_LABELS[l.type], LEAD_STATUS_LABELS[l.status], PRIORITY_LABELS[l.priority], l.budget, formatDate(l.createdAt)].map(esc).join(",")
+    [l.code, l.name, l.phone, l.email, l.company, propertyName(l), SOURCE_LABELS[l.source], ENQUIRY_TYPE_LABELS[l.type], LEAD_STATUS_LABELS[l.status], PRIORITY_LABELS[l.priority], l.budget, formatDate(l.createdAt)].map(esc).join(",")
   )
   const blob = new Blob([[header.join(","), ...rows].join("\n")], { type: "text/csv" })
   const a = document.createElement("a")
@@ -93,8 +102,9 @@ export function LeadsPage() {
   const [q, setQ] = useState("")
   const [source, setSource] = useState<LeadSource | "">("")
   const [priority, setPriority] = useState<LeadPriority | "">("")
-  const [property, setProperty] = useState("")
+  const [property, setProperty] = useState<PickerOption | null>(null)
   const [adding, setAdding] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const setParam = (k: string, v: string | null) => {
     const next = new URLSearchParams(params)
@@ -103,21 +113,40 @@ export function LeadsPage() {
     setParams(next, { replace: true })
   }
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return [...s.leads]
-      .filter((l) => !source || l.source === source)
-      .filter((l) => !priority || l.priority === priority)
-      .filter((l) => !property || l.listingId === property || l.projectId === property)
-      .filter((l) => !term || [l.name, l.code, l.phone, l.email, l.company ?? ""].some((v) => v.toLowerCase().includes(term)))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  }, [s.leads, q, source, priority, property])
+  // Search and filters run on the server; the tabs count what they match.
+  const search = useDebounced(q.trim())
+  const filters = {
+    q: search,
+    source,
+    priority,
+    listingId: property?.kind === "listing" ? property.id : undefined,
+    projectId: property?.kind === "project" ? property.id : undefined,
+  }
+  const filtered = Boolean(search || source || priority || property)
+  const byStatus = view === "table" && status !== "all" ? status : undefined
+  const inView = (l: Lead) => !byStatus || l.status === byStatus
+  const list = useCursorList<Lead>("/seller/leads", { ...filters, status: byStatus }, { topic: "leads", keep: inView, prepend: (l) => !filtered && inView(l) })
+  const counted = useFetch<{ total: number; byStatus: Record<LeadStatus, number> }>(`/seller/leads/counts?${toQuery(filters)}`, "leads").data
+  const counts = counted?.byStatus ?? s.overview.leads.byStatus
+  const rows = list.items
+  const { leads: totals } = s.overview
+  const converted = totals.byStatus.converted
 
-  const rows = status === "all" ? filtered : filtered.filter((l) => l.status === status)
-  const counts = Object.fromEntries(LEAD_STATUS_ORDER.map((st) => [st, filtered.filter((l) => l.status === st).length]))
-  const due = s.leads.filter((l) => l.followUp && !l.followUp.done && isBefore(l.followUp.at, 86_400_000)).length
-  const converted = s.leads.filter((l) => l.status === "converted").length
-  const lead = s.leads.find((l) => l.id === openId) ?? null
+  // A lead opened from a link may not be on the pages loaded so far.
+  const listed = rows.find((l) => l.id === openId)
+  const opened = useRecord<Lead>(openId && !listed ? `/seller/leads/${openId}` : null, "leads")
+  const lead = listed ?? opened.data
+
+  async function exportRows() {
+    setExporting(true)
+    try {
+      exportCsv(await fetchAll<Lead>("/seller/leads", { ...filters, status: byStatus }))
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <>
@@ -126,8 +155,8 @@ export function LeadsPage() {
         description="Every enquiry from your listings, projects and ads, with a unique lead ID and full history."
         actions={
           <>
-            <button type="button" className={btn.outline} onClick={() => exportCsv(s, rows)} disabled={!rows.length}>
-              <TbDownload /> Export CSV
+            <button type="button" className={btn.outline} onClick={() => void exportRows()} disabled={!rows.length || exporting}>
+              <TbDownload /> {exporting ? "Exporting…" : "Export CSV"}
             </button>
             <button type="button" className={btn.primary} onClick={() => setAdding(true)}>
               <TbUserPlus /> Add lead
@@ -137,10 +166,10 @@ export function LeadsPage() {
       />
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard label="New, not contacted" value={s.leads.filter((l) => l.status === "new").length} icon={TbFlame} tone="brand" hint="Respond within 1 hour" />
-        <StatCard label="Follow-ups due" value={due} icon={TbBellRinging} tone="info" hint="Today and overdue" />
+        <StatCard label="New, not contacted" value={totals.byStatus.new} icon={TbFlame} tone="brand" hint="Respond within 1 hour" />
+        <StatCard label="Follow-ups due" value={totals.followUpsDue} icon={TbBellRinging} tone="info" hint="Today and overdue" />
         <StatCard label="Visits scheduled" value={counts.site_visit_scheduled ?? 0} icon={TbCalendarPlus} hint="Upcoming site visits" />
-        <StatCard label="Converted" value={converted} icon={TbTrophy} tone="success" hint={`${Math.round((converted / Math.max(1, s.leads.length)) * 100)}% conversion`} />
+        <StatCard label="Converted" value={converted} icon={TbTrophy} tone="success" hint={`${Math.round((converted / Math.max(1, totals.total)) * 100)}% conversion`} />
       </div>
 
       <Card className="mt-6">
@@ -150,7 +179,7 @@ export function LeadsPage() {
               className="flex-1 border-b-0"
               value={status}
               onChange={(v) => setParam("status", v === "all" ? null : v)}
-              items={[{ value: "all" as const, label: "All", count: filtered.length }, ...LEAD_STATUS_ORDER.map((st) => ({ value: st, label: LEAD_STATUS_LABELS[st], count: counts[st] }))]}
+              items={[{ value: "all" as const, label: "All", count: counted?.total ?? totals.total }, ...LEAD_STATUS_ORDER.map((st) => ({ value: st, label: LEAD_STATUS_LABELS[st], count: counts[st] ?? 0 }))]}
             />
           ) : (
             <p className="pb-3 text-sm text-muted-foreground">Drag a card to another column to change its status.</p>
@@ -171,19 +200,15 @@ export function LeadsPage() {
             <TbSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, email or lead ID" className="field pl-9" aria-label="Search leads" />
           </div>
-          <select value={property} onChange={(e) => setProperty(e.target.value)} className="field w-auto max-w-56" aria-label="Property">
-            <option value="">All properties</option>
-            {s.listings.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.title}
-              </option>
-            ))}
-            {s.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                Project · {p.name}
-              </option>
-            ))}
-          </select>
+          <SearchPicker
+            className="w-full sm:w-56"
+            value={property}
+            onChange={setProperty}
+            search={(term) => searchProperties(term, s.user?.sellerType !== "owner")}
+            placeholder="Search listings and projects"
+            emptyLabel="All properties"
+            ariaLabel="Property"
+          />
           <select value={source} onChange={(e) => setSource(e.target.value as LeadSource | "")} className="field w-auto" aria-label="Source">
             <option value="">All sources</option>
             {Object.entries(SOURCE_LABELS).map(([k, v]) => (
@@ -202,11 +227,13 @@ export function LeadsPage() {
           </select>
         </div>
 
-        {view === "board" ? (
-          <Board s={s} leads={filtered} onOpen={(id) => setParam("lead", id)} />
+        {rows.length === 0 && (list.loading || list.error) ? (
+          <ListNotice list={list} />
+        ) : view === "board" ? (
+          <Board leads={rows} counts={counts} onOpen={(id) => setParam("lead", id)} />
         ) : rows.length === 0 ? (
           <div className="p-5">
-            <EmptyState icon={TbUsers} title="No leads here" body={s.leads.length ? "Try another status or clear the filters." : "Enquiries from buyers will appear here as soon as your listings go live."} />
+            <EmptyState icon={TbUsers} title="No leads here" body={totals.total ? "Try another status or clear the filters." : "Enquiries from buyers will appear here as soon as your listings go live."} />
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -244,7 +271,7 @@ export function LeadsPage() {
                         </div>
                       </td>
                       <td className="max-w-52 px-3 py-3.5">
-                        <p className="truncate">{propertyName(s, l)}</p>
+                        <p className="truncate">{propertyName(l)}</p>
                       </td>
                       <td className="px-3 py-3.5">
                         <p>{ENQUIRY_TYPE_LABELS[l.type]}</p>
@@ -274,15 +301,17 @@ export function LeadsPage() {
             </table>
           </div>
         )}
+        {rows.length > 0 && <LoadMore list={list} className="border-t" />}
       </Card>
 
-      <LeadDrawer lead={lead} s={s} onClose={() => setParam("lead", null)} />
+      <LeadDrawer lead={lead} onClose={() => setParam("lead", null)} />
       <AddLeadDialog open={adding} onClose={() => setAdding(false)} onCreated={(id) => setParam("lead", id)} />
     </>
   )
 }
 
-function Board({ s, leads, onOpen }: { s: SellerState; leads: Lead[]; onOpen: (id: string) => void }) {
+/** The loaded leads by status; column totals come from the server. */
+function Board({ leads, counts, onOpen }: { leads: Lead[]; counts: Partial<Record<LeadStatus, number>>; onOpen: (id: string) => void }) {
   const [over, setOver] = useState<LeadStatus | null>(null)
   return (
     <div className="no-scrollbar flex gap-3 overflow-x-auto p-4 sm:p-5">
@@ -300,7 +329,7 @@ function Board({ s, leads, onOpen }: { s: SellerState; leads: Lead[]; onOpen: (i
               e.preventDefault()
               setOver(null)
               const id = e.dataTransfer.getData("text/lead")
-              const lead = s.leads.find((l) => l.id === id)
+              const lead = leads.find((l) => l.id === id)
               if (lead && lead.status !== st) {
                 seller
                   .updateLead(id, { status: st })
@@ -312,7 +341,7 @@ function Board({ s, leads, onOpen }: { s: SellerState; leads: Lead[]; onOpen: (i
           >
             <div className="flex items-center justify-between px-3 py-2.5">
               <LeadStatusBadge status={st} />
-              <span className="text-xs font-semibold text-muted-foreground">{col.length}</span>
+              <span className="text-xs font-semibold text-muted-foreground">{counts[st] ?? col.length}</span>
             </div>
             <div className="flex min-h-32 flex-col gap-2 px-2 pb-2">
               {col.map((l) => (
@@ -325,7 +354,7 @@ function Board({ s, leads, onOpen }: { s: SellerState; leads: Lead[]; onOpen: (i
                   className="cursor-grab rounded-lg border bg-card p-3 text-left shadow-xs transition hover:shadow-md active:cursor-grabbing"
                 >
                   <p className="truncate text-sm font-semibold">{l.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{propertyName(s, l)}</p>
+                  <p className="truncate text-xs text-muted-foreground">{propertyName(l)}</p>
                   <div className="mt-2 flex items-center justify-between">
                     <PriorityBadge priority={l.priority} />
                     <span className="text-[0.7rem] text-muted-foreground">{timeAgo(l.createdAt)}</span>
@@ -342,7 +371,7 @@ function Board({ s, leads, onOpen }: { s: SellerState; leads: Lead[]; onOpen: (i
 
 const SLOTS = ["10:00 AM", "11:00 AM", "12:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM"]
 
-function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; onClose: () => void }) {
+function LeadDrawer({ lead, onClose }: { lead: Lead | null; onClose: () => void }) {
   const [noteType, setNoteType] = useState<"note" | "call" | "email" | "whatsapp">("note")
   const [note, setNote] = useState("")
   const [fu, setFu] = useState({ at: "", note: "" })
@@ -351,7 +380,6 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
 
   if (!lead) return <Drawer open={false} onClose={onClose} title="">{null}</Drawer>
 
-  const visits = s.visits.filter((v) => v.leadId === lead.id)
   // The server moves a new lead to "contacted" when you reach out.
   const contact = (type: "call" | "whatsapp" | "email") => {
     seller.logActivity(lead.id, type, { call: "Called the buyer", whatsapp: "Messaged on WhatsApp", email: "Sent an email" }[type]).catch(toastError)
@@ -436,7 +464,7 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
             ["Enquiry", ENQUIRY_TYPE_LABELS[lead.type]],
             ["Source", SOURCE_LABELS[lead.source]],
             ["Budget", lead.budget ? formatINR(lead.budget) : "—"],
-            ["Property", propertyName(s, lead)],
+            ["Property", propertyName(lead)],
           ].map(([k, v]) => (
             <div key={k} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -545,14 +573,7 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
               </button>
             )}
           </div>
-          {visits.map((v) => (
-            <div key={v.id} className="flex items-center justify-between border-t px-4 py-2.5 text-sm">
-              <span>
-                {formatDate(v.date, { weekday: "short", day: "numeric", month: "short" })} · {v.slot} · {v.mode === "video" ? "Video tour" : "In person"}
-              </span>
-              <span className="text-xs font-semibold text-muted-foreground capitalize">{v.status.replace("_", " ")}</span>
-            </div>
-          ))}
+          <LeadVisits leadId={lead.id} />
           {panel === "visit" && (
             <form className="space-y-3 border-t p-4" onSubmit={scheduleVisit}>
               <div className="grid gap-3 sm:grid-cols-3">
@@ -622,9 +643,31 @@ function LeadDrawer({ lead, s, onClose }: { lead: Lead | null; s: SellerState; o
   )
 }
 
+/** The lead's site visits, latest first, a page at a time. */
+function LeadVisits({ leadId }: { leadId: string }) {
+  const visits = useCursorList<SiteVisit>("/seller/site-visits", { leadId }, { topic: "visits", limit: 10, prepend: (v) => v.leadId === leadId })
+  return (
+    <>
+      {visits.items.map((v) => (
+        <div key={v.id} className="flex items-center justify-between border-t px-4 py-2.5 text-sm">
+          <span>
+            {formatDate(v.date, { weekday: "short", day: "numeric", month: "short" })} · {v.slot} · {v.mode === "video" ? "Video tour" : "In person"}
+          </span>
+          <span className="text-xs font-semibold text-muted-foreground capitalize">{v.status.replace("_", " ")}</span>
+        </div>
+      ))}
+      {visits.hasMore && (
+        <button type="button" onClick={visits.loadMore} disabled={visits.loadingMore} className="w-full border-t px-4 py-2 text-xs font-semibold text-primary hover:bg-muted dark:text-foreground">
+          {visits.loadingMore ? "Loading…" : "Show older visits"}
+        </button>
+      )}
+    </>
+  )
+}
+
 function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
   const s = useSeller()
-  const empty = { name: "", phone: "", email: "", company: "", property: "", source: "phone" as LeadSource, type: "general" as EnquiryType, priority: "medium" as LeadPriority, message: "", budget: "" }
+  const empty = { name: "", phone: "", email: "", company: "", property: null as PickerOption | null, source: "phone" as LeadSource, type: "general" as EnquiryType, priority: "medium" as LeadPriority, message: "", budget: "" }
   const [f, setF] = useState(empty)
   const [err, setErr] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -637,7 +680,7 @@ function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) er.email = "Enter a valid email."
     setErr(er)
     if (Object.keys(er).length) return
-    const isProject = s.projects.some((p) => p.id === f.property)
+    const isProject = f.property?.kind === "project"
     setBusy(true)
     try {
       const lead = await seller.addLead({
@@ -646,8 +689,8 @@ function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
         email: f.email,
         company: f.company || undefined,
         buyerType: f.company ? "corporate" : "individual",
-        listingId: isProject ? undefined : f.property || undefined,
-        projectId: isProject ? f.property : undefined,
+        listingId: isProject ? undefined : f.property?.id,
+        projectId: isProject ? f.property?.id : undefined,
         source: f.source,
         type: f.type,
         priority: f.priority,
@@ -682,19 +725,14 @@ function AddLeadDialog({ open, onClose, onCreated }: { open: boolean; onClose: (
           <input id="lc" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} className="field" />
         </Field>
         <Field label="Interested in" htmlFor="lprop" className="sm:col-span-2">
-          <select id="lprop" value={f.property} onChange={(e) => setF({ ...f, property: e.target.value })} className="field">
-            <option value="">General / not specific</option>
-            {s.listings.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.title}
-              </option>
-            ))}
-            {s.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                Project · {p.name}
-              </option>
-            ))}
-          </select>
+          <SearchPicker
+            id="lprop"
+            value={f.property}
+            onChange={(property) => setF({ ...f, property })}
+            search={(term) => searchProperties(term, s.user?.sellerType !== "owner")}
+            placeholder="Search listings and projects"
+            emptyLabel="General / not specific"
+          />
         </Field>
         <Field label="Source" htmlFor="lsrc">
           <select id="lsrc" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value as LeadSource })} className="field">

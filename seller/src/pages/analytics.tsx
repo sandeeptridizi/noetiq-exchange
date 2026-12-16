@@ -3,12 +3,13 @@ import { Link, useSearchParams } from "react-router"
 import { TbEye, TbHeart, TbBulb, TbMessage, TbPercentage, TbPhone } from "react-icons/tb"
 
 import { DonutChart, HBarChart, Legend, TrendChart } from "@/components/charts"
-import { btn, Card, CardHeader, PageHeader, Progress, PropertyImage, StatCard } from "@/components/shared"
+import { SearchPicker, searchListings } from "@/components/search-picker"
+import { btn, Card, CardHeader, ListNotice, LoadMore, PageHeader, Progress, PropertyImage, StatCard } from "@/components/shared"
 import { CATEGORY_LABELS, formatNumber, formatPrice, SOURCE_LABELS } from "@/lib/format"
 import { listingScore } from "@/lib/listing-score"
-import { useSeller } from "@/lib/store"
-import type { LeadSource } from "@/lib/types"
+import type { Listing } from "@/lib/types"
 import { useAnalytics } from "@/lib/use-analytics"
+import { useCursorList, useRecord } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 const SERIES = [
@@ -20,35 +21,25 @@ const SERIES = [
 const SOURCE_COLORS = ["var(--chart-2)", "var(--chart-1)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--muted-foreground)"]
 
 export function AnalyticsPage() {
-  const s = useSeller()
   const [params, setParams] = useSearchParams()
   const listingId = params.get("listing") ?? ""
   const [range, setRange] = useState<7 | 30 | 90>(30)
 
-  const tracked = s.listings.filter((l) => l.stats.views > 0)
-  const selected = s.listings.find((l) => l.id === listingId)
-  const { series, shortlists } = useAnalytics(range, selected?.id)
+  // Viewed listings, most enquiries first, a page at a time.
+  const table = useCursorList<Listing>("/seller/listings", { tracked: true, sort: "enquiries" }, { topic: "listings" })
+  const tracked = table.items
+  const selected = useRecord<Listing>(listingId ? `/seller/listings/${listingId}` : null, "listings").data ?? undefined
+  const { series, shortlists, sources, byCategory: categories } = useAnalytics(range, listingId || undefined)
   const sum = (k: "views" | "contacts" | "enquiries") => series.reduce((a, d) => a + d[k], 0)
   const views = sum("views")
   const contacts = sum("contacts")
   const enquiries = sum("enquiries")
 
-  const leads = s.leads.filter((l) => !selected || l.listingId === selected.id)
-  const bySource = Object.entries(
-    leads.reduce<Record<string, number>>((acc, l) => {
-      acc[l.source] = (acc[l.source] ?? 0) + 1
-      return acc
-    }, {})
-  )
-    .sort((a, b) => b[1] - a[1])
-    .map(([k, v], i) => ({ label: SOURCE_LABELS[k as LeadSource], value: v, color: SOURCE_COLORS[i % SOURCE_COLORS.length] }))
+  // Counted on the server.
+  const bySource = sources.map((x, i) => ({ label: SOURCE_LABELS[x.source] ?? x.source, value: x.count, color: SOURCE_COLORS[i % SOURCE_COLORS.length] }))
+  const byCategory = categories.map((x) => ({ label: CATEGORY_LABELS[x.category] ?? x.category, value: x.enquiries }))
 
-  const byCategory = Object.entries(
-    tracked.reduce<Record<string, number>>((acc, l) => {
-      acc[CATEGORY_LABELS[l.category]] = (acc[CATEGORY_LABELS[l.category]] ?? 0) + l.stats.enquiries
-      return acc
-    }, {})
-  ).map(([label, value]) => ({ label, value }))
+  // Suggestions from the most-enquired listings loaded below.
 
   const tips = tracked
     .map((l) => {
@@ -68,19 +59,15 @@ export function AnalyticsPage() {
         description="How buyers find and respond to your listings."
         actions={
           <>
-            <select
-              value={listingId}
-              onChange={(e) => setParams(e.target.value ? { listing: e.target.value } : {})}
-              className="field w-auto max-w-64"
-              aria-label="Listing"
-            >
-              <option value="">All listings</option>
-              {tracked.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.title}
-                </option>
-              ))}
-            </select>
+            <SearchPicker
+              className="w-full sm:w-64"
+              value={listingId ? { id: listingId, label: selected?.title ?? "Listing", kind: "listing" } : null}
+              onChange={(o) => setParams(o ? { listing: o.id } : {})}
+              search={(q) => searchListings(q, { tracked: "1", sort: "views" })}
+              placeholder="Search viewed listings"
+              emptyLabel="All listings"
+              ariaLabel="Listing"
+            />
             <div className="flex rounded-lg border bg-card p-0.5">
               {([7, 30, 90] as const).map((r) => (
                 <button key={r} type="button" onClick={() => setRange(r)} aria-pressed={range === r} className={cn("rounded-md px-3 py-1.5 text-sm font-semibold", range === r ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
@@ -213,9 +200,7 @@ export function AnalyticsPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {[...tracked]
-                .sort((a, b) => b.stats.enquiries - a.stats.enquiries)
-                .map((l) => {
+              {tracked.map((l) => {
                   const rate = (l.stats.enquiries / Math.max(1, l.stats.views)) * 100
                   return (
                     <tr key={l.id} className={cn("hover:bg-muted/50", l.id === listingId && "bg-primary/5")}>
@@ -246,7 +231,7 @@ export function AnalyticsPage() {
                     </tr>
                   )
                 })}
-              {!tracked.length && (
+              {!tracked.length && !table.loading && !table.error && (
                 <tr>
                   <td colSpan={7} className="px-5 py-10 text-center text-muted-foreground">
                     Stats appear once a listing goes live.
@@ -256,6 +241,8 @@ export function AnalyticsPage() {
             </tbody>
           </table>
         </div>
+        {!tracked.length && <ListNotice list={table} />}
+        <LoadMore list={table} className="border-t" />
       </Card>
     </>
   )

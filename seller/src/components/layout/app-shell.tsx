@@ -27,17 +27,19 @@ import { Logo } from "@/components/brand/logo"
 import { SessionGate } from "@/components/session-gate"
 import { btn, Progress } from "@/components/shared"
 import { useTheme } from "@/components/theme-provider"
-import { SITE_URL } from "@/lib/api"
+import { api, SITE_URL } from "@/lib/api"
 import { daysUntil, initials, SELLER_TYPE_LABELS, timeAgo } from "@/lib/format"
 import { activeListingCount, currentPlan, seller, useSeller, type SellerState } from "@/lib/store"
+import type { Lead, Listing } from "@/lib/types"
+import { toQuery, useDebounced, type Page } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 type NavItem = { to: string; label: string; icon: IconType; count?: number; alert?: boolean; end?: boolean }
 
 function useNav(s: SellerState): { heading: string; items: NavItem[] }[] {
-  const newLeads = s.leads.filter((l) => l.status === "new").length
-  const upcoming = s.visits.filter((v) => ["requested", "confirmed", "rescheduled"].includes(v.status)).length
-  const needsAction = s.listings.filter((l) => l.status === "rejected" || l.status === "expired").length
+  const newLeads = s.overview.leads.byStatus.new
+  const upcoming = s.overview.visits.upcoming
+  const needsAction = s.overview.listings.needsAction
   return [
     { heading: "", items: [{ to: "/", label: "Dashboard", icon: TbLayoutDashboard, end: true }] },
     {
@@ -168,7 +170,7 @@ function NotificationsMenu({ s }: { s: SellerState }) {
   const [open, setOpen] = useState(false)
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false))
   const navigate = useNavigate()
-  const unread = s.notifications.filter((n) => !n.read).length
+  const unread = s.overview.notifications.unread
 
   return (
     <div className="relative" ref={ref}>
@@ -182,7 +184,7 @@ function NotificationsMenu({ s }: { s: SellerState }) {
         <TbBell className="size-5!" />
         {unread > 0 && (
           <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-brand text-[0.6rem] font-bold text-white ring-2 ring-card">
-            {unread}
+            {unread > 99 ? "99+" : unread}
           </span>
         )}
       </button>
@@ -197,7 +199,7 @@ function NotificationsMenu({ s }: { s: SellerState }) {
             )}
           </div>
           <ul className="max-h-96 divide-y overflow-y-auto">
-            {s.notifications.slice(0, 6).map((n) => (
+            {s.recentNotifications.map((n) => (
               <li key={n.id}>
                 <button
                   type="button"
@@ -217,7 +219,7 @@ function NotificationsMenu({ s }: { s: SellerState }) {
                 </button>
               </li>
             ))}
-            {s.notifications.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">You're all caught up.</li>}
+            {s.recentNotifications.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">You're all caught up.</li>}
           </ul>
           <Link to="/notifications" onClick={() => setOpen(false)} className="block border-t py-2.5 text-center text-sm font-semibold text-primary hover:bg-muted dark:text-foreground">
             View all notifications
@@ -315,25 +317,43 @@ function AccountMenu({ s }: { s: SellerState }) {
   )
 }
 
-function GlobalSearch({ s }: { s: SellerState }) {
+type SearchResult = { key: string; label: string; meta: string; to: string }
+
+/** Listings and leads matching the box, searched on the server. */
+function GlobalSearch() {
   const [q, setQ] = useState("")
   const [open, setOpen] = useState(false)
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false))
   const navigate = useNavigate()
-  const term = q.trim().toLowerCase()
+  const term = useDebounced(q.trim(), 250)
+  const [found, setFound] = useState<{ term: string; results: SearchResult[] }>({ term: "", results: [] })
 
-  const results = term
-    ? [
-        ...s.listings
-          .filter((l) => l.title.toLowerCase().includes(term) || l.code.toLowerCase().includes(term) || l.locality.toLowerCase().includes(term))
-          .slice(0, 4)
-          .map((l) => ({ key: l.id, label: l.title, meta: `Listing · ${l.code}`, to: `/listings/${l.id}/edit` })),
-        ...s.leads
-          .filter((l) => l.name.toLowerCase().includes(term) || l.code.toLowerCase().includes(term) || l.phone.includes(term))
-          .slice(0, 4)
-          .map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${l.code}`, to: `/leads?lead=${l.id}` })),
-      ]
-    : []
+  useEffect(() => {
+    if (!term) return
+    let live = true
+    const query = toQuery({ q: term, limit: 4 })
+    Promise.all([api<Page<Listing>>("GET", `/seller/listings?${query}`), api<Page<Lead>>("GET", `/seller/leads?${query}`)]).then(
+      ([listings, leads]) => {
+        if (!live) return
+        setFound({
+          term,
+          results: [
+            ...listings.items.map((l) => ({ key: l.id, label: l.title || "Untitled listing", meta: `Listing · ${l.code}`, to: `/listings/${l.id}/edit` })),
+            ...leads.items.map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${l.code}`, to: `/leads?lead=${l.id}` })),
+          ],
+        })
+      },
+      () => {
+        if (live) setFound({ term, results: [] })
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [term])
+
+  const searching = q.trim() !== found.term
+  const results = found.term && found.term === term ? found.results : []
 
   return (
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
@@ -349,9 +369,11 @@ function GlobalSearch({ s }: { s: SellerState }) {
         className="field h-10 rounded-full bg-muted/60 pl-9"
         aria-label="Search"
       />
-      {open && term && (
+      {open && q.trim() && (
         <div className="absolute inset-x-0 z-50 mt-2 overflow-hidden rounded-xl border bg-popover shadow-xl">
-          {results.length ? (
+          {searching ? (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">Searching…</p>
+          ) : results.length ? (
             <ul className="py-1">
               {results.map((r) => (
                 <li key={r.key}>
@@ -386,6 +408,8 @@ export function AppShell() {
 
   useEffect(() => {
     window.scrollTo(0, 0)
+    // Badges and plan usage follow the seller around the panel.
+    if (seller.ready()) void seller.refreshOverview()
   }, [location.pathname])
 
   if (s.status !== "ready") return <SessionGate />
@@ -418,7 +442,7 @@ export function AppShell() {
             <TbMenu2 className="size-5!" />
           </button>
           <Logo to="/" className="lg:hidden [&_svg]:size-7 [&>span:nth-child(2)]:hidden sm:[&>span:nth-child(2)]:flex" />
-          <GlobalSearch s={s} />
+          <GlobalSearch />
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
             <Link to="/listings/new" className={cn(btn.brand, "h-9 rounded-full px-3 sm:px-4")}>
               <TbPlus />

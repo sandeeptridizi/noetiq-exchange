@@ -34,7 +34,7 @@ const STATS = [
 /** A home-page shelf; empty (and so hidden) rather than an error page if the API is down. */
 async function shelf(filters: SearchFilters, pageSize: number): Promise<Property[]> {
   try {
-    return (await searchProperties(filters, { pageSize, revalidate: 60 })).items
+    return (await searchProperties(filters, { limit: pageSize, revalidate: 60 })).items
   } catch {
     return []
   }
@@ -114,7 +114,7 @@ export default async function HomePage() {
         />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {featured.map((p) => (
-            <PropertyCard key={p.id} property={p} />
+            <PropertyCard key={p.id} property={p} showFeatured={false} />
           ))}
         </div>
       </section>

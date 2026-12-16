@@ -15,6 +15,7 @@ export const sellerListings = (sellerId: string) =>
     .include("category")
     .include("city")
     .include("locality")
+    .include("project")
     .include("media", (m) => m.orderBy((x) => x.sortOrder.asc()))
     .include("amenities", (a) => a.include("amenity"))
     .include("promotions", (p) => p.where({ isActive: true }).orderBy((x) => x.endsAt.desc()))
@@ -42,6 +43,7 @@ export function toListing(p: ListingRow) {
     address: p.addressLine ?? "",
     landmark: p.landmark ?? undefined,
     projectId: p.projectId ?? undefined,
+    projectName: p.project?.name,
     images: images.map((m) => m.url),
     videoUrl: p.media.find((m) => m.type === "video")?.url,
     files: p.media

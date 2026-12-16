@@ -10,27 +10,22 @@ import {
 } from "react-icons/tb"
 
 import { Modal } from "@/components/modal"
-import { btn, Card, CardHeader, Chip, Field, PageHeader, StatusPill, Switch, Table, TableEmpty, Tabs } from "@/components/shared"
+import { btn, Card, CardHeader, Chip, CursorPagination, Field, PageHeader, StatusPill, Switch, Table, TableEmpty, TableLoading, Tabs } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { AUDIENCE_LABELS, CHANNEL_LABELS, formatDateTime } from "@/lib/format"
-import { admin, useAdmin, type AdminState } from "@/lib/store"
-import type { Audience, NotificationChannel, NotificationTemplate, SellerType } from "@/lib/types"
+import { useApi, useCursorTable } from "@/lib/lists"
+import { admin, useAdmin } from "@/lib/store"
+import type { Audience, AudienceCounts, Broadcast, NotificationChannel, NotificationTemplate } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const CHANNEL_ICON: Record<NotificationChannel, typeof TbMail> = { in_app: TbBell, email: TbMail, sms: TbDeviceMobile, whatsapp: TbMessageCircle }
-
-/** Active accounts a broadcast to this audience reaches. */
-function reach(s: AdminState, a: Audience) {
-  const sellers = s.sellers.filter((x) => x.status === "active")
-  const buyers = s.buyers.filter((x) => x.status === "active").length
-  const ofType = (t: SellerType) => sellers.filter((x) => x.type === t).length
-  return { all: sellers.length + buyers, sellers: sellers.length, buyers, developers: ofType("developer"), brokers: ofType("broker"), owners: ofType("owner") }[a]
-}
 
 export function NotificationsPage() {
   const s = useAdmin()
   const [tab, setTab] = useState<"compose" | "templates">("compose")
   const [tpl, setTpl] = useState<NotificationTemplate | null>(null)
+  // Read while the templates tab is open too, so the tab keeps its count.
+  const table = useCursorTable<Broadcast>("broadcasts", "/admin/broadcasts", {}, { limit: 10 })
 
   return (
     <>
@@ -40,7 +35,7 @@ export function NotificationsPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { value: "compose", label: "Broadcasts", count: s.broadcasts.length },
+          { value: "compose", label: "Broadcasts", count: table.loading ? undefined : table.total },
           { value: "templates", label: "Automated templates", count: s.templates.length },
         ]}
       />
@@ -60,36 +55,36 @@ export function NotificationsPage() {
                 </>
               }
             >
-              {[...s.broadcasts]
-                .sort((a, b) => b.sendAt.localeCompare(a.sendAt))
-                .map((b) => (
-                  <tr key={b.id}>
-                    <td className="max-w-72 min-w-56">
-                      <p className="truncate font-semibold">{b.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">{b.body}</p>
-                    </td>
-                    <td className="whitespace-nowrap">{AUDIENCE_LABELS[b.audience]}</td>
-                    <td>
-                      <div className="flex gap-1">
-                        {b.channels.map((c) => {
-                          const Icon = CHANNEL_ICON[c]
-                          return (
-                            <span key={c} title={CHANNEL_LABELS[c]} className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                              <Icon className="size-3.5" />
-                            </span>
-                          )
-                        })}
-                      </div>
-                    </td>
-                    <td className="text-right tabular-nums">{b.recipients.toLocaleString("en-IN")}</td>
-                    <td className="whitespace-nowrap">
-                      <StatusPill tone={b.status === "sent" ? "success" : "info"}>{b.status === "sent" ? "Sent" : "Scheduled"}</StatusPill>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{formatDateTime(b.sendAt)}</p>
-                    </td>
-                  </tr>
-                ))}
-              {s.broadcasts.length === 0 && <TableEmpty cols={5} text="Nothing sent yet." />}
+              {table.rows.map((b) => (
+                <tr key={b.id}>
+                  <td className="max-w-72 min-w-56">
+                    <p className="truncate font-semibold">{b.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">{b.body}</p>
+                  </td>
+                  <td className="whitespace-nowrap">{AUDIENCE_LABELS[b.audience]}</td>
+                  <td>
+                    <div className="flex gap-1">
+                      {b.channels.map((c) => {
+                        const Icon = CHANNEL_ICON[c]
+                        return (
+                          <span key={c} title={CHANNEL_LABELS[c]} className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                            <Icon className="size-3.5" />
+                          </span>
+                        )
+                      })}
+                    </div>
+                  </td>
+                  <td className="text-right tabular-nums">{b.recipients.toLocaleString("en-IN")}</td>
+                  <td className="whitespace-nowrap">
+                    <StatusPill tone={b.status === "sent" ? "success" : "info"}>{b.status === "sent" ? "Sent" : "Scheduled"}</StatusPill>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{formatDateTime(b.sendAt)}</p>
+                  </td>
+                </tr>
+              ))}
+              {table.loading && <TableLoading cols={5} />}
+              {!table.loading && table.rows.length === 0 && <TableEmpty cols={5} text="Nothing sent yet." />}
             </Table>
+            <CursorPagination table={table} />
           </Card>
         </div>
       ) : (
@@ -137,6 +132,8 @@ function Composer() {
   const [when, setWhen] = useState<"now" | "later">("now")
   const [at, setAt] = useState("")
   const [confirm, setConfirm] = useState(false)
+  const counts = useApi<AudienceCounts>("/admin/broadcasts/audience", ["sellers", "buyers"]).data
+  const reach = counts ? counts[audience].toLocaleString("en-IN") : "…"
   const whatsappOff = !s.settings.integrations.whatsappEnabled
   const valid = title.trim() && body.trim() && channels.length && (when === "now" || (at && new Date(at) > new Date()))
   const toggle = (c: NotificationChannel) => setChannels((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]))
@@ -145,7 +142,7 @@ function Composer() {
     <Card className="h-fit">
       <CardHeader title="New broadcast" description="Announcements, offers and maintenance notices." />
       <div className="space-y-4 p-5">
-        <Field label="Audience" htmlFor="bc-aud" hint={`≈ ${reach(s, audience).toLocaleString("en-IN")} recipients`}>
+        <Field label="Audience" htmlFor="bc-aud" hint={`≈ ${reach} recipients`}>
           <select id="bc-aud" className="field" value={audience} onChange={(e) => setAudience(e.target.value as Audience)}>
             {Object.entries(AUDIENCE_LABELS).map(([v, l]) => (
               <option key={v} value={v}>
@@ -204,7 +201,7 @@ function Composer() {
         open={confirm}
         onClose={() => setConfirm(false)}
         title={when === "now" ? "Send to everyone selected?" : "Schedule this broadcast?"}
-        description={`${AUDIENCE_LABELS[audience]} · about ${reach(s, audience).toLocaleString("en-IN")} people via ${channels.map((c) => CHANNEL_LABELS[c]).join(", ")}. This can't be unsent.`}
+        description={`${AUDIENCE_LABELS[audience]} · about ${reach} people via ${channels.map((c) => CHANNEL_LABELS[c]).join(", ")}. This can't be unsent.`}
         footer={
           <>
             <button type="button" className={btn.outline} onClick={() => setConfirm(false)}>

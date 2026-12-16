@@ -63,3 +63,17 @@ export async function putSetting(key: string, value: unknown) {
 }
 
 export const isoOr = (date: Date | null | undefined, fallback: Date) => iso(date) ?? iso(fallback)!;
+
+/** What a row needs to show its seller, for a page of rows: name (company first), type and city, by id. */
+export type SellerBrief = { id: string; name: string; type: "developer" | "broker" | "owner"; city: string };
+
+export async function sellerBriefs(ids: (string | null | undefined)[]) {
+  const unique = [...new Set(ids.filter((id): id is string => !!id))];
+  const map = new Map<string, SellerBrief>();
+  if (!unique.length) return map;
+  const rows = await db.orm.public.Seller.where((s) => s.id.in(unique)).include("city").all();
+  for (const s of rows) {
+    map.set(s.id, { id: s.id, name: s.companyName || s.name, type: s.sellerType, city: s.city?.name ?? "" });
+  }
+  return map;
+}

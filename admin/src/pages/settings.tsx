@@ -11,11 +11,13 @@ import {
   TbDeviceMobile,
 } from "react-icons/tb"
 
-import { btn, Card, CardHeader, Field, FilterSelect, PageHeader, Pagination, SearchInput, Table, TableEmpty, Tabs, Toggle, Toolbar, usePaged } from "@/components/shared"
+import { btn, Card, CardHeader, CursorPagination, Field, FilterSelect, PageHeader, SearchInput, Table, TableEmpty, TableLoading, Tabs, Toggle, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { downloadCsv, formatDateTime, PERMISSION_LABELS } from "@/lib/format"
-import { admin, useAdmin } from "@/lib/store"
-import type { Permission, PlatformSettings } from "@/lib/types"
+import { errorMessage } from "@/lib/http"
+import { fetchAll, useApi, useCursorTable } from "@/lib/lists"
+import { admin, permissionsOf, useAdmin } from "@/lib/store"
+import type { AuditEntry, AuditSummary, Permission, PlatformSettings } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type Tab = "general" | "listings" | "billing" | "integrations" | "audit"
@@ -24,6 +26,9 @@ export function SettingsPage() {
   const s = useAdmin()
   const [tab, setTab] = useState<Tab>("general")
   const [f, setF] = useState<PlatformSettings>(s.settings)
+  // The audit trail needs the settings permission; other staff only read the settings.
+  const canAudit = permissionsOf(s).includes("settings")
+  const audit = useApi<AuditSummary>(canAudit ? "/admin/audit/summary" : null, ["audit"]).data
   const dirty = JSON.stringify(f) !== JSON.stringify(s.settings)
   const i = f.integrations
   const setI = (patch: Partial<PlatformSettings["integrations"]>) => setF({ ...f, integrations: { ...i, ...patch } })
@@ -62,7 +67,7 @@ export function SettingsPage() {
           { value: "listings", label: "Listings & CRM" },
           { value: "billing", label: "Billing & tax" },
           { value: "integrations", label: "Integrations" },
-          { value: "audit", label: "Audit log", count: s.audit.length },
+          { value: "audit", label: "Audit log", count: audit?.total },
         ]}
       />
 
@@ -188,7 +193,7 @@ export function SettingsPage() {
         </div>
       )}
 
-      {tab === "audit" && <AuditLog />}
+      {tab === "audit" && <AuditLog enabled={canAudit} />}
     </>
   )
 }
@@ -214,14 +219,11 @@ function Integration({ icon: Icon, title, description, connected, children, clas
   )
 }
 
-function AuditLog() {
-  const s = useAdmin()
+function AuditLog({ enabled }: { enabled: boolean }) {
   const [q, setQ] = useState("")
   const [mod, setMod] = useState<"all" | Permission>("all")
-  const rows = s.audit
-    .filter((a) => mod === "all" || a.module === mod)
-    .filter((a) => !q || [a.actor, a.action, a.target].some((v) => v.toLowerCase().includes(q.toLowerCase())))
-  const paged = usePaged(rows, 15)
+  const table = useCursorTable<AuditEntry>("audit", "/admin/audit", { module: mod, q }, { limit: 15, enabled })
+  const [exporting, setExporting] = useState(false)
   return (
     <Card>
       <Toolbar>
@@ -230,10 +232,22 @@ function AuditLog() {
         <button
           type="button"
           className={cn(btn.outline, "ml-auto")}
-          onClick={() => downloadCsv("audit-log.csv", [["Time", "Staff", "Action", "Record", "Module"], ...rows.map((a) => [formatDateTime(a.at), a.actor, a.action, a.target, a.module])])}
+          disabled={exporting}
+          onClick={async () => {
+            setExporting(true)
+            try {
+              // Every entry matching the current filters, read page by page.
+              const rows = await fetchAll<AuditEntry>("/admin/audit", table.params)
+              downloadCsv("audit-log.csv", [["Time", "Staff", "Action", "Record", "Module"], ...rows.map((a) => [formatDateTime(a.at), a.actor, a.action, a.target, a.module])])
+            } catch (e) {
+              toast.add({ title: "Export failed", description: errorMessage(e), type: "error" })
+            } finally {
+              setExporting(false)
+            }
+          }}
         >
           <TbDownload />
-          Export
+          {exporting ? "Exporting…" : "Export"}
         </button>
       </Toolbar>
       <Table
@@ -247,7 +261,7 @@ function AuditLog() {
           </>
         }
       >
-        {paged.slice.map((a) => (
+        {table.rows.map((a) => (
           <tr key={a.id}>
             <td className="text-xs whitespace-nowrap text-muted-foreground">{formatDateTime(a.at)}</td>
             <td className="font-medium whitespace-nowrap">{a.actor}</td>
@@ -256,9 +270,10 @@ function AuditLog() {
             <td className="text-xs whitespace-nowrap">{PERMISSION_LABELS[a.module].label}</td>
           </tr>
         ))}
-        {paged.slice.length === 0 && <TableEmpty cols={5} />}
+        {table.loading && <TableLoading cols={5} />}
+        {!table.loading && table.rows.length === 0 && <TableEmpty cols={5} />}
       </Table>
-      <Pagination paged={paged} />
+      <CursorPagination table={table} />
     </Card>
   )
 }

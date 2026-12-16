@@ -1,3 +1,5 @@
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, searchWords, seek, type CursorShape, type CursorValue } from "../../lib/cursor.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { addDays, money, shortCode, slugify } from "../../lib/format.js";
 import { notifySeller, notifyStaff } from "../../lib/notify.js";
@@ -5,7 +7,7 @@ import { db } from "../../prisma/db.js";
 import { entitlements } from "../billing/entitlements.js";
 import { amenityIds, categoryBySlug, cityByName, localityIdFor } from "../meta/service.js";
 import { isAllowedMediaUrl } from "../uploads/storage.js";
-import { type ListingSpecs, sellerListings, toListing } from "./dto.js";
+import { type ListingRow, type ListingSpecs, sellerListings, toListing } from "./dto.js";
 import { type ListingInput, submissionErrors } from "./schema.js";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -18,10 +20,97 @@ export async function expireListings(sellerId: string) {
     .updateAll({ status: "expired" });
 }
 
-export async function listListings(sellerId: string) {
-  await expireListings(sellerId);
-  const rows = await sellerListings(sellerId).orderBy((p) => p.updatedAt.desc()).all();
-  return rows.map(toListing);
+export const LISTING_STATUSES = ["draft", "pending_approval", "published", "rejected", "deactivated", "expired"] as const;
+
+export interface ListingQuery {
+  cursor?: string | undefined;
+  limit: number;
+  status?: (typeof LISTING_STATUSES)[number] | undefined;
+  category?: string | undefined;
+  transaction?: "sale" | "lease" | "rent" | undefined;
+  projectId?: string | undefined;
+  q?: string | undefined;
+  /** Only listings someone has viewed (the performance report). */
+  tracked?: boolean | undefined;
+  /** Listings the seller should act on: rejected, expired, drafts and live ones expiring within a week. */
+  attention?: boolean | undefined;
+  sort: "updated" | "views" | "enquiries" | "price";
+}
+
+const LISTING_CURSORS = {
+  updated: { updatedAt: "date", id: "string" },
+  views: { viewCount: "number", id: "string" },
+  enquiries: { enquiryCount: "number", id: "string" },
+  price: { price: "string?", id: "string" },
+} as const satisfies Record<ListingQuery["sort"], CursorShape>;
+
+/** A live listing this close to its expiry needs renewing. */
+export const expiringBy = () => addDays(7);
+
+/** One page of the seller's listings, filtered and ordered on the server. */
+export async function listListings(sellerId: string, f: ListingQuery) {
+  // Expiry is applied lazily; the first page brings the statuses up to date.
+  if (!f.cursor) await expireListings(sellerId);
+  let query = sellerListings(sellerId);
+  if (f.status) query = query.where({ status: f.status });
+  if (f.transaction) query = query.where({ transactionType: f.transaction });
+  if (f.projectId) query = query.where({ projectId: f.projectId });
+  if (f.category) {
+    const slug = f.category;
+    query = query.where((p) => p.category.some((c) => c.slug.eq(slug)));
+  }
+  if (f.tracked) query = query.where((p) => p.viewCount.gt(0));
+  if (f.attention) {
+    const soon = expiringBy();
+    query = query.where((p) =>
+      or(p.status.in(["rejected", "expired", "draft"]), and(p.status.eq("published"), p.expiresAt.lte(soon))),
+    );
+  }
+  for (const word of searchWords(f.q)) {
+    const like = likeText(word);
+    query = query.where((p) =>
+      or(
+        p.title.ilike(like),
+        p.listingCode.ilike(like),
+        p.locality.some((l) => l.name.ilike(like)),
+        p.city.some((c) => c.name.ilike(like)),
+      ),
+    );
+  }
+
+  const take = f.limit + 1;
+  let rows: ListingRow[];
+  if (f.sort === "views") {
+    const after = decodeCursor(f.cursor, LISTING_CURSORS.views);
+    const ordered = query.orderBy([(p) => p.viewCount.desc(), (p) => p.id.desc()]);
+    rows = await (after ? ordered.cursor(after) : ordered).limit(take).all();
+  } else if (f.sort === "enquiries") {
+    const after = decodeCursor(f.cursor, LISTING_CURSORS.enquiries);
+    const ordered = query.orderBy([(p) => p.enquiryCount.desc(), (p) => p.id.desc()]);
+    rows = await (after ? ordered.cursor(after) : ordered).limit(take).all();
+  } else if (f.sort === "price") {
+    // Price can be blank on a draft; blanks sort last, so the ORM's cursor() does not apply.
+    const after = decodeCursor(f.cursor, LISTING_CURSORS.price);
+    rows = await (after ? query.where((p) => seek([[p.price, "desc", after.price, true], [p.id, "desc", after.id]])) : query)
+      .orderBy([(p) => p.price.desc({ nulls: "last" }), (p) => p.id.desc()])
+      .limit(take)
+      .all();
+  } else {
+    const after = decodeCursor(f.cursor, LISTING_CURSORS.updated);
+    const ordered = query.orderBy([(p) => p.updatedAt.desc(), (p) => p.id.desc()]);
+    rows = await (after ? ordered.cursor(after) : ordered).limit(take).all();
+  }
+
+  const { rows: page, nextCursor } = cut(rows, f.limit, (p): Record<string, CursorValue> =>
+    f.sort === "views"
+      ? { viewCount: p.viewCount, id: p.id }
+      : f.sort === "enquiries"
+        ? { enquiryCount: p.enquiryCount, id: p.id }
+        : f.sort === "price"
+          ? { price: p.price, id: p.id }
+          : { updatedAt: p.updatedAt, id: p.id },
+  );
+  return { items: page.map(toListing), nextCursor };
 }
 
 export async function getListing(sellerId: string, id: string) {

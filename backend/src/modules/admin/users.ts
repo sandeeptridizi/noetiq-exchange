@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords } from "../../lib/cursor.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { iso } from "../../lib/format.js";
 import { notifySeller } from "../../lib/notify.js";
@@ -9,7 +11,8 @@ import { email, idParam, parse, phone } from "../../lib/validate.js";
 import { adminOf, requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
 import { PERMISSIONS, superAdminRoleId, toAdminUser } from "./profile.js";
-import { audit, isoOr } from "./shared.js";
+import { toSubscription } from "./billing.js";
+import { audit, isUuid, isoOr } from "./shared.js";
 
 /** Sellers, buyers, staff accounts and roles. Reads are open to all staff; writes need a permission. */
 export const usersRouter = Router();
@@ -60,14 +63,119 @@ function toSeller(s: SellerRow) {
 async function sellerById(id: string) {
   const row = await sellerQuery().where({ id }).first();
   if (!row) throw notFound("Seller");
-  return toSeller(row);
+  return (await toSellers([row]))[0]!;
 }
 
-usersRouter.get("/sellers", async (_req, res) => {
-  const rows = await sellerQuery()
-    .orderBy((s) => s.createdAt.desc())
-    .all();
-  res.json(rows.map(toSeller));
+const sellerList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  type: z.enum(["developer", "broker", "owner"]).optional(),
+  status: accountStatus.optional(),
+  verification: verification.optional(),
+  plan: z.uuid().optional(),
+  featured: z.enum(["1"]).optional(),
+  /** newest (default) or oldest first, for the KYC queue. */
+  sort: z.enum(["newest", "oldest"]).default("newest"),
+});
+const SELLER_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** Listing counts (all, published) for a page of sellers, by seller id. */
+async function listingCounts(sellerIds: string[]) {
+  const counts = new Map<string, { total: number; live: number }>();
+  if (!sellerIds.length) return counts;
+  const rows = await db.orm.public.Property.where((p) => p.sellerId.in(sellerIds))
+    .where((p) => p.deletedAt.isNull())
+    .groupBy("sellerId", "status")
+    .aggregate((a) => ({ n: a.count() }));
+  for (const r of rows) {
+    const c = counts.get(r.sellerId) ?? { total: 0, live: 0 };
+    c.total += r.n;
+    if (r.status === "published") c.live += r.n;
+    counts.set(r.sellerId, c);
+  }
+  return counts;
+}
+
+async function toSellers(rows: SellerRow[]) {
+  const counts = await listingCounts(rows.map((r) => r.id));
+  return rows.map((r) => ({ ...toSeller(r), listings: counts.get(r.id) ?? { total: 0, live: 0 } }));
+}
+
+/** One page of sellers, filtered and searched in the database. `total` comes with the first page. */
+usersRouter.get("/sellers", async (req, res) => {
+  const { cursor, limit, q, type, status, verification: kyc, plan, featured, sort } = parse(sellerList, req.query);
+  let query = sellerQuery();
+  if (type) query = query.where({ sellerType: type });
+  if (status) query = query.where({ status });
+  if (kyc) query = query.where({ verificationStatus: kyc });
+  if (featured) query = query.where({ isFeatured: true });
+  if (plan) query = query.where((s) => s.subscriptions.some((x) => and(x.status.eq("active"), x.planId.eq(plan))));
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((s) =>
+      or(
+        s.name.ilike(like),
+        s.companyName.ilike(like),
+        s.email.ilike(like),
+        s.phone.ilike(like),
+        s.city.some((c) => c.name.ilike(like)),
+        ...(isUuid(word) ? [s.id.eq(word)] : []),
+      ),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, SELLER_CURSOR);
+  const ordered =
+    sort === "oldest"
+      ? query.orderBy([(s) => s.createdAt.asc(), (s) => s.id.asc()])
+      : query.orderBy([(s) => s.createdAt.desc(), (s) => s.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (s) => ({ createdAt: s.createdAt, id: s.id }));
+  res.json({ items: await toSellers(page.rows), nextCursor: page.nextCursor, total });
+});
+
+/** Counts for the sellers page and the KYC queue tabs. */
+usersRouter.get("/sellers/summary", async (_req, res) => {
+  const rows = await db.orm.public.Seller.where((s) => s.deletedAt.isNull())
+    .groupBy("sellerType", "verificationStatus")
+    .aggregate((a) => ({ n: a.count() }));
+  const byType = { developer: 0, broker: 0, owner: 0 };
+  const byVerification = { pending: 0, verified: 0, rejected: 0 };
+  for (const r of rows) {
+    byType[r.sellerType] += r.n;
+    byVerification[r.verificationStatus] += r.n;
+  }
+  res.json({ total: rows.reduce((a, r) => a + r.n, 0), byType, byVerification });
+});
+
+usersRouter.get("/sellers/:id", async (req, res) => {
+  res.json(await sellerById(idParam(req.params.id, "Seller")));
+});
+
+/** What the seller drawer shows beyond the row: plan, recent listings and spend. */
+usersRouter.get("/sellers/:id/overview", async (req, res) => {
+  const id = idParam(req.params.id, "Seller");
+  const listings = db.orm.public.Property.where({ sellerId: id }).where((p) => p.deletedAt.isNull());
+  const [counts, recent, subscription, spent] = await Promise.all([
+    listingCounts([id]),
+    listings
+      .orderBy([(p) => p.updatedAt.desc(), (p) => p.id.desc()])
+      .select("id", "title", "listingCode", "status")
+      .limit(6)
+      .all(),
+    db.orm.public.Subscription.where({ sellerId: id })
+      .include("plan")
+      .include("orderItem")
+      .orderBy([(s) => s.createdAt.desc(), (s) => s.id.desc()])
+      .first(),
+    db.orm.public.Payment.where({ status: "captured" })
+      .where((p) => p.order.some((o) => o.sellerId.eq(id)))
+      .aggregate((a) => ({ amount: a.sum("amount") })),
+  ]);
+  res.json({
+    listings: counts.get(id) ?? { total: 0, live: 0 },
+    recentListings: recent.map((l) => ({ id: l.id, title: l.title, code: l.listingCode, status: l.status })),
+    subscription: subscription ? toSubscription(subscription) : null,
+    spent: Number(spent.amount ?? 0),
+  });
 });
 
 usersRouter.patch("/sellers/:id", requirePermission("users"), async (req, res) => {
@@ -196,11 +304,103 @@ function toBuyer(b: BuyerRow) {
   };
 }
 
-usersRouter.get("/buyers", async (_req, res) => {
-  const rows = await buyerQuery()
-    .orderBy((b) => b.createdAt.desc())
-    .all();
-  res.json(rows.map(toBuyer));
+async function buyerById(id: string) {
+  const row = await buyerQuery().where({ id }).first();
+  if (!row) throw notFound("Buyer");
+  return toBuyer(row);
+}
+
+const buyerList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  type: z.enum(["individual", "investor", "corporate"]).optional(),
+  status: accountStatus.optional(),
+  /** City name, as the buyer chose it at sign-up (kept in preferences). */
+  city: z.string().trim().min(1).max(100).optional(),
+});
+const BUYER_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** One page of buyers, newest first, filtered and searched in the database. `total` comes with the first page. */
+usersRouter.get("/buyers", async (req, res) => {
+  const { cursor, limit, q, type, status, city } = parse(buyerList, req.query);
+  let query = buyerQuery();
+  if (type) query = query.where({ buyerType: type });
+  if (status) query = query.where({ status });
+  if (city) query = query.where((b, { fns }) => fns.eq(fns.raw`(${b.preferences} ->> 'city')`.returns("pg/text@1"), city));
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((b) =>
+      or(
+        b.name.ilike(like),
+        b.companyName.ilike(like),
+        b.email.ilike(like),
+        b.phone.ilike(like),
+        ...(isUuid(word) ? [b.id.eq(word)] : []),
+      ),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, BUYER_CURSOR);
+  const ordered = query.orderBy([(b) => b.createdAt.desc(), (b) => b.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (b) => ({ createdAt: b.createdAt, id: b.id }));
+  res.json({ items: page.rows.map(toBuyer), nextCursor: page.nextCursor, total });
+});
+
+/** The buyers page's stat cards and type tabs. */
+usersRouter.get("/buyers/summary", async (_req, res) => {
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+  const live = () => db.orm.public.Buyer.where((b) => b.deletedAt.isNull());
+  const [groups, active, enquiries, visits] = await Promise.all([
+    live()
+      .groupBy("buyerType")
+      .aggregate((a) => ({ n: a.count() })),
+    // "Last active" falls back to sign-up for buyers who never signed in again.
+    live()
+      .where((b) => or(b.lastLoginAt.gte(weekAgo), and(b.lastLoginAt.isNull(), b.createdAt.gte(weekAgo))))
+      .aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Enquiry.where((e) => e.buyer.some((b) => b.deletedAt.isNull())).aggregate((a) => ({ n: a.count() })),
+    db.orm.public.SiteVisit.where((v) => v.buyer.some((b) => b.deletedAt.isNull())).aggregate((a) => ({ n: a.count() })),
+  ]);
+  const byType = { individual: 0, investor: 0, corporate: 0 };
+  for (const g of groups) byType[g.buyerType] += g.n;
+  res.json({
+    total: groups.reduce((a, g) => a + g.n, 0),
+    activeThisWeek: active.n,
+    enquiries: enquiries.n,
+    siteVisits: visits.n,
+    byType,
+  });
+});
+
+usersRouter.get("/buyers/:id", async (req, res) => {
+  res.json(await buyerById(idParam(req.params.id, "Buyer")));
+});
+
+const BUYER_LEAD_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** The buyer drawer's enquiry history: leads on their account or from their phone number, newest first. */
+usersRouter.get("/buyers/:id/leads", requirePermission("leads"), async (req, res) => {
+  const id = idParam(req.params.id, "Buyer");
+  const { cursor, limit } = parse(pageQuery(6, 50), req.query);
+  const buyer = await db.orm.public.Buyer.where({ id }).select("id", "phone").first();
+  if (!buyer) throw notFound("Buyer");
+  const query = db.orm.public.Lead.where((l) => l.deletedAt.isNull())
+    .where((l) => or(l.buyerId.eq(id), l.phone.eq(buyer.phone)))
+    .include("property", (p) => p.select("id", "title", "listingCode"));
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, BUYER_LEAD_CURSOR);
+  const ordered = query.orderBy([(l) => l.createdAt.desc(), (l) => l.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (l) => ({ createdAt: l.createdAt, id: l.id }));
+  res.json({
+    items: page.rows.map((l) => ({
+      id: l.id,
+      code: l.leadCode,
+      status: l.status === "closed" ? ("lost" as const) : l.status,
+      createdAt: iso(l.createdAt)!,
+      listing: l.property ? { id: l.property.id, title: l.property.title, code: l.property.listingCode } : null,
+    })),
+    nextCursor: page.nextCursor,
+    total,
+  });
 });
 
 usersRouter.patch("/buyers/:id", requirePermission("users"), async (req, res) => {
@@ -209,8 +409,7 @@ usersRouter.patch("/buyers/:id", requirePermission("users"), async (req, res) =>
   const buyer = await db.orm.public.Buyer.where({ id }).update({ status: body.status });
   if (!buyer) throw notFound("Buyer");
   await audit(req, "users", `Set buyer ${body.status.replace("_", " ")}`, buyer.name ?? buyer.phone);
-  const row = await buyerQuery().where({ id }).first();
-  res.json(toBuyer(row!));
+  res.json(await buyerById(id));
 });
 
 /* ---------------- Staff ---------------- */

@@ -47,12 +47,12 @@ const NAV = [
 export function SiteHeader() {
   const pathname = usePathname()
   const router = useRouter()
-  const { user, city, shortlist, notifications } = useBuyer()
+  const { user, city, shortlist, summary } = useBuyer()
   const { cities: CITIES } = useMeta()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const overHero = pathname === "/" && !scrolled
-  const unread = notifications.filter((n) => !n.read).length
+  const unread = summary?.notifications.unread ?? 0
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)

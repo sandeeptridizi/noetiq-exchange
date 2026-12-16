@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { z } from "zod";
+import { cut, decodeCursor, pageQuery } from "../../lib/cursor.js";
 import { ApiError, badRequest, conflict, notFound } from "../../lib/errors.js";
 import { iso, money } from "../../lib/format.js";
 import { notifyBuyer, notifySeller } from "../../lib/notify.js";
@@ -235,22 +237,48 @@ buyerRouter.delete("/saved-searches/:id", async (req, res) => {
 // ---------------------------------------------------------------------------
 // Enquiries
 // ---------------------------------------------------------------------------
-/** What the buyer sees of the seller's pipeline. Internal CRM notes are never exposed. */
-function enquiryStatus(leadStatus: string) {
-  if (leadStatus === "new") return "sent" as const;
-  if (leadStatus === "lost" || leadStatus === "closed" || leadStatus === "converted") return "closed" as const;
-  return "responded" as const;
+/**
+ * What the buyer sees of the seller's pipeline, as the lead statuses behind
+ * each step. Every lead status is in exactly one group. Internal CRM notes are
+ * never exposed.
+ */
+const ENQUIRY_STATUSES = {
+  sent: ["new"],
+  responded: ["contacted", "qualified", "site_visit_scheduled", "site_visit_done", "negotiation"],
+  closed: ["converted", "lost", "closed"],
+} as const;
+type EnquiryStatus = keyof typeof ENQUIRY_STATUSES;
+
+function enquiryStatus(leadStatus: string): EnquiryStatus {
+  if ((ENQUIRY_STATUSES.sent as readonly string[]).includes(leadStatus)) return "sent";
+  if ((ENQUIRY_STATUSES.closed as readonly string[]).includes(leadStatus)) return "closed";
+  return "responded";
 }
 
+/** The enquiries the buyer sent about a listing (visit requests are listed as visits). */
+const buyerEnquiries = (buyerId: string, status?: EnquiryStatus) => {
+  const mine = db.orm.public.Enquiry.where({ buyerId, type: "general" }).where((e) => e.propertyId.isNotNull());
+  return status ? mine.where((e) => e.lead.some((l) => l.status.in([...ENQUIRY_STATUSES[status]]))) : mine;
+};
+
+const ENQUIRY_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** Newest first. `status` is the buyer-facing step (sent, responded, closed). */
 buyerRouter.get("/enquiries", async (req, res) => {
-  const rows = await db.orm.public.Enquiry.where({ buyerId: buyerOf(req).buyerId, type: "general" })
-    .where((e) => e.propertyId.isNotNull())
+  const { cursor, limit, status } = parse(
+    pageQuery(10, 50).extend({ status: z.enum(["sent", "responded", "closed"]).optional() }),
+    req.query,
+  );
+  const after = decodeCursor(cursor, ENQUIRY_CURSOR);
+  const ordered = buyerEnquiries(buyerOf(req).buyerId, status)
     .include("lead")
-    .orderBy((e) => e.createdAt.desc())
-    .limit(200)
-    .all();
-  res.json(
-    rows.map((e) => ({
+    .orderBy([(e) => e.createdAt.desc(), (e) => e.id.desc()]);
+  const { rows, nextCursor } = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (e) => ({
+    createdAt: e.createdAt,
+    id: e.id,
+  }));
+  res.json({
+    items: rows.map((e) => ({
       id: e.id,
       code: e.lead.leadCode,
       propertyId: e.propertyId!,
@@ -259,7 +287,8 @@ buyerRouter.get("/enquiries", async (req, res) => {
       createdAt: iso(e.createdAt)!,
       status: enquiryStatus(e.lead.status),
     })),
-  );
+    nextCursor,
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -267,6 +296,29 @@ buyerRouter.get("/enquiries", async (req, res) => {
 // ---------------------------------------------------------------------------
 const buyerVisits = (buyerId: string) => db.orm.public.SiteVisit.where({ buyerId });
 type VisitRow = NonNullable<Awaited<ReturnType<ReturnType<typeof buyerVisits>["first"]>>>;
+
+const OPEN_VISIT = ["requested", "confirmed", "rescheduled"] as const;
+
+/** Midnight today in India, so a visit later today still counts as upcoming. */
+const startOfToday = () => toInstant(toDateAndSlot(new Date()).date, "12:00 AM");
+
+/**
+ * The buyer's visits, optionally split as the Site visits page shows them:
+ * upcoming is still open and on or after today (at the seller's time if they
+ * set one); past is everything else.
+ */
+function listedVisits(buyerId: string, when?: "upcoming" | "past") {
+  const listed = buyerVisits(buyerId).where((v) => v.propertyId.isNotNull());
+  if (!when) return listed;
+  const from = startOfToday();
+  return when === "upcoming"
+    ? listed
+        .where((v) => v.status.in([...OPEN_VISIT]))
+        .where((v) => or(v.scheduledAt.gte(from), and(v.scheduledAt.isNull(), v.preferredAt.gte(from))))
+    : listed.where((v) =>
+        or(v.status.notIn([...OPEN_VISIT]), v.scheduledAt.lt(from), and(v.scheduledAt.isNull(), v.preferredAt.lt(from))),
+      );
+}
 
 const VISIT_STATUS = {
   requested: "requested",
@@ -292,13 +344,28 @@ function toVisit(v: VisitRow) {
   };
 }
 
+const VISIT_CURSOR = { preferredAt: "date", id: "string" } as const;
+
+/**
+ * `when=upcoming` lists the soonest first; `past` and the unfiltered list the
+ * latest first. Ordered by the time the buyer asked for.
+ */
 buyerRouter.get("/site-visits", async (req, res) => {
-  const rows = await buyerVisits(buyerOf(req).buyerId)
-    .where((v) => v.propertyId.isNotNull())
-    .orderBy((v) => v.preferredAt.desc())
-    .limit(200)
-    .all();
-  res.json(rows.map(toVisit));
+  const { cursor, limit, when } = parse(
+    pageQuery(10, 50).extend({ when: z.enum(["upcoming", "past"]).optional() }),
+    req.query,
+  );
+  const after = decodeCursor(cursor, VISIT_CURSOR);
+  const listed = listedVisits(buyerOf(req).buyerId, when);
+  const ordered =
+    when === "upcoming"
+      ? listed.orderBy([(v) => v.preferredAt.asc(), (v) => v.id.asc()])
+      : listed.orderBy([(v) => v.preferredAt.desc(), (v) => v.id.desc()]);
+  const { rows, nextCursor } = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (v) => ({
+    preferredAt: v.preferredAt,
+    id: v.id,
+  }));
+  res.json({ items: rows.map(toVisit), nextCursor });
 });
 
 const visitSchema = z.object({
@@ -411,10 +478,28 @@ buyerRouter.post("/site-visits/:id/cancel", async (req, res) => {
 const inbox = (buyerId: string) =>
   db.orm.public.Notification.where({ recipientType: "buyer", recipientId: buyerId, channel: "in_app" });
 
+const NOTIFICATION_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** Newest first. `unread=1` keeps only unread ones; `kind` keeps one kind (match, price, enquiry, visit, system). */
 buyerRouter.get("/notifications", async (req, res) => {
-  const rows = await inbox(buyerOf(req).buyerId).orderBy((n) => n.createdAt.desc()).limit(100).all();
-  res.json(
-    rows.map((n) => ({
+  const { cursor, limit, unread, kind } = parse(
+    pageQuery(20, 50).extend({
+      unread: z.enum(["1", "true"]).optional(),
+      kind: z.string().regex(/^[a-z_]{1,40}$/).optional(),
+    }),
+    req.query,
+  );
+  let query = inbox(buyerOf(req).buyerId);
+  if (unread) query = query.where((n) => n.readAt.isNull());
+  if (kind) query = query.where({ key: kind });
+  const after = decodeCursor(cursor, NOTIFICATION_CURSOR);
+  const ordered = query.orderBy([(n) => n.createdAt.desc(), (n) => n.id.desc()]);
+  const { rows, nextCursor } = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (n) => ({
+    createdAt: n.createdAt,
+    id: n.id,
+  }));
+  res.json({
+    items: rows.map((n) => ({
       id: n.id,
       kind: n.key,
       title: n.title,
@@ -423,7 +508,8 @@ buyerRouter.get("/notifications", async (req, res) => {
       read: Boolean(n.readAt),
       href: (n.data as { href?: string } | null)?.href,
     })),
-  );
+    nextCursor,
+  });
 });
 
 /** Without ids, marks everything read. */
@@ -433,4 +519,29 @@ buyerRouter.post("/notifications/read", async (req, res) => {
   if (ids) query = query.where((n) => n.id.in(ids));
   await query.updateAll({ readAt: new Date(), status: "read" });
   res.status(204).end();
+});
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+/** The dashboard's counters, counted in the database so they cover every record. */
+buyerRouter.get("/summary", async (req, res) => {
+  const { buyerId } = buyerOf(req);
+  const [sent, responded, closed, upcoming, visits, unread] = (
+    await Promise.all([
+      buyerEnquiries(buyerId, "sent").aggregate((a) => ({ n: a.count() })),
+      buyerEnquiries(buyerId, "responded").aggregate((a) => ({ n: a.count() })),
+      buyerEnquiries(buyerId, "closed").aggregate((a) => ({ n: a.count() })),
+      listedVisits(buyerId, "upcoming").aggregate((a) => ({ n: a.count() })),
+      listedVisits(buyerId).aggregate((a) => ({ n: a.count() })),
+      inbox(buyerId)
+        .where((n) => n.readAt.isNull())
+        .aggregate((a) => ({ n: a.count() })),
+    ])
+  ).map((r) => Number(r.n));
+  res.json({
+    enquiries: { total: sent + responded + closed, sent, responded, closed },
+    visits: { total: visits, upcoming, past: visits - upcoming },
+    notifications: { unread },
+  });
 });

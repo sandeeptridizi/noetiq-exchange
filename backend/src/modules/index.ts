@@ -11,6 +11,7 @@ import { leadRouter } from "./leads/routes.js";
 import { listingRouter } from "./listings/routes.js";
 import { metaRouter } from "./meta/routes.js";
 import { notificationRouter } from "./notifications/routes.js";
+import { overviewRouter } from "./overview/routes.js";
 import { profileRouter } from "./profile/routes.js";
 import { projectRouter } from "./projects/routes.js";
 import { publicRouter } from "./public/routes.js";
@@ -36,6 +37,7 @@ seller.use("/site-visits", visitRouter);
 seller.use("/notifications", notificationRouter);
 seller.use("/analytics", analyticsRouter);
 seller.use("/billing", billingRouter);
+seller.use("/overview", overviewRouter);
 apiRouter.use("/seller", seller);
 
 const buyer = Router();

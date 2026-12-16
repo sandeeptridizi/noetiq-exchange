@@ -5,28 +5,42 @@ import Link from "next/link"
 import { TbCalendarCheck, TbClock, TbMapPin, TbUsers, TbVideo } from "react-icons/tb"
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
+import { ListError, LoadMore } from "@/components/dashboard/list-footer"
 import { StatusBadge } from "@/components/dashboard/status-badge"
 import { PropertyImage } from "@/components/property/property-image"
 import { toast } from "@/components/ui/toast"
+import { useCursorList } from "@/hooks/use-cursor-list"
+import { getVisits } from "@/lib/api"
 import { attempt } from "@/lib/feedback"
 import { useProperties } from "@/lib/properties"
 import { buyer, useBuyer } from "@/lib/store"
 import type { Property, SiteVisit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
+const PAGE_SIZE = 10
+
 export default function SiteVisitsPage() {
-  const { visits } = useBuyer()
-  const { byId, loading } = useProperties([...new Set(visits.map((v) => v.propertyId))])
+  const { summary } = useBuyer()
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming")
-  const isUpcoming = (v: SiteVisit) => (v.status === "Requested" || v.status === "Confirmed") && new Date(v.date) >= new Date(new Date().toDateString())
-  const list = visits
-    .filter((v) => (tab === "upcoming" ? isUpcoming(v) : !isUpcoming(v)))
-    .sort((a, b) => (tab === "upcoming" ? 1 : -1) * (+new Date(a.date) - +new Date(b.date)))
+  // Upcoming (open, today or later) soonest first; past latest first. The server decides which is which.
+  const list = useCursorList(tab, (cursor) => getVisits({ when: tab, cursor, limit: PAGE_SIZE }))
+  const { byId, loading } = useProperties([...new Set(list.items.map((v) => v.propertyId))])
+  const counts = summary?.visits
+  const none = counts?.total === 0 && !list.loading && list.items.length === 0
+
+  // A cancelled visit is no longer upcoming; on the past tab it stays, updated.
+  const cancelled = (v: SiteVisit) => (tab === "upcoming" ? list.remove(v.id) : list.upsert(v))
 
   return (
     <>
       <PageTitle title="Site visits" description="Visits you've requested, and their confirmation status." />
-      {visits.length === 0 ? (
+      {!list.ready ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading site visits">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-2xl border bg-muted/60" />
+          ))}
+        </div>
+      ) : none ? (
         <EmptyState
           icon={TbCalendarCheck}
           title="No site visits yet"
@@ -43,35 +57,50 @@ export default function SiteVisitsPage() {
                 onClick={() => setTab(t)}
                 className={cn("rounded-full px-5 py-1.5 text-sm font-semibold capitalize", tab === t ? "bg-card shadow-sm" : "text-muted-foreground")}
               >
-                {t} <span className="opacity-60">{visits.filter((v) => (t === "upcoming" ? isUpcoming(v) : !isUpcoming(v))).length}</span>
+                {t} {counts && <span className="opacity-60">{counts[t]}</span>}
               </button>
             ))}
           </div>
-          {list.length === 0 ? (
+          {list.error ? (
+            <ListError what="site visits" message={list.error} onRetry={list.reload} />
+          ) : !list.loading && list.items.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">No {tab} visits.</p>
           ) : (
-            <div className="space-y-4">
-              {list.map((v) => {
+            <div className={cn("space-y-4 transition-opacity", list.loading && "opacity-50")}>
+              {list.items.map((v) => {
                 const p = byId(v.propertyId)
-                if (p) return <VisitCard key={v.id} v={v} p={p} canCancel={isUpcoming(v)} />
+                if (p) return <VisitCard key={v.id} v={v} p={p} canCancel={tab === "upcoming"} onCancelled={cancelled} />
                 return loading ? <div key={v.id} className="h-32 animate-pulse rounded-2xl border bg-muted/60" /> : null
               })}
             </div>
           )}
+          <LoadMore list={list} noun="visits" total={counts?.[tab]} />
         </>
       )}
     </>
   )
 }
 
-function VisitCard({ v, p, canCancel }: { v: SiteVisit; p: Property; canCancel: boolean }) {
+function VisitCard({
+  v,
+  p,
+  canCancel,
+  onCancelled,
+}: {
+  v: SiteVisit
+  p: Property
+  canCancel: boolean
+  onCancelled: (visit: SiteVisit) => void
+}) {
   const [cancelling, setCancelling] = useState(false)
   const d = new Date(v.date)
 
   async function cancel() {
     setCancelling(true)
-    if (await attempt(buyer.cancelVisit(v.id), "Couldn't cancel the visit")) {
+    const request = buyer.cancelVisit(v.id)
+    if (await attempt(request, "Couldn't cancel the visit")) {
       toast.add({ title: "Visit cancelled", description: "The seller has been notified.", type: "info" })
+      onCancelled(await request)
     }
     setCancelling(false)
   }

@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, pageQuery } from "../../lib/cursor.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { iso } from "../../lib/format.js";
 import { notifyBuyer } from "../../lib/notify.js";
@@ -12,14 +14,44 @@ import { describeVisitTime, slot, toDateAndSlot, toInstant } from "./time.js";
 export const visitRouter = Router();
 
 const sellerVisits = (sellerId: string) => db.orm.public.SiteVisit.where({ sellerId });
-type VisitRow = NonNullable<Awaited<ReturnType<ReturnType<typeof sellerVisits>["first"]>>>;
+const visitCards = (query: ReturnType<typeof sellerVisits>) =>
+  query.include("lead").include("property").include("project");
+type VisitRow = NonNullable<Awaited<ReturnType<ReturnType<typeof visitCards>["first"]>>>;
+
+const OPEN_VISIT = ["requested", "confirmed", "rescheduled"] as const;
+
+/** Midnight today in India, so a visit later today still counts as upcoming. */
+const startOfToday = () => toInstant(toDateAndSlot(new Date()).date, "12:00 AM");
+
+/**
+ * Upcoming is still open and on or after today (at the seller's time when one
+ * is set, otherwise the buyer's); past is everything else.
+ */
+export function visitsWhen(sellerId: string, when?: "upcoming" | "past") {
+  const visits = sellerVisits(sellerId);
+  if (!when) return visits;
+  const from = startOfToday();
+  return when === "upcoming"
+    ? visits
+        .where((v) => v.status.in([...OPEN_VISIT]))
+        .where((v) => or(v.scheduledAt.gte(from), and(v.scheduledAt.isNull(), v.preferredAt.gte(from))))
+    : visits.where((v) =>
+        or(v.status.notIn([...OPEN_VISIT]), v.scheduledAt.lt(from), and(v.scheduledAt.isNull(), v.preferredAt.lt(from))),
+      );
+}
 
 function toVisit(v: VisitRow) {
   return {
     id: v.id,
     leadId: v.leadId ?? "",
+    leadName: v.lead?.name ?? v.contactName,
+    leadPhone: v.lead?.phone ?? v.contactPhone,
+    leadCompany: v.lead?.companyName ?? undefined,
+    leadEmail: v.lead?.email ?? undefined,
     listingId: v.propertyId ?? undefined,
+    listingTitle: v.property?.title,
     projectId: v.projectId ?? undefined,
+    projectName: v.project?.name,
     ...toDateAndSlot(v.scheduledAt ?? v.preferredAt),
     mode: v.mode === "video" ? "video" : "in_person",
     attendees: v.attendees,
@@ -29,9 +61,67 @@ function toVisit(v: VisitRow) {
   };
 }
 
+async function visitById(sellerId: string, id: string) {
+  const row = await visitCards(sellerVisits(sellerId)).where({ id }).first();
+  if (!row) throw notFound("Site visit");
+  return toVisit(row);
+}
+
+const VISIT_CURSOR = { preferredAt: "date", id: "string" } as const;
+
+/**
+ * One page of visits: `{ items, nextCursor }`. `when=upcoming` lists the
+ * soonest first, everything else the latest first, by the time the buyer asked
+ * for. `date` (YYYY-MM-DD, India time) keeps one day's visits.
+ */
 visitRouter.get("/", async (req, res) => {
-  const rows = await sellerVisits(sellerOf(req).sellerId).orderBy((v) => v.preferredAt.desc()).all();
-  res.json(rows.map(toVisit));
+  const { sellerId } = sellerOf(req);
+  const { cursor, limit, when, leadId, date } = parse(
+    pageQuery(20, 100).extend({
+      when: z.enum(["upcoming", "past"]).optional(),
+      leadId: z.uuid().optional(),
+      date: z.iso.date().optional(),
+    }),
+    req.query,
+  );
+  let query = visitsWhen(sellerId, when);
+  if (leadId) query = query.where({ leadId });
+  if (date) {
+    const from = toInstant(date, "12:00 AM");
+    const to = new Date(from.getTime() + 86_400_000);
+    query = query.where((v) =>
+      or(and(v.scheduledAt.gte(from), v.scheduledAt.lt(to)), and(v.scheduledAt.isNull(), v.preferredAt.gte(from), v.preferredAt.lt(to))),
+    );
+  }
+  const after = decodeCursor(cursor, VISIT_CURSOR);
+  const ordered = visitCards(query).orderBy(
+    when === "upcoming"
+      ? [(v) => v.preferredAt.asc(), (v) => v.id.asc()]
+      : [(v) => v.preferredAt.desc(), (v) => v.id.desc()],
+  );
+  const { rows, nextCursor } = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (v) => ({
+    preferredAt: v.preferredAt,
+    id: v.id,
+  }));
+  res.json({ items: rows.map(toVisit), nextCursor });
+});
+
+/** Upcoming visits per day for the next `days` days (India time), for the week strip. */
+visitRouter.get("/days", async (req, res) => {
+  const { days } = parse(z.object({ days: z.coerce.number().int().min(1).max(31).default(7) }), req.query);
+  const from = startOfToday();
+  const to = new Date(from.getTime() + days * 86_400_000);
+  // Bounded by the window: only the two time columns of the open visits in it are read.
+  const rows = await visitsWhen(sellerOf(req).sellerId, "upcoming")
+    .where((v) => or(v.scheduledAt.lt(to), and(v.scheduledAt.isNull(), v.preferredAt.lt(to))))
+    .select("scheduledAt", "preferredAt")
+    .all();
+  const counts = new Map<string, number>();
+  for (const v of rows) {
+    const { date } = toDateAndSlot(v.scheduledAt ?? v.preferredAt);
+    counts.set(date, (counts.get(date) ?? 0) + 1);
+  }
+  res.json({ days: [...counts].map(([date, count]) => ({ date, count })) });
 });
 
 visitRouter.post("/", async (req, res) => {
@@ -74,7 +164,7 @@ visitRouter.post("/", async (req, res) => {
       href: "/dashboard/site-visits",
     });
   }
-  res.status(201).json(toVisit(created));
+  res.status(201).json(await visitById(sellerId, created.id));
 });
 
 visitRouter.patch("/:id", async (req, res) => {
@@ -123,5 +213,5 @@ visitRouter.patch("/:id", async (req, res) => {
     }[body.status];
     await notifyBuyer(visit.buyerId, { kind: "visit", title: message[0]!, body: message[1]!, href: "/dashboard/site-visits" });
   }
-  res.json(toVisit(updated));
+  res.json(await visitById(sellerId, id));
 });

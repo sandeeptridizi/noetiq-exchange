@@ -41,9 +41,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   // arrive after the account loads and push tabs along, hence `badges`.
   const navRef = useRef<HTMLElement>(null)
   const ready = hydrated && s.status === "ready" && !!s.user
-  const badges = [s.shortlist, s.compare, s.savedSearches, s.enquiries, s.visits, s.notifications]
-    .map((list) => list.length)
-    .join()
+  const counts = s.summary
+  const badges = [
+    s.shortlist.length,
+    s.compare.length,
+    s.savedSearches.length,
+    counts?.enquiries.total,
+    counts?.visits.upcoming,
+    counts?.notifications.unread,
+  ].join()
   useEffect(() => {
     const nav = navRef.current
     const active = nav?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -94,8 +100,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const upcoming = s.visits.filter((v) => v.status === "Requested" || v.status === "Confirmed").length
-  const unread = s.notifications.filter((n) => !n.read).length
+  // Counted on the server, so they cover every record, not just a loaded page.
+  const upcoming = counts?.visits.upcoming
+  const unread = counts?.notifications.unread
   const groups: { title?: string; items: NavItem[] }[] = [
     { items: [{ href: "/dashboard", label: "Overview", icon: TbLayoutDashboard }] },
     {
@@ -109,7 +116,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     {
       title: "Activity",
       items: [
-        { href: "/dashboard/enquiries", label: "My enquiries", icon: TbMessageDots, count: s.enquiries.length },
+        { href: "/dashboard/enquiries", label: "My enquiries", icon: TbMessageDots, count: counts?.enquiries.total },
         { href: "/dashboard/site-visits", label: "Site visits", icon: TbCalendarCheck, count: upcoming },
         { href: "/dashboard/notifications", label: "Notifications", icon: TbBell, count: unread, alert: true },
       ],

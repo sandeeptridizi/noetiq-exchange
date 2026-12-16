@@ -91,11 +91,11 @@ export function ProfilePage() {
               {user.about && <p className="mt-3 line-clamp-4 text-sm">{user.about}</p>}
               <dl className="mt-4 grid grid-cols-3 gap-2 border-t pt-4 text-center">
                 <div>
-                  <dd className="font-heading font-bold">{s.listings.filter((l) => l.status === "published").length}</dd>
+                  <dd className="font-heading font-bold">{s.overview.listings.byStatus.published}</dd>
                   <dt className="text-[0.7rem] text-muted-foreground">Live listings</dt>
                 </div>
                 <div>
-                  <dd className="font-heading font-bold">{s.projects.length}</dd>
+                  <dd className="font-heading font-bold">{s.overview.projects}</dd>
                   <dt className="text-[0.7rem] text-muted-foreground">Projects</dt>
                 </div>
                 <div>

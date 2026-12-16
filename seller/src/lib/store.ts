@@ -11,12 +11,12 @@ import type {
   BoostPack,
   InventoryStatus,
   InventoryUnit,
-  Invoice,
   KycDocument,
   Lead,
   LeadPriority,
   LeadStatus,
   Listing,
+  Overview,
   PaymentMethod,
   Plan,
   Project,
@@ -47,17 +47,15 @@ export interface SellerState {
   status: "loading" | "ready" | "error"
   user: SellerProfile | null
   meta: Meta
-  listings: Listing[]
-  projects: Project[]
-  leads: Lead[]
-  visits: SiteVisit[]
+  /** Counters from the server; lists themselves are paged per screen. */
+  overview: Overview
+  /** The newest few notifications, for the bell menu. */
+  recentNotifications: AppNotification[]
   subscription: Subscription
   plans: Plan[]
   boosts: BoostPack[]
   /** "test" in development; "unavailable" until a payment gateway is connected. */
   paymentsMode: "test" | "unavailable"
-  invoices: Invoice[]
-  notifications: AppNotification[]
 }
 
 const FREE: Subscription = {
@@ -71,20 +69,37 @@ const FREE: Subscription = {
   validityDays: 30,
 }
 
+const LISTING_ZERO = { draft: 0, pending_approval: 0, published: 0, rejected: 0, deactivated: 0, expired: 0 }
+const LEAD_ZERO = {
+  new: 0,
+  contacted: 0,
+  qualified: 0,
+  site_visit_scheduled: 0,
+  site_visit_done: 0,
+  negotiation: 0,
+  converted: 0,
+  lost: 0,
+}
+
+const NO_OVERVIEW: Overview = {
+  listings: { total: 0, byStatus: LISTING_ZERO, active: 0, needsAction: 0, expiringSoon: 0, attention: 0 },
+  leads: { total: 0, byStatus: LEAD_ZERO, newThisWeek: 0, followUpsDue: 0, followUpsPending: 0 },
+  visits: { upcoming: 0, past: 0, next: null },
+  projects: 0,
+  notifications: { total: 0, unread: 0 },
+  invoices: 0,
+}
+
 const empty: SellerState = {
   status: "loading",
   user: null,
   meta: { categories: [], cities: [], amenities: [] },
-  listings: [],
-  projects: [],
-  leads: [],
-  visits: [],
+  overview: NO_OVERVIEW,
+  recentNotifications: [],
   subscription: FREE,
   plans: [],
   boosts: [],
   paymentsMode: "unavailable",
-  invoices: [],
-  notifications: [],
 }
 
 let state: SellerState = empty
@@ -126,7 +141,7 @@ export function currentPlan(s: SellerState): Plan {
 
 /** Listings that count against the plan quota. */
 export function activeListingCount(s: SellerState) {
-  return s.listings.filter((l) => l.status === "published" || l.status === "pending_approval").length
+  return s.overview.listings.active
 }
 
 /** Message to show for a failed action. */
@@ -134,35 +149,70 @@ export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong. Please try again."
 }
 
-const upsert = <T extends { id: string }>(list: T[], item: T) =>
-  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [item, ...list]
+/** Lists on screen that a write can change; see useCursorList. */
+export type Topic = "listings" | "projects" | "leads" | "visits" | "notifications" | "invoices"
 
-const putListing = (listing: Listing) => {
-  set((s) => ({ listings: upsert(s.listings, listing) }))
-  return listing
-}
-const putProject = (project: Project) => {
-  set((s) => ({ projects: upsert(s.projects, project) }))
-  return project
-}
-const putLead = (lead: Lead) => {
-  set((s) => ({ leads: upsert(s.leads, lead) }))
-  return lead
+export type Change =
+  | { type: "upsert"; item: { id: string }; created?: boolean }
+  | { type: "remove"; id: string }
+  // Method syntax, so a mapper over one row type fits every topic's rows.
+  | { type: "map"; map(item: { id: string }): { id: string } }
+  | { type: "reload" }
+
+const topicListeners = new Map<Topic, Set<(change: Change) => void>>()
+
+/** Calls `listener` with every write on `topic`; returns the unsubscribe. */
+export function onChange(topic: Topic, listener: (change: Change) => void) {
+  const set = topicListeners.get(topic) ?? new Set()
+  topicListeners.set(topic, set)
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+  }
 }
 
-async function reloadNotifications() {
-  set({ notifications: await api<AppNotification[]>("GET", "/seller/notifications") })
+function emit(topic: Topic, change: Change) {
+  topicListeners.get(topic)?.forEach((l) => l(change))
 }
 
-/** Notifications raised by an action are worth showing, but never worth failing it. */
-const refreshNotifications = () => void reloadNotifications().catch(() => {})
-
-async function reloadListings() {
-  set({ listings: await api<Listing[]>("GET", "/seller/listings") })
+const put = <T extends { id: string }>(topic: Topic, item: T, created = false) => {
+  emit(topic, { type: "upsert", item, created })
+  return item
 }
+
+let overviewing: Promise<void> | null = null
+let overviewStale = false
+
+/**
+ * Reads the counters and the bell menu again. Calls while a read is running
+ * are folded into one more read after it, so the result reflects every write.
+ */
+function refreshOverview(): Promise<void> {
+  if (overviewing) {
+    overviewStale = true
+    return overviewing
+  }
+  overviewing = Promise.all([
+    api<Overview>("GET", "/seller/overview"),
+    api<{ items: AppNotification[] }>("GET", "/seller/notifications?limit=6"),
+  ])
+    .then(([overview, recent]) => set({ overview, recentNotifications: recent.items }))
+    .catch(() => {})
+    .finally(() => {
+      overviewing = null
+      if (overviewStale) {
+        overviewStale = false
+        void refreshOverview()
+      }
+    })
+  return overviewing
+}
+
+/** Counters after a write are worth showing, but never worth failing it. */
+const refreshCounts = () => void refreshOverview()
 
 async function reloadLead(id: string) {
-  putLead(await api<Lead>("GET", `/seller/leads/${id}`))
+  put("leads", await api<Lead>("GET", `/seller/leads/${id}`))
 }
 
 interface Catalogue {
@@ -171,23 +221,19 @@ interface Catalogue {
   boosts: BoostPack[]
 }
 
-async function loadData(user: SellerProfile) {
-  const [listings, projects, leads, visits, subscription, catalogue, invoices, notifications] = await Promise.all([
-    api<Listing[]>("GET", "/seller/listings"),
-    user.sellerType === "owner" ? Promise.resolve<Project[]>([]) : api<Project[]>("GET", "/seller/projects"),
-    api<Lead[]>("GET", "/seller/leads"),
-    api<SiteVisit[]>("GET", "/seller/site-visits"),
+async function loadData() {
+  const [overview, recent, subscription, catalogue] = await Promise.all([
+    api<Overview>("GET", "/seller/overview"),
+    api<{ items: AppNotification[] }>("GET", "/seller/notifications?limit=6"),
     api<Subscription>("GET", "/seller/billing/subscription"),
     api<Catalogue>("GET", "/seller/billing/plans"),
-    api<Invoice[]>("GET", "/seller/billing/invoices"),
-    api<AppNotification[]>("GET", "/seller/notifications"),
   ])
-  set({ listings, projects, leads, visits, subscription, ...catalogue, invoices, notifications })
+  set({ overview, recentNotifications: recent.items, subscription, ...catalogue })
 }
 
 async function open(session: SessionResponse<SellerProfile>) {
   setAccessToken(session.accessToken)
-  await loadData(session.seller)
+  await loadData()
   // Set last, so pages never render against half-loaded data.
   set({ user: session.seller, status: "ready" })
 }
@@ -299,57 +345,86 @@ export const seller = {
     return api<{ url: string; name: string; sizeKb: number }>("POST", `/seller/uploads?kind=${kind}`, form)
   },
 
+  /** Reads the counters again, e.g. when the seller moves to another screen. */
+  refreshOverview,
+
+  /** Signed in with the panel's data loaded. */
+  ready() {
+    return state.status === "ready" && state.user !== null
+  },
+
+  getListing(id: string) {
+    return api<Listing>("GET", `/seller/listings/${id}`)
+  },
+
   async saveListing(listing: Listing, submit: boolean) {
     const body = { ...listing, submit }
     const saved = listing.id
       ? await api<Listing>("PUT", `/seller/listings/${listing.id}`, body)
       : await api<Listing>("POST", "/seller/listings", body)
-    if (submit) refreshNotifications()
-    return putListing(saved)
+    refreshCounts()
+    return put("listings", saved, !listing.id)
   },
 
   async deactivateListing(id: string) {
-    putListing(await api<Listing>("POST", `/seller/listings/${id}/deactivate`))
+    const saved = put("listings", await api<Listing>("POST", `/seller/listings/${id}/deactivate`))
+    refreshCounts()
+    return saved
   },
 
   async renewListing(id: string) {
-    return putListing(await api<Listing>("POST", `/seller/listings/${id}/renew`))
+    const saved = put("listings", await api<Listing>("POST", `/seller/listings/${id}/renew`))
+    refreshCounts()
+    return saved
   },
 
   async duplicateListing(id: string) {
-    return putListing(await api<Listing>("POST", `/seller/listings/${id}/duplicate`))
+    const copy = put("listings", await api<Listing>("POST", `/seller/listings/${id}/duplicate`), true)
+    refreshCounts()
+    return copy
   },
 
   async setAvailability(id: string, availability: Availability) {
-    putListing(await api<Listing>("PATCH", `/seller/listings/${id}/availability`, { availability }))
+    const saved = put("listings", await api<Listing>("PATCH", `/seller/listings/${id}/availability`, { availability }))
+    refreshCounts()
+    return saved
   },
 
   async deleteListing(id: string) {
     await api("DELETE", `/seller/listings/${id}`)
-    set((s) => ({ listings: s.listings.filter((l) => l.id !== id) }))
+    emit("listings", { type: "remove", id })
+    refreshCounts()
   },
 
   /** Spends one of the plan's Featured credits. */
   async featureListing(id: string) {
-    putListing(await api<Listing>("POST", `/seller/listings/${id}/feature`))
+    put("listings", await api<Listing>("POST", `/seller/listings/${id}/feature`))
     set({ subscription: await api<Subscription>("GET", "/seller/billing/subscription") })
   },
 
+  getProject(id: string) {
+    return api<Project>("GET", `/seller/projects/${id}`)
+  },
+
   /** Creates the project when `id` is empty, otherwise updates it. */
-  async saveProject(project: Omit<Project, "units" | "createdAt" | "amenities">) {
+  async saveProject(project: Omit<Project, "units" | "createdAt" | "amenities" | "unitCounts" | "unitTotal" | "listingCount" | "leadCount">) {
     const { id, image, ...rest } = project
     const body = { ...rest, image: image || undefined }
-    return putProject(
-      id ? await api<Project>("PUT", `/seller/projects/${id}`, body) : await api<Project>("POST", "/seller/projects", body)
-    )
+    const saved = id ? await api<Project>("PUT", `/seller/projects/${id}`, body) : await api<Project>("POST", "/seller/projects", body)
+    if (!id) refreshCounts()
+    return put("projects", saved, !id)
   },
 
   async setUnitStatus(projectId: string, unitId: string, status: InventoryStatus) {
-    putProject(await api<Project>("PATCH", `/seller/projects/${projectId}/units/${unitId}`, { status }))
+    return put("projects", await api<Project>("PATCH", `/seller/projects/${projectId}/units/${unitId}`, { status }))
   },
 
   async addUnits(projectId: string, units: Omit<InventoryUnit, "id" | "status">[]) {
-    return putProject(await api<Project>("POST", `/seller/projects/${projectId}/units`, { units }))
+    return put("projects", await api<Project>("POST", `/seller/projects/${projectId}/units`, { units }))
+  },
+
+  getLead(id: string) {
+    return api<Lead>("GET", `/seller/leads/${id}`)
   },
 
   async addLead(lead: {
@@ -366,35 +441,48 @@ export const seller = {
     message: string
     budget?: number
   }) {
-    return putLead(await api<Lead>("POST", "/seller/leads", lead))
+    const created = put("leads", await api<Lead>("POST", "/seller/leads", lead), true)
+    refreshCounts()
+    return created
   },
 
   async updateLead(id: string, patch: { status?: LeadStatus; priority?: LeadPriority }) {
-    putLead(await api<Lead>("PATCH", `/seller/leads/${id}`, patch))
+    const saved = put("leads", await api<Lead>("PATCH", `/seller/leads/${id}`, patch))
+    if (patch.status) refreshCounts()
+    return saved
   },
 
   async logActivity(id: string, type: "note" | "call" | "email" | "whatsapp", text: string) {
-    putLead(await api<Lead>("POST", `/seller/leads/${id}/activities`, { type, text }))
+    const saved = put("leads", await api<Lead>("POST", `/seller/leads/${id}/activities`, { type, text }))
+    // Reaching out moves a new lead to contacted.
+    if (type !== "note") refreshCounts()
+    return saved
   },
 
   async setFollowUp(id: string, at: string, note: string) {
-    putLead(await api<Lead>("PUT", `/seller/leads/${id}/follow-up`, { at, note }))
+    const saved = put("leads", await api<Lead>("PUT", `/seller/leads/${id}/follow-up`, { at, note }))
+    refreshCounts()
+    return saved
   },
 
   async completeFollowUp(id: string) {
-    putLead(await api<Lead>("POST", `/seller/leads/${id}/follow-up/complete`))
+    const saved = put("leads", await api<Lead>("POST", `/seller/leads/${id}/follow-up/complete`))
+    refreshCounts()
+    return saved
   },
 
   async scheduleVisit(visit: { leadId: string; date: string; slot: string; mode: SiteVisit["mode"]; attendees: number }) {
-    const created = await api<SiteVisit>("POST", "/seller/site-visits", visit)
-    set((s) => ({ visits: upsert(s.visits, created) }))
+    const created = put("visits", await api<SiteVisit>("POST", "/seller/site-visits", visit), true)
+    refreshCounts()
     await reloadLead(visit.leadId)
+    return created
   },
 
   async updateVisit(id: string, patch: { status: Exclude<VisitStatus, "requested">; date?: string; slot?: string }) {
-    const updated = await api<SiteVisit>("PATCH", `/seller/site-visits/${id}`, patch)
-    set((s) => ({ visits: upsert(s.visits, updated) }))
+    const updated = put("visits", await api<SiteVisit>("PATCH", `/seller/site-visits/${id}`, patch))
+    refreshCounts()
     if (updated.leadId) await reloadLead(updated.leadId)
+    return updated
   },
 
   quote(purchase: Purchase, coupon?: string) {
@@ -408,10 +496,11 @@ export const seller = {
     // The purchase has gone through; a failed refresh must not read as a failed payment.
     await Promise.all([
       api<Subscription>("GET", "/seller/billing/subscription").then((subscription) => set({ subscription })),
-      api<Invoice[]>("GET", "/seller/billing/invoices").then((invoices) => set({ invoices })),
-      reloadListings(),
-      reloadNotifications(),
+      refreshOverview(),
     ]).catch(() => {})
+    emit("invoices", { type: "reload" })
+    emit("listings", { type: "reload" })
+    emit("notifications", { type: "reload" })
     return paid
   },
 
@@ -420,15 +509,25 @@ export const seller = {
   },
 
   async markNotificationsRead(ids?: string[]) {
+    const read = (n: AppNotification) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)
+    const fresh = state.recentNotifications.filter((n) => !n.read && (!ids || ids.includes(n.id))).length
     set((s) => ({
-      notifications: s.notifications.map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)),
+      recentNotifications: s.recentNotifications.map(read),
+      overview: {
+        ...s.overview,
+        notifications: { ...s.overview.notifications, unread: ids ? Math.max(0, s.overview.notifications.unread - fresh) : 0 },
+      },
     }))
-    await api("POST", "/seller/notifications/read", { ids }).catch(refreshNotifications)
+    emit("notifications", { type: "map", map: read })
+    await api("POST", "/seller/notifications/read", { ids }).catch(() => {})
+    refreshCounts()
   },
 
   async deleteNotification(id: string) {
     await api("DELETE", `/seller/notifications/${id}`)
-    set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) }))
+    emit("notifications", { type: "remove", id })
+    set((s) => ({ recentNotifications: s.recentNotifications.filter((n) => n.id !== id) }))
+    refreshCounts()
   },
 }
 

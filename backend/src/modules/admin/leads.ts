@@ -1,12 +1,14 @@
 import { type Request, Router } from "express";
 import { z } from "zod";
+import { and, type Condition, or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords, seek } from "../../lib/cursor.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { iso } from "../../lib/format.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { adminOf, requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
-import { STATUS_LABELS } from "../leads/service.js";
-import { actorNamer, audit } from "./shared.js";
+import { LEAD_SOURCES, STATUS_LABELS } from "../leads/service.js";
+import { actorNamer, audit, isUuid, sellerBriefs } from "./shared.js";
 
 /** CRM: every lead on the platform, staff assignment, follow-ups and site visits. */
 export const leadsRouter = Router();
@@ -37,10 +39,14 @@ const istDateTime = (at: Date) =>
 
 /* ---------------- Leads ---------------- */
 
+const liveLeads = () => db.orm.public.Lead.where((l) => l.deletedAt.isNull());
+
 const leadQuery = () =>
-  db.orm.public.Lead.where((l) => l.deletedAt.isNull())
+  liveLeads()
     .include("enquiries", (e) => e.orderBy((x) => x.createdAt.asc()).limit(1))
-    .include("activities", (a) => a.orderBy((x) => x.createdAt.desc()));
+    .include("activities", (a) => a.orderBy((x) => x.createdAt.desc()))
+    .include("property", (p) => p.select("id", "title", "listingCode"))
+    .include("siteVisits", (v) => v.orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()]).select("id", "status").limit(1));
 
 type LeadRow = NonNullable<Awaited<ReturnType<ReturnType<typeof leadQuery>["first"]>>>;
 
@@ -55,11 +61,16 @@ async function cachedNamer() {
   };
 }
 
+/** A listing as a row of another list shows it. */
+const listingBrief = (p: { id: string; title: string; listingCode: string } | null | undefined) =>
+  p ? { id: p.id, title: p.title, code: p.listingCode } : null;
+
 async function toLeads(rows: LeadRow[]) {
-  const name = await cachedNamer();
+  const [name, sellers] = await Promise.all([cachedNamer(), sellerBriefs(rows.map((l) => l.sellerId))]);
   return Promise.all(
     rows.map(async (l) => {
       const enquiry = l.enquiries[0];
+      const visit = l.siteVisits[0];
       return {
         id: l.id,
         code: l.leadCode,
@@ -69,6 +80,9 @@ async function toLeads(rows: LeadRow[]) {
         buyerId: l.buyerId ?? undefined,
         listingId: l.propertyId ?? "",
         sellerId: l.sellerId ?? "",
+        listing: listingBrief(l.property),
+        seller: (l.sellerId && sellers.get(l.sellerId)) || null,
+        visit: visit ? { id: visit.id, status: visit.status } : null,
         // The panel has no "other" source.
         source: l.source === "other" ? ("manual" as const) : l.source,
         enquiryType: enquiry?.type ?? "general",
@@ -122,11 +136,118 @@ const staffActivity = (req: Request, leadId: string, type: PanelActivity, conten
 const staffFollowUps = (leadId: string) =>
   db.orm.public.FollowUp.where({ leadId, status: "pending" }).where((f) => f.assigneeType.in(["super_admin", "admin"]));
 
-leadsRouter.get("/leads", can, async (_req, res) => {
-  const rows = await leadQuery()
-    .orderBy((l) => l.createdAt.desc())
-    .all();
-  res.json(await toLeads(rows));
+const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 330 * 60_000;
+
+/** Follow-up windows: overdue is before now, today runs to midnight India time, upcoming is after that. */
+function followUpBounds() {
+  const now = new Date();
+  const endOfToday = new Date(Math.floor((now.getTime() + IST_OFFSET_MS) / DAY_MS) * DAY_MS + DAY_MS - IST_OFFSET_MS);
+  return { now, endOfToday };
+}
+
+type FollowUpWindow = "any" | "overdue" | "today" | "upcoming";
+type DateColumn = { isNotNull(): Condition; lt(v: Date): Condition; gte(v: Date): Condition };
+
+/** The condition "a follow-up is set, in `window`" on a lead's nextFollowUpAt. */
+function due(column: DateColumn, window: FollowUpWindow): Condition {
+  const { now, endOfToday } = followUpBounds();
+  if (window === "overdue") return and(column.isNotNull(), column.lt(now));
+  if (window === "today") return and(column.isNotNull(), column.gte(now), column.lt(endOfToday));
+  if (window === "upcoming") return and(column.isNotNull(), column.gte(endOfToday));
+  return column.isNotNull();
+}
+
+const leadList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  status: leadStatus.optional(),
+  source: z.enum(LEAD_SOURCES).optional(),
+  priority: priority.optional(),
+  /** A staff id, or "unassigned". */
+  assignee: z.union([z.literal("unassigned"), z.uuid()]).optional(),
+  /** Only leads with a follow-up set, in that window, soonest first. */
+  followUp: z.enum(["any", "overdue", "today", "upcoming"]).optional(),
+});
+const LEAD_CURSOR = { createdAt: "date", id: "string" } as const;
+const FOLLOW_UP_CURSOR = { nextFollowUpAt: "date", id: "string" } as const;
+
+/**
+ * One page of leads, filtered and searched in the database: newest first, or
+ * with `followUp` the soonest follow-up first. `total` comes with the first page.
+ */
+leadsRouter.get("/leads", can, async (req, res) => {
+  const { cursor, limit, q, status, source, priority: prio, assignee, followUp } = parse(leadList, req.query);
+  let query = leadQuery();
+  // "Closed" reads as lost, and "other" as manual, in the panel.
+  if (status) query = status === "lost" ? query.where((l) => l.status.in(["lost", "closed"])) : query.where({ status });
+  if (source) query = source === "manual" ? query.where((l) => l.source.in(["manual", "other"])) : query.where({ source });
+  if (prio) query = query.where({ priority: prio });
+  if (assignee) query = assignee === "unassigned" ? query.where((l) => l.assignedAdminId.isNull()) : query.where({ assignedAdminId: assignee });
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((l) =>
+      or(
+        l.name.ilike(like),
+        l.leadCode.ilike(like),
+        l.phone.ilike(like),
+        l.email.ilike(like),
+        l.property.some((p) => p.title.ilike(like)),
+        ...(isUuid(word) ? [l.id.eq(word)] : []),
+      ),
+    );
+  }
+
+  if (followUp) {
+    query = query.where((l) => due(l.nextFollowUpAt, followUp));
+    const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+    // nextFollowUpAt is nullable; with the nulls filtered out the keyset is built with seek().
+    const after = decodeCursor(cursor, FOLLOW_UP_CURSOR);
+    const rows = await (after ? query.where((l) => seek([[l.nextFollowUpAt, "asc", after.nextFollowUpAt], [l.id, "asc", after.id]])) : query)
+      .orderBy([(l) => l.nextFollowUpAt.asc(), (l) => l.id.asc()])
+      .limit(limit + 1)
+      .all();
+    const page = cut(rows, limit, (l) => ({ nextFollowUpAt: l.nextFollowUpAt, id: l.id }));
+    return res.json({ items: await toLeads(page.rows), nextCursor: page.nextCursor, total });
+  }
+
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, LEAD_CURSOR);
+  const ordered = query.orderBy([(l) => l.createdAt.desc(), (l) => l.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (l) => ({ createdAt: l.createdAt, id: l.id }));
+  res.json({ items: await toLeads(page.rows), nextCursor: page.nextCursor, total });
+});
+
+/** Counts for the pipeline strip, the tabs and the follow-up columns. "Closed" counts as lost. */
+leadsRouter.get("/leads/summary", can, async (_req, res) => {
+  const dueCount = (window: FollowUpWindow) =>
+    liveLeads()
+      .where((l) => due(l.nextFollowUpAt, window))
+      .aggregate((a) => ({ n: a.count() }))
+      .then((r) => r.n);
+  const [groups, any, overdue, today, upcoming, visits] = await Promise.all([
+    liveLeads()
+      .groupBy("status")
+      .aggregate((a) => ({ n: a.count() })),
+    dueCount("any"),
+    dueCount("overdue"),
+    dueCount("today"),
+    dueCount("upcoming"),
+    db.orm.public.SiteVisit.groupBy("status").aggregate((a) => ({ n: a.count() })),
+  ]);
+  const byStatus = Object.fromEntries(Object.keys(STATUS_LABELS).map((k) => [k, 0])) as Record<LeadStatus, number>;
+  for (const g of groups) byStatus[g.status === "closed" ? "lost" : g.status] += g.n;
+  const visitsByStatus = Object.fromEntries(Object.keys(VISIT_LABELS).map((k) => [k, 0])) as Record<VisitStatus, number>;
+  for (const g of visits) visitsByStatus[g.status] += g.n;
+  res.json({
+    total: groups.reduce((a, g) => a + g.n, 0),
+    byStatus,
+    followUps: { total: any, overdue, today, upcoming },
+    visits: { total: visits.reduce((a, g) => a + g.n, 0), byStatus: visitsByStatus },
+  });
+});
+
+leadsRouter.get("/leads/:id", can, async (req, res) => {
+  res.json(await leadById(idParam(req.params.id, "Lead")));
 });
 
 leadsRouter.post("/leads/assign", can, async (req, res) => {
@@ -244,32 +365,48 @@ leadsRouter.post("/leads/:id/activities", can, async (req, res) => {
 
 /* ---------------- Site visits ---------------- */
 
-const toVisit = (v: {
-  id: string;
-  leadId: string | null;
-  propertyId: string | null;
-  sellerId: string;
-  contactName: string;
-  contactPhone: string;
-  scheduledAt: Date | null;
-  preferredAt: Date;
-  status: VisitStatus;
-  feedback: string | null;
-}) => ({
-  id: v.id,
-  leadId: v.leadId ?? "",
-  listingId: v.propertyId ?? "",
-  sellerId: v.sellerId,
-  buyerName: v.contactName,
-  buyerPhone: v.contactPhone,
-  scheduledAt: iso(v.scheduledAt ?? v.preferredAt)!,
-  status: v.status,
-  feedback: v.feedback ?? undefined,
-});
+const visitQuery = () => db.orm.public.SiteVisit.include("property", (p) => p.select("id", "title", "listingCode"));
 
-leadsRouter.get("/site-visits", can, async (_req, res) => {
-  const rows = await db.orm.public.SiteVisit.orderBy((v) => v.preferredAt.desc()).all();
-  res.json(rows.map(toVisit));
+type VisitRow = NonNullable<Awaited<ReturnType<ReturnType<typeof visitQuery>["first"]>>>;
+
+async function toVisits(rows: VisitRow[]) {
+  const sellers = await sellerBriefs(rows.map((v) => v.sellerId));
+  return rows.map((v) => ({
+    id: v.id,
+    leadId: v.leadId ?? "",
+    listingId: v.propertyId ?? "",
+    sellerId: v.sellerId,
+    listing: listingBrief(v.property),
+    seller: sellers.get(v.sellerId) ?? null,
+    buyerName: v.contactName,
+    buyerPhone: v.contactPhone,
+    scheduledAt: iso(v.scheduledAt ?? v.preferredAt)!,
+    status: v.status,
+    feedback: v.feedback ?? undefined,
+  }));
+}
+
+async function visitById(id: string) {
+  const row = await visitQuery().where({ id }).first();
+  if (!row) throw notFound("Site visit");
+  return (await toVisits([row]))[0]!;
+}
+
+const visitList = pageQuery(12).extend({
+  status: z.enum(Object.keys(VISIT_LABELS) as [VisitStatus, ...VisitStatus[]]).optional(),
+});
+const VISIT_CURSOR = { preferredAt: "date", id: "string" } as const;
+
+/** One page of site visits, latest first by the time the buyer asked for. `total` comes with the first page. */
+leadsRouter.get("/site-visits", can, async (req, res) => {
+  const { cursor, limit, status } = parse(visitList, req.query);
+  let query = visitQuery();
+  if (status) query = query.where({ status });
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, VISIT_CURSOR);
+  const ordered = query.orderBy([(v) => v.preferredAt.desc(), (v) => v.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (v) => ({ preferredAt: v.preferredAt, id: v.id }));
+  res.json({ items: await toVisits(page.rows), nextCursor: page.nextCursor, total });
 });
 
 leadsRouter.patch("/site-visits/:id", can, async (req, res) => {
@@ -284,7 +421,7 @@ leadsRouter.patch("/site-visits/:id", can, async (req, res) => {
   const visit = await db.orm.public.SiteVisit.where({ id }).first();
   if (!visit) throw notFound("Site visit");
 
-  const updated = await db.orm.public.SiteVisit.where({ id }).update({
+  await db.orm.public.SiteVisit.where({ id }).update({
     status: body.status,
     ...(body.feedback !== undefined ? { feedback: body.feedback || null } : {}),
     ...(body.status === "completed" && !visit.completedAt ? { completedAt: new Date() } : {}),
@@ -293,5 +430,5 @@ leadsRouter.patch("/site-visits/:id", can, async (req, res) => {
     await staffActivity(req, visit.leadId, "site_visit", `Site visit ${VISIT_LABELS[body.status].toLowerCase()}`);
   }
   await audit(req, "leads", `Site visit → ${VISIT_LABELS[body.status]}`, visit.contactName);
-  res.json(toVisit(updated!));
+  res.json(await visitById(id));
 });

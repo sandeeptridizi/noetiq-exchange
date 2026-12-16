@@ -1,20 +1,21 @@
 "use client"
 
 /**
- * Buyer state. The session, shortlist, saved searches, enquiries, site visits
- * and notifications come from the API; the chosen city, compare list and
- * recently viewed stay in this browser, as does a guest's shortlist until they
- * log in (it is then merged into their account).
+ * Buyer state. The session, shortlist, saved searches and the dashboard's
+ * counters come from the API; the chosen city, compare list and recently viewed
+ * stay in this browser, as does a guest's shortlist until they log in (it is
+ * then merged into their account). Enquiries, site visits and notifications are
+ * not held here: each page reads them a page at a time (hooks/use-cursor-list).
  */
 import { useSyncExternalStore } from "react"
 
 import {
   type ApiBuyer,
   type ApiEnquiry,
-  type ApiNotification,
   type ApiSavedSearch,
   type ApiVisit,
   BUYER_TYPE_API,
+  getAccountSummary,
   PURPOSE_API,
   recordView,
   toApiFilters,
@@ -26,6 +27,7 @@ import {
 } from "./api"
 import { api, refreshSession, setAccessToken, setSignedOutHandler, type SessionResponse } from "./http"
 import type {
+  AccountSummary,
   AppNotification,
   BuyerUser,
   Category,
@@ -46,9 +48,8 @@ export interface BuyerState {
   compare: string[]
   recentlyViewed: string[]
   savedSearches: SavedSearch[]
-  enquiries: Enquiry[]
-  visits: SiteVisit[]
-  notifications: AppNotification[]
+  /** Enquiry, visit and unread counts; null until first loaded. */
+  summary: AccountSummary | null
 }
 
 /** What survives a reload without the server. */
@@ -71,9 +72,7 @@ const INITIAL: BuyerState = {
   compare: [],
   recentlyViewed: [],
   savedSearches: [],
-  enquiries: [],
-  visits: [],
-  notifications: [],
+  summary: null,
 }
 
 const KEY = "noetiq-buyer-v2"
@@ -109,7 +108,7 @@ function setLocal(patch: Partial<Local>) {
   emit({ ...state, city, compare, recentlyViewed, ...(state.user ? {} : { shortlist: guestShortlist }) })
 }
 
-const EMPTY_ACCOUNT = { user: null, savedSearches: [], enquiries: [], visits: [], notifications: [] }
+const EMPTY_ACCOUNT = { user: null, savedSearches: [], summary: null }
 
 function signedOut() {
   setAccessToken(null)
@@ -117,24 +116,26 @@ function signedOut() {
   setLocal({ signedIn: false })
 }
 
-/** Loads everything the dashboard shows. Each list fails on its own, keeping the last copy. */
+/** Loads the shortlist, saved searches and counters. Each fails on its own, keeping the last copy. */
 async function loadAccount() {
   const keep = <T,>(request: Promise<T>) => request.catch(() => undefined)
-  const [shortlist, searches, enquiries, visits, notifications] = await Promise.all([
+  const [shortlist, searches, summary] = await Promise.all([
     keep(api<string[]>("GET", "/buyer/shortlist")),
     keep(api<ApiSavedSearch[]>("GET", "/buyer/saved-searches")),
-    keep(api<ApiEnquiry[]>("GET", "/buyer/enquiries")),
-    keep(api<ApiVisit[]>("GET", "/buyer/site-visits")),
-    keep(api<ApiNotification[]>("GET", "/buyer/notifications")),
+    keep(getAccountSummary()),
   ])
   if (!state.user) return
   set({
     ...(shortlist ? { shortlist } : {}),
     ...(searches ? { savedSearches: searches.map(toSavedSearch) } : {}),
-    ...(enquiries ? { enquiries: enquiries.map(toEnquiry) } : {}),
-    ...(visits ? { visits: visits.map(toVisit) } : {}),
-    ...(notifications ? { notifications } : {}),
+    ...(summary ? { summary } : {}),
   })
+}
+
+/** Re-reads the counters after something changed them. */
+async function loadSummary() {
+  const summary = await getAccountSummary().catch(() => undefined)
+  if (summary && state.user) set({ summary })
 }
 
 async function adopt(session: SessionResponse<ApiBuyer>) {
@@ -269,6 +270,10 @@ export const buyer = {
   refresh() {
     return state.user ? loadAccount() : Promise.resolve()
   },
+  /** Re-reads only the counters. */
+  refreshSummary() {
+    return state.user ? loadSummary() : Promise.resolve()
+  },
 
   // -- Profile ---------------------------------------------------------------
   /** PATCH /buyer/me */
@@ -371,10 +376,7 @@ export const buyer = {
     const enquiry = toEnquiry(
       await api<ApiEnquiry>("POST", "/public/enquiries", { ...input, purpose: PURPOSE_API[input.purpose] })
     )
-    if (state.user) {
-      set({ enquiries: [enquiry, ...state.enquiries] })
-      void loadNotifications()
-    }
+    if (state.user) void loadSummary()
     return enquiry
   },
   /** POST /buyer/site-visits */
@@ -389,30 +391,30 @@ export const buyer = {
         notes: input.notes,
       })
     )
-    set({ visits: [visit, ...state.visits] })
-    void loadNotifications()
+    void loadSummary()
     return visit
   },
-  /** POST /buyer/site-visits/:id/cancel */
-  async cancelVisit(id: string) {
+  /** POST /buyer/site-visits/:id/cancel. Resolves to the visit as it is now. */
+  async cancelVisit(id: string): Promise<SiteVisit> {
     const updated = toVisit(await api<ApiVisit>("POST", `/buyer/site-visits/${id}/cancel`))
-    set({ visits: state.visits.map((v) => (v.id === id ? updated : v)) })
+    void loadSummary()
+    return updated
   },
 
   // -- Notifications ---------------------------------------------------------
-  /** POST /buyer/notifications/read */
-  async markRead(id: string) {
-    if (state.notifications.find((n) => n.id === id)?.read !== false) return
-    set({ notifications: state.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })
-    await api("POST", "/buyer/notifications/read", { ids: [id] }).catch(() => {})
+  /** POST /buyer/notifications/read. The unread count drops at once. */
+  async markRead(notification: AppNotification) {
+    if (notification.read) return
+    if (state.summary) {
+      const unread = Math.max(0, state.summary.notifications.unread - 1)
+      set({ summary: { ...state.summary, notifications: { unread } } })
+    }
+    await api("POST", "/buyer/notifications/read", { ids: [notification.id] }).catch(() => {})
+    void loadSummary()
   },
+  /** POST /buyer/notifications/read with no ids: every notification. */
   async markAllRead() {
     await api("POST", "/buyer/notifications/read", {})
-    set({ notifications: state.notifications.map((n) => ({ ...n, read: true })) })
+    if (state.summary) set({ summary: { ...state.summary, notifications: { unread: 0 } } })
   },
-}
-
-async function loadNotifications() {
-  const notifications = await api<ApiNotification[]>("GET", "/buyer/notifications").catch(() => undefined)
-  if (notifications && state.user) set({ notifications })
 }

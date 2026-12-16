@@ -19,7 +19,8 @@ import type { IconType } from "react-icons"
 import { StatusBadge } from "@/components/dashboard/status-badge"
 import { PropertyCard } from "@/components/property/property-card"
 import { PropertyImage } from "@/components/property/property-image"
-import { filtersToQuery, searchProperties } from "@/lib/api"
+import { useCursorList } from "@/hooks/use-cursor-list"
+import { filtersToQuery, getEnquiries, getVisits, searchProperties } from "@/lib/api"
 import { formatPrice, timeAgo } from "@/lib/format"
 import { primeProperties, useProperties } from "@/lib/properties"
 import { useBuyer } from "@/lib/store"
@@ -29,16 +30,20 @@ import { cn } from "@/lib/utils"
 export default function DashboardOverview() {
   const s = useBuyer()
   const user = s.user!
-  const upcoming = s.visits
-    .filter((v) => v.status === "Requested" || v.status === "Confirmed")
-    .sort((a, b) => +new Date(a.date) - +new Date(b.date))
   const newMatches = s.savedSearches.reduce((n, x) => n + x.newMatches, 0)
+  // Counters cover every record; the panels below read only the first few.
+  const enquiryCount = s.summary?.enquiries.total ?? 0
+  const replied = s.summary?.enquiries.responded ?? 0
+  const upcomingCount = s.summary?.visits.upcoming ?? 0
 
-  const recentEnquiries = s.enquiries.slice(0, 4)
+  const recent = useCursorList("recent", () => getEnquiries({ limit: 4 }))
+  const soonest = useCursorList("soonest", () => getVisits({ when: "upcoming", limit: 1 }))
+  const recentEnquiries = recent.items
+  const nextVisit = soonest.items[0]
   const { byId, items: known } = useProperties([
     ...new Set([
       ...recentEnquiries.map((e) => e.propertyId),
-      ...(upcoming[0] ? [upcoming[0].propertyId] : []),
+      ...(nextVisit ? [nextVisit.propertyId] : []),
       ...s.recentlyViewed,
     ]),
   ])
@@ -53,8 +58,8 @@ export default function DashboardOverview() {
     let stale = false
     const find = async () => {
       const [city, categories] = [user.city, user.interests.length ? user.interests : undefined]
-      const matched = await searchProperties({ city, categories }, { pageSize: 9 })
-      const { items } = matched.items.length ? matched : await searchProperties({}, { pageSize: 9 })
+      const matched = await searchProperties({ city, categories }, { limit: 9 })
+      const { items } = matched.items.length ? matched : await searchProperties({}, { limit: 9 })
       if (stale) return
       primeProperties(items)
       setSuggested(items)
@@ -73,7 +78,6 @@ export default function DashboardOverview() {
   const hour = new Date().getHours()
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
 
-  const replied = s.enquiries.filter((e) => e.status === "Responded").length
   // What is still missing from the profile, shown as a checklist.
   const missing = [
     !user.interests.length && "Property interests",
@@ -106,8 +110,8 @@ export default function DashboardOverview() {
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard icon={TbHeart} label="Shortlisted" value={s.shortlist.length} href="/dashboard/shortlist" tone="orange" note="Properties you saved" />
-        <StatCard icon={TbMessageDots} label="Enquiries" value={s.enquiries.length} href="/dashboard/enquiries" tone="blue" note={`${replied} replied`} highlight={replied > 0} />
-        <StatCard icon={TbCalendarCheck} label="Upcoming visits" value={upcoming.length} href="/dashboard/site-visits" tone="green" note={upcoming.length ? "Requested or confirmed" : "None scheduled"} />
+        <StatCard icon={TbMessageDots} label="Enquiries" value={enquiryCount} href="/dashboard/enquiries" tone="blue" note={`${replied} replied`} highlight={replied > 0} />
+        <StatCard icon={TbCalendarCheck} label="Upcoming visits" value={upcomingCount} href="/dashboard/site-visits" tone="green" note={upcomingCount ? "Requested or confirmed" : "None scheduled"} />
         <StatCard icon={TbBookmark} label="Saved searches" value={s.savedSearches.length} href="/dashboard/saved-searches" tone="violet" note={newMatches ? `${newMatches} new matches` : "No new matches"} highlight={newMatches > 0} />
       </div>
 
@@ -116,10 +120,14 @@ export default function DashboardOverview() {
         <Panel
           icon={TbMessageDots}
           title="Recent enquiries"
-          subtitle={s.enquiries.length ? `${s.enquiries.length} total · ${replied} replied` : undefined}
-          action={s.enquiries.length > 0 ? <PanelLink href="/dashboard/enquiries">View all</PanelLink> : undefined}
+          subtitle={enquiryCount ? `${enquiryCount} total · ${replied} replied` : undefined}
+          action={enquiryCount > 0 || recentEnquiries.length > 0 ? <PanelLink href="/dashboard/enquiries">View all</PanelLink> : undefined}
         >
-          {s.enquiries.length === 0 ? (
+          {!recent.ready ? (
+            <PanelSkeleton rows={3} />
+          ) : recent.error ? (
+            <PanelEmpty icon={TbMessageDots} title="Couldn't load your enquiries" body={recent.error} />
+          ) : recentEnquiries.length === 0 ? (
             <PanelEmpty
               icon={TbMessageDots}
               title="No enquiries yet"
@@ -158,11 +166,15 @@ export default function DashboardOverview() {
           <Panel
             icon={TbCalendarCheck}
             title="Next site visit"
-            action={upcoming.length > 1 ? <PanelLink href="/dashboard/site-visits">+{upcoming.length - 1} more</PanelLink> : undefined}
+            action={upcomingCount > 1 ? <PanelLink href="/dashboard/site-visits">+{upcomingCount - 1} more</PanelLink> : undefined}
           >
-            {upcoming[0] ? (
+            {!soonest.ready ? (
+              <PanelSkeleton rows={1} />
+            ) : soonest.error ? (
+              <PanelEmpty compact icon={TbCalendarCheck} title="Couldn't load your visits" body={soonest.error} />
+            ) : nextVisit ? (
               (() => {
-                const v = upcoming[0]
+                const v = nextVisit
                 const p = byId(v.propertyId)
                 const d = new Date(v.date)
                 return (
@@ -344,6 +356,22 @@ function PanelLink({ href, children }: { href: string; children: React.ReactNode
     <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline dark:text-foreground">
       {children} <TbArrowRight className="size-3.5" />
     </Link>
+  )
+}
+
+function PanelSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="divide-y" aria-busy="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-4 px-5 py-3.5">
+          <div className="size-14 shrink-0 animate-pulse rounded-xl bg-muted" />
+          <div className="flex-1 space-y-2">
+            <div className="h-3.5 w-2/3 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 

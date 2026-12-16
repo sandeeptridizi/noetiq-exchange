@@ -1,3 +1,5 @@
+import { or } from "@prisma/orm-postgres/orm-client";
+import { likeText, searchWords } from "../../lib/cursor.js";
 import { notFound } from "../../lib/errors.js";
 import { iso, num } from "../../lib/format.js";
 import { notifyBuyer } from "../../lib/notify.js";
@@ -16,12 +18,64 @@ export const STATUS_LABELS = {
   lost: "Lost",
 } as const;
 
-export const sellerLeads = (sellerId: string) =>
-  db.orm.public.Lead.where({ sellerId })
-    .where((l) => l.deletedAt.isNull())
+export type LeadStatusKey = keyof typeof STATUS_LABELS;
+
+export const LEAD_SOURCES = [
+  "website",
+  "property_page",
+  "project_page",
+  "seller_page",
+  "advertisement",
+  "whatsapp",
+  "phone",
+  "email",
+  "social_media",
+  "referral",
+  "manual",
+  "other",
+] as const;
+
+export interface LeadFilters {
+  status?: LeadStatusKey | undefined;
+  source?: (typeof LEAD_SOURCES)[number] | undefined;
+  priority?: "low" | "medium" | "high" | "hot" | undefined;
+  listingId?: string | undefined;
+  /** Leads on the project itself or on one of its listings. */
+  projectId?: string | undefined;
+  q?: string | undefined;
+}
+
+/** The seller's live leads narrowed by the list filters, without the related rows. */
+export function filteredLeads(sellerId: string, f: LeadFilters = {}) {
+  let query = db.orm.public.Lead.where({ sellerId }).where((l) => l.deletedAt.isNull());
+  // "Closed" is shown to sellers as lost.
+  if (f.status) query = query.where((l) => l.status.in(f.status === "lost" ? ["lost", "closed"] : [f.status!]));
+  if (f.source) query = query.where({ source: f.source });
+  if (f.priority) query = query.where({ priority: f.priority });
+  if (f.listingId) query = query.where({ propertyId: f.listingId });
+  if (f.projectId) {
+    const projectId = f.projectId;
+    query = query.where((l) => or(l.projectId.eq(projectId), l.property.some((p) => p.projectId.eq(projectId))));
+  }
+  for (const word of searchWords(f.q)) {
+    const like = likeText(word);
+    query = query.where((l) =>
+      or(l.name.ilike(like), l.leadCode.ilike(like), l.phone.ilike(like), l.email.ilike(like), l.companyName.ilike(like)),
+    );
+  }
+  return query;
+}
+
+/** Adds what the panel shows for a lead. */
+export const withLeadDetails = (query: ReturnType<typeof filteredLeads>) =>
+  query
+    .include("property")
+    .include("project")
     .include("enquiries", (e) => e.orderBy((x) => x.createdAt.asc()))
     .include("activities", (a) => a.orderBy((x) => x.createdAt.asc()))
     .include("followUps", (f) => f.orderBy((x) => x.createdAt.desc()));
+
+export const sellerLeads = (sellerId: string) => withLeadDetails(filteredLeads(sellerId));
 
 type LeadRow = NonNullable<Awaited<ReturnType<ReturnType<typeof sellerLeads>["first"]>>>;
 
@@ -38,6 +92,8 @@ export function toLead(l: LeadRow) {
     buyerType: l.buyerType,
     listingId: l.propertyId ?? undefined,
     projectId: l.projectId ?? undefined,
+    listingTitle: l.property?.title,
+    projectName: l.project?.name,
     source: l.source,
     type: enquiry?.type ?? "general",
     status: l.status === "closed" ? ("lost" as const) : l.status,

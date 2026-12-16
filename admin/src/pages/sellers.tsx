@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import {
   TbRosetteDiscountCheck,
@@ -30,20 +30,22 @@ import {
   Identity,
   MiniStat,
   PageHeader,
-  Pagination,
+  CursorPagination,
   SearchInput,
   SectionTitle,
   Switch,
   Table,
   TableEmpty,
   Tabs,
+  TableLoading,
   Toolbar,
-  usePaged,
 } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { ACCOUNT_STATUS_LABELS, downloadCsv, formatDate, formatPhone, SELLER_TYPE_LABELS, timeAgo, daysUntil, refOf } from "@/lib/format"
+import { errorMessage } from "@/lib/http"
+import { fetchAll, useApi, useCursorTable, useRecord } from "@/lib/lists"
 import { admin, byId, useAdmin } from "@/lib/store"
-import type { AccountStatus, Seller, SellerType } from "@/lib/types"
+import type { AccountStatus, Seller, SellerOverview, SellerSummary, SellerType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export function SellersPage() {
@@ -53,18 +55,10 @@ export function SellersPage() {
   const [status, setStatus] = useState<"all" | AccountStatus>("all")
   const [plan, setPlan] = useState("all")
   const [q, setQ] = useState("")
-  const open = byId(s.sellers, params.get("id") ?? undefined)
-
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return s.sellers
-      .filter((x) => type === "all" || x.type === type)
-      .filter((x) => status === "all" || x.status === status)
-      .filter((x) => plan === "all" || x.planId === plan)
-      .filter((x) => !term || [x.name, x.company ?? "", x.id, x.email, x.phone, x.city].some((v) => v.toLowerCase().includes(term)))
-      .sort((a, b) => b.joinedAt.localeCompare(a.joinedAt))
-  }, [s.sellers, type, status, plan, q])
-  const paged = usePaged(rows, 12)
+  const table = useCursorTable<Seller>("sellers", "/admin/sellers", { type, status, plan, q })
+  const summary = useApi<SellerSummary>("/admin/sellers/summary", ["sellers"]).data
+  const open = useRecord("sellers", "/admin/sellers", params.get("id"), table.rows)
+  const [exporting, setExporting] = useState(false)
 
   const setOpen = (id: string | null) => {
     const next = new URLSearchParams(params)
@@ -82,23 +76,33 @@ export function SellersPage() {
           <button
             type="button"
             className={btn.outline}
-            onClick={() =>
-              downloadCsv("sellers.csv", [
-                ["ID", "Name", "Company", "Type", "Email", "Phone", "City", "Plan", "KYC", "Status", "Joined"],
-                ...rows.map((x) => [x.id, x.name, x.company ?? "", x.type, x.email, x.phone, x.city, x.planId, x.verification, x.status, formatDate(x.joinedAt)]),
-              ])
-            }
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true)
+              try {
+                // Every row matching the current filters, read page by page.
+                const rows = await fetchAll<Seller>("/admin/sellers", table.params)
+                downloadCsv("sellers.csv", [
+                  ["ID", "Name", "Company", "Type", "Email", "Phone", "City", "Plan", "KYC", "Status", "Joined"],
+                  ...rows.map((x) => [x.id, x.name, x.company ?? "", x.type, x.email, x.phone, x.city, x.planId, x.verification, x.status, formatDate(x.joinedAt)]),
+                ])
+              } catch (e) {
+                toast.add({ title: "Export failed", description: errorMessage(e), type: "error" })
+              } finally {
+                setExporting(false)
+              }
+            }}
           >
             <TbDownload />
-            Export
+            {exporting ? "Exporting…" : "Export"}
           </button>
         }
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MiniStat label="Total sellers" value={s.sellers.length} />
-        <MiniStat label="Developers" value={s.sellers.filter((x) => x.type === "developer").length} />
-        <MiniStat label="Brokers" value={s.sellers.filter((x) => x.type === "broker").length} />
-        <MiniStat label="Pending KYC" value={s.sellers.filter((x) => x.verification === "pending").length} />
+        <MiniStat label="Total sellers" value={summary?.total ?? "—"} />
+        <MiniStat label="Developers" value={summary?.byType.developer ?? "—"} />
+        <MiniStat label="Brokers" value={summary?.byType.broker ?? "—"} />
+        <MiniStat label="Pending KYC" value={summary?.byVerification.pending ?? "—"} />
       </div>
       <Card>
         <Tabs
@@ -106,8 +110,8 @@ export function SellersPage() {
           value={type}
           onChange={setType}
           items={[
-            { value: "all", label: "All sellers", count: s.sellers.length },
-            ...(["developer", "broker", "owner"] as const).map((t) => ({ value: t, label: SELLER_TYPE_LABELS[t], count: s.sellers.filter((x) => x.type === t).length })),
+            { value: "all", label: "All sellers", count: summary?.total },
+            ...(["developer", "broker", "owner"] as const).map((t) => ({ value: t, label: SELLER_TYPE_LABELS[t], count: summary?.byType[t] })),
           ]}
         />
         <Toolbar>
@@ -130,8 +134,7 @@ export function SellersPage() {
             </>
           }
         >
-          {paged.slice.map((x) => {
-            const listings = s.listings.filter((l) => l.sellerId === x.id)
+          {table.rows.map((x) => {
             return (
               <tr key={x.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(x.id)}>
                 <td className="min-w-60">
@@ -148,8 +151,8 @@ export function SellersPage() {
                 <td className="whitespace-nowrap">{SELLER_TYPE_LABELS[x.type]}</td>
                 <td>{byId(s.plans, x.planId)?.name}</td>
                 <td className="tabular-nums">
-                  {listings.filter((l) => l.status === "published").length}
-                  <span className="text-muted-foreground">/{listings.length}</span>
+                  {x.listings.live}
+                  <span className="text-muted-foreground">/{x.listings.total}</span>
                 </td>
                 <td className="tabular-nums">{x.leadsReceived}</td>
                 <td>
@@ -165,9 +168,10 @@ export function SellersPage() {
               </tr>
             )
           })}
-          {paged.slice.length === 0 && <TableEmpty cols={9} />}
+          {table.loading && <TableLoading cols={9} />}
+          {!table.loading && table.rows.length === 0 && <TableEmpty cols={9} />}
         </Table>
-        <Pagination paged={paged} />
+        <CursorPagination table={table} />
       </Card>
       {open && <SellerDrawer x={open} onClose={() => setOpen(null)} />}
     </>
@@ -219,7 +223,7 @@ function SellerActions({ x, onOpen }: { x: Seller; onOpen: () => void }) {
       <ActionMenu
         actions={[
           { label: "View profile", icon: TbEye, onSelect: onOpen },
-          ...(x.type === "developer" ? [{ label: x.featured ? "Remove from featured" : "Feature on homepage", icon: TbSparkles, onSelect: () => admin.toggleFeaturedSeller(x.id) }] : []),
+          ...(x.type === "developer" ? [{ label: x.featured ? "Remove from featured" : "Feature on homepage", icon: TbSparkles, onSelect: () => admin.setFeaturedSeller(x.id, !x.featured) }] : []),
           "separator" as const,
           ...(x.status === "active"
             ? [
@@ -237,11 +241,10 @@ function SellerActions({ x, onOpen }: { x: Seller; onOpen: () => void }) {
 function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
   const s = useAdmin()
   const change = useStatusChange()
-  const listings = s.listings.filter((l) => l.sellerId === x.id)
-  const sub = s.subscriptions.find((sb) => sb.sellerId === x.id)
+  const overview = useApi<SellerOverview>(`/admin/sellers/${x.id}/overview`, ["sellers", "listings", "subscriptions", "payments"]).data
+  const sub = overview?.subscription ?? undefined
   const plan = byId(s.plans, sub?.planId)
-  const payments = s.payments.filter((p) => p.sellerId === x.id)
-  const spent = payments.filter((p) => p.status === "captured").reduce((a, p) => a + p.amount, 0)
+  const listings = overview?.recentListings ?? []
 
   return (
     <Drawer
@@ -282,9 +285,9 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
     >
       <div className="space-y-6 p-6">
         <div className="grid grid-cols-3 gap-2">
-          <MiniStat label="Live listings" value={listings.filter((l) => l.status === "published").length} />
+          <MiniStat label="Live listings" value={x.listings.live} />
           <MiniStat label="Leads" value={x.leadsReceived} />
-          <MiniStat label="Spent" value={`₹${Math.round(spent / 1000)}k`} />
+          <MiniStat label="Spent" value={overview ? `₹${Math.round(overview.spent / 1000)}k` : "—"} />
         </div>
 
         <div>
@@ -321,7 +324,7 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
               <p className="text-sm font-medium">Featured developer</p>
               <p className="text-xs text-muted-foreground">Shown in the "Top developers" strip on the homepage.</p>
             </div>
-            <Switch checked={x.featured} onChange={() => admin.toggleFeaturedSeller(x.id)} label="Featured developer" />
+            <Switch checked={x.featured} onChange={() => admin.setFeaturedSeller(x.id, !x.featured)} label="Featured developer" />
           </div>
         )}
 
@@ -363,10 +366,10 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
               </Link>
             }
           >
-            Listings ({listings.length})
+            Listings ({x.listings.total})
           </SectionTitle>
           <ul className="divide-y rounded-lg border">
-            {listings.slice(0, 6).map((l) => (
+            {listings.map((l) => (
               <li key={l.id}>
                 <Link to={`/listings?id=${l.id}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm hover:bg-muted/40">
                   <span className="min-w-0">
@@ -377,7 +380,7 @@ function SellerDrawer({ x, onClose }: { x: Seller; onClose: () => void }) {
                 </Link>
               </li>
             ))}
-            {listings.length === 0 && <li className="px-3.5 py-6 text-center text-sm text-muted-foreground">No listings yet.</li>}
+            {overview && listings.length === 0 && <li className="px-3.5 py-6 text-center text-sm text-muted-foreground">No listings yet.</li>}
           </ul>
         </div>
       </div>
@@ -435,10 +438,12 @@ function DocumentList({ x }: { x: Seller }) {
 
 /** KYC queue for developers and brokers (and owners), plus featured developer control. */
 export function VerificationsPage() {
-  const s = useAdmin()
   const [tab, setTab] = useState<"pending" | "rejected" | "verified">("pending")
-  const rows = s.sellers.filter((x) => x.verification === tab).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
-  const featured = s.sellers.filter((x) => x.type === "developer" && x.verification === "verified")
+  // Oldest first, so the queue is worked in the order sellers registered.
+  const queue = useCursorTable<Seller>("sellers", "/admin/sellers", { verification: tab, sort: "oldest" }, { limit: 8 })
+  const rows = queue.rows
+  const featured = useCursorTable<Seller>("sellers", "/admin/sellers", { type: "developer", verification: "verified" }, { limit: 10 })
+  const summary = useApi<SellerSummary>("/admin/sellers/summary", ["sellers"]).data
 
   return (
     <>
@@ -450,16 +455,18 @@ export function VerificationsPage() {
             value={tab}
             onChange={setTab}
             items={[
-              { value: "pending", label: "Awaiting review", count: s.sellers.filter((x) => x.verification === "pending").length },
-              { value: "rejected", label: "Rejected", count: s.sellers.filter((x) => x.verification === "rejected").length },
-              { value: "verified", label: "Verified", count: s.sellers.filter((x) => x.verification === "verified").length },
+              { value: "pending", label: "Awaiting review", count: summary?.byVerification.pending },
+              { value: "rejected", label: "Rejected", count: summary?.byVerification.rejected },
+              { value: "verified", label: "Verified", count: summary?.byVerification.verified },
             ]}
           />
-          {rows.length === 0 ? (
+          {queue.loading ? (
+            <Card className="h-40 animate-pulse" />
+          ) : rows.length === 0 ? (
             <EmptyState icon={TbRosetteDiscountCheck} title="Queue is clear" body="No sellers in this state right now." />
           ) : (
             <div className="space-y-4">
-              {rows.slice(0, tab === "verified" ? 8 : undefined).map((x) => {
+              {rows.map((x) => {
                 const done = x.documents.filter((d) => d.status === "verified").length
                 return (
                   <Card key={x.id}>
@@ -525,6 +532,11 @@ export function VerificationsPage() {
                   </Card>
                 )
               })}
+              {(queue.hasPrev || queue.hasNext) && (
+                <Card>
+                  <CursorPagination table={queue} />
+                </Card>
+              )}
             </div>
           )}
         </div>
@@ -532,13 +544,15 @@ export function VerificationsPage() {
         <Card className="h-fit">
           <CardHeader title="Featured developers" description="Homepage 'Top developers' strip" />
           <ul className="divide-y">
-            {featured.map((x) => (
+            {featured.rows.map((x) => (
               <li key={x.id} className="flex items-center gap-3 px-5 py-3">
                 <Identity name={x.company || x.name} sub={x.city} className="flex-1" />
-                <Switch checked={x.featured} onChange={() => admin.toggleFeaturedSeller(x.id)} label={`Feature ${x.company}`} />
+                <Switch checked={x.featured} onChange={() => admin.setFeaturedSeller(x.id, !x.featured)} label={`Feature ${x.company}`} />
               </li>
             ))}
+            {!featured.loading && featured.rows.length === 0 && <li className="px-5 py-6 text-center text-sm text-muted-foreground">No verified developers yet.</li>}
           </ul>
+          {(featured.hasPrev || featured.hasNext) && <CursorPagination table={featured} />}
         </Card>
       </div>
     </>

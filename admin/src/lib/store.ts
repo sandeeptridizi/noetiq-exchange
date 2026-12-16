@@ -16,6 +16,7 @@ import {
   setAccessToken,
   setSignedOutHandler,
 } from "./http"
+import { listTouched, rowChanged, rowDropped, type CursorPage, type ListKey } from "./lists"
 import type {
   AccountStatus,
   AdminNotification,
@@ -23,7 +24,6 @@ import type {
   AdminUser,
   AdSlot,
   Amenity,
-  AuditEntry,
   BlogPost,
   Broadcast,
   Buyer,
@@ -61,32 +61,32 @@ import type {
 /** The signed-in staff member, with what their role allows. */
 export type Me = AdminUser & { permissions: Permission[] }
 
+/**
+ * Small reference collections, loaded whole at sign-in. Large ones (sellers,
+ * buyers, listings, leads, billing, campaigns, posts, messages, broadcasts,
+ * audit) are never held whole: screens read them a page at a time with
+ * useCursorTable (lib/lists.ts), and writes announce changed rows there.
+ */
 interface Collections {
   admins: AdminUser[]
   roles: AdminRole[]
-  sellers: Seller[]
-  buyers: Buyer[]
-  listings: Listing[]
   categories: Category[]
   amenities: Amenity[]
   cities: City[]
-  leads: Lead[]
-  visits: SiteVisit[]
   plans: Plan[]
-  subscriptions: Subscription[]
-  coupons: Coupon[]
-  payments: Payment[]
-  invoices: Invoice[]
   slots: AdSlot[]
-  campaigns: Campaign[]
-  posts: BlogPost[]
   pages: CmsPage[]
-  messages: ContactMessage[]
   blogCategories: string[]
   templates: NotificationTemplate[]
-  broadcasts: Broadcast[]
-  notifications: AdminNotification[]
-  audit: AuditEntry[]
+}
+
+/** Badge counts for the sidebar and the bell, from GET /admin/counts. Null where the role can't see it. */
+export interface Counts {
+  pendingListings: number | null
+  pendingKyc: number | null
+  newLeads: number | null
+  newMessages: number | null
+  unreadNotifications: number
 }
 
 export interface AdminState extends Collections {
@@ -97,6 +97,10 @@ export interface AdminState extends Collections {
   me: Me | null
   settings: PlatformSettings
   stats: PlatformStats | null
+  counts: Counts
+  /** The bell: newest first, a page at a time. */
+  notifications: AdminNotification[]
+  notificationsCursor: string | null
 }
 
 type Key = keyof Collections
@@ -109,29 +113,14 @@ type Key = keyof Collections
 const SOURCES: Record<Key, { path: string; perm?: Permission[] }> = {
   admins: { path: "/admin/staff" },
   roles: { path: "/admin/roles" },
-  sellers: { path: "/admin/sellers" },
-  buyers: { path: "/admin/buyers" },
-  listings: { path: "/admin/listings" },
   categories: { path: "/admin/categories" },
   amenities: { path: "/admin/amenities" },
   cities: { path: "/admin/cities" },
   plans: { path: "/admin/plans" },
-  notifications: { path: "/admin/notifications" },
-  leads: { path: "/admin/leads", perm: ["leads"] },
-  visits: { path: "/admin/site-visits", perm: ["leads"] },
-  subscriptions: { path: "/admin/subscriptions", perm: ["billing"] },
-  coupons: { path: "/admin/coupons", perm: ["billing"] },
-  payments: { path: "/admin/payments", perm: ["billing"] },
-  invoices: { path: "/admin/invoices", perm: ["billing"] },
   slots: { path: "/admin/ad-slots", perm: ["ads"] },
-  campaigns: { path: "/admin/campaigns", perm: ["ads"] },
-  posts: { path: "/admin/posts", perm: ["content"] },
   pages: { path: "/admin/pages", perm: ["content"] },
-  messages: { path: "/admin/messages", perm: ["content"] },
   blogCategories: { path: "/admin/blog-categories", perm: ["content"] },
   templates: { path: "/admin/templates", perm: ["notifications"] },
-  broadcasts: { path: "/admin/broadcasts", perm: ["notifications"] },
-  audit: { path: "/admin/audit", perm: ["settings"] },
 }
 
 const ALL_KEYS = Object.keys(SOURCES) as Key[]
@@ -171,6 +160,9 @@ function empty(): AdminState {
     me: null,
     settings: DEFAULT_SETTINGS,
     stats: null,
+    counts: { pendingListings: null, pendingKyc: null, newLeads: null, newMessages: null, unreadNotifications: 0 },
+    notifications: [],
+    notificationsCursor: null,
     ...(Object.fromEntries(
       ALL_KEYS.map((k) => [k, []])
     ) as unknown as Collections),
@@ -229,11 +221,6 @@ const can = (perms?: Permission[]) =>
 export const byId = <T extends { id: string }>(rows: T[], id?: string) =>
   rows.find((r) => r.id === id)
 
-export function sellerName(s: AdminState, id?: string) {
-  const x = byId(s.sellers, id)
-  return x ? x.company || x.name : "—"
-}
-
 export function adminName(s: AdminState, id?: string) {
   return byId(s.admins, id)?.name ?? "Unassigned"
 }
@@ -259,6 +246,18 @@ async function load(keys: Key[] = ALL_KEYS, withStats = keys === ALL_KEYS) {
       if (keys !== ALL_KEYS) return
       try {
         set({ settings: await api<PlatformSettings>("GET", "/admin/settings") })
+      } catch (error) {
+        failures.push(error)
+      }
+    })(),
+    (async () => {
+      if (keys !== ALL_KEYS) return
+      try {
+        const [counts, inbox] = await Promise.all([
+          api<Counts>("GET", "/admin/counts"),
+          api<CursorPage<AdminNotification>>("GET", "/admin/notifications?limit=20"),
+        ])
+        set({ counts, notifications: inbox.items, notificationsCursor: inbox.nextCursor })
       } catch (error) {
         failures.push(error)
       }
@@ -329,6 +328,7 @@ async function attempt<T>(work: () => Promise<T>): Promise<T | null> {
   try {
     const result = await work()
     auditSoon()
+    countsSoon()
     return result
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) {
@@ -343,17 +343,33 @@ async function attempt<T>(work: () => Promise<T>): Promise<T | null> {
 }
 
 let auditTimer: ReturnType<typeof setTimeout> | undefined
-/** The server writes the audit log; refresh our copy shortly after a burst of changes. */
+/** The server writes the audit log; an open audit table re-reads shortly after a burst of changes. */
 function auditSoon() {
-  if (!can(SOURCES.audit.perm)) return
   clearTimeout(auditTimer)
-  auditTimer = setTimeout(() => void load(["audit"]), 800)
+  auditTimer = setTimeout(() => listTouched("audit"), 800)
+}
+
+let countsTimer: ReturnType<typeof setTimeout> | undefined
+/** Badge counts follow writes, read once after a burst of changes. */
+function countsSoon() {
+  clearTimeout(countsTimer)
+  countsTimer = setTimeout(() => {
+    api<Counts>("GET", "/admin/counts")
+      .then((counts) => set({ counts }))
+      .catch(() => {})
+  }, 600)
 }
 
 type Row = { id: string }
+const LIST_KEYS = new Set<string>(["sellers", "buyers", "listings", "leads", "visits", "subscriptions", "coupons", "payments", "invoices", "campaigns", "posts", "messages", "broadcasts", "audit"] satisfies ListKey[])
+const isList = (key: Key | ListKey): key is ListKey => LIST_KEYS.has(key)
 
-/** Puts the server's row in place of the one with `id` (or `replaces`, a temporary id), or adds it first. */
-function put<K extends Key>(key: K, row: Row, replaces?: string) {
+/**
+ * Puts the server's row in place of the one with `id` (or `replaces`, a
+ * temporary id), or adds it first. For a paged list, tells its open tables.
+ */
+function put(key: Key | ListKey, row: Row, replaces?: string) {
+  if (isList(key)) return rowChanged(key, row)
   set((s) => {
     const rows = s[key] as unknown as Row[]
     const match = (r: Row) =>
@@ -366,11 +382,12 @@ function put<K extends Key>(key: K, row: Row, replaces?: string) {
   })
 }
 
-function putAll<K extends Key>(key: K, rows: Row[]) {
+function putAll(key: Key | ListKey, rows: Row[]) {
   rows.forEach((r) => put(key, r))
 }
 
-function drop<K extends Key>(key: K, id: string) {
+function drop(key: Key | ListKey, id: string) {
+  if (isList(key)) return rowDropped(key, id)
   set(
     (s) =>
       ({
@@ -380,8 +397,8 @@ function drop<K extends Key>(key: K, id: string) {
 }
 
 /** POST for a new row, PUT for a stored one; the saved row replaces the draft. */
-async function save<K extends Key, T extends Row>(
-  key: K,
+async function save<T extends Row>(
+  key: Key | ListKey,
   path: string,
   row: T
 ) {
@@ -436,7 +453,7 @@ export const admin = {
     if (!row) return false
     put("sellers", row)
     // Restricting a seller takes their live listings down.
-    if (status === "suspended" || status === "blocked") void load(["listings"])
+    if (status === "suspended" || status === "blocked") listTouched("listings")
     return true
   },
   async reviewDocument(
@@ -468,12 +485,9 @@ export const admin = {
     if (row) put("sellers", row)
     return Boolean(row)
   },
-  async toggleFeaturedSeller(id: string) {
-    const current = byId(state.sellers, id)
+  async setFeaturedSeller(id: string, featured: boolean) {
     const row = await attempt(() =>
-      api<Seller>("PATCH", `/admin/sellers/${id}`, {
-        featured: !current?.featured,
-      })
+      api<Seller>("PATCH", `/admin/sellers/${id}`, { featured })
     )
     if (row) put("sellers", row)
     return Boolean(row)
@@ -647,7 +661,7 @@ export const admin = {
     if (!row) return false
     put("visits", row)
     // The visit is logged on its lead's timeline.
-    void load(["leads"])
+    listTouched("leads")
     return true
   },
 
@@ -681,7 +695,7 @@ export const admin = {
     )
     if (!row) return false
     put("subscriptions", row)
-    void load(["sellers"])
+    listTouched("sellers")
     return true
   },
   async refundPayment(id: string, amount: number, reason: string) {
@@ -695,7 +709,8 @@ export const admin = {
     if (!result) return false
     put("payments", result.payment)
     put("invoices", result.invoice)
-    void load(["subscriptions", "sellers"])
+    listTouched("subscriptions")
+    listTouched("sellers")
     return true
   },
   /** An offline NEFT/cheque payment for a plan; the server prices it, activates the plan and issues the invoice. */
@@ -714,7 +729,8 @@ export const admin = {
     if (!result) return null
     put("payments", result.payment)
     put("invoices", result.invoice)
-    void load(["subscriptions", "sellers"])
+    listTouched("subscriptions")
+    listTouched("sellers")
     return result.payment
   },
 
@@ -752,10 +768,7 @@ export const admin = {
     if (ok !== null) drop("posts", id)
     return ok !== null
   },
-  /** The inbox fills from the public site, so it is re-read when the screen opens. */
-  refreshMessages() {
-    return load(["messages"])
-  },
+
   savePage(p: CmsPage) {
     return save("pages", "/admin/pages", p)
   },
@@ -794,13 +807,33 @@ export const admin = {
   saveTemplate(t: NotificationTemplate) {
     return save("templates", "/admin/templates", t)
   },
+  /** The next page of the bell's notifications. */
+  async moreNotifications() {
+    const cursor = state.notificationsCursor
+    if (!cursor) return
+    const page = await attempt(() =>
+      api<CursorPage<AdminNotification>>("GET", `/admin/notifications?limit=20&cursor=${encodeURIComponent(cursor)}`)
+    )
+    if (!page) return
+    set((s) => {
+      const seen = new Set(s.notifications.map((n) => n.id))
+      return {
+        notifications: [...s.notifications, ...page.items.filter((n) => !seen.has(n.id))],
+        notificationsCursor: page.nextCursor,
+      }
+    })
+  },
   async markNotificationsRead(ids?: string[]) {
     // Local first: the bell badge should clear the moment it is clicked.
-    set((s) => ({
-      notifications: s.notifications.map((n) =>
-        !ids || ids.includes(n.id) ? { ...n, read: true } : n
-      ),
-    }))
+    set((s) => {
+      const unread = s.notifications.filter((n) => !n.read && (!ids || ids.includes(n.id))).length
+      return {
+        notifications: s.notifications.map((n) =>
+          !ids || ids.includes(n.id) ? { ...n, read: true } : n
+        ),
+        counts: { ...s.counts, unreadNotifications: ids ? Math.max(0, s.counts.unreadNotifications - unread) : 0 },
+      }
+    })
     await api("POST", "/admin/notifications/read", ids ? { ids } : {}).catch(
       () => {}
     )

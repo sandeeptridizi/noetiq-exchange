@@ -36,7 +36,8 @@ import { Logo } from "@/components/brand/logo"
 import { Avatar, btn, EmptyState } from "@/components/shared"
 import { useTheme } from "@/components/theme-provider"
 import { toast } from "@/components/ui/toast"
-import { timeAgo, refOf } from "@/lib/format"
+import { timeAgo } from "@/lib/format"
+import { useApi, useDebounced, withQuery } from "@/lib/lists"
 import { SITE_URL } from "@/lib/http"
 import { admin, currentAdmin, permissionsOf, useAdmin, type AdminState } from "@/lib/store"
 import type { Permission } from "@/lib/types"
@@ -45,11 +46,8 @@ import { cn } from "@/lib/utils"
 type NavItem = { to: string; label: string; icon: IconType; perm: Permission; count?: number; end?: boolean }
 
 function useNav(s: AdminState): { heading: string; items: NavItem[] }[] {
-  const pendingListings = s.listings.filter((l) => l.status === "pending_approval").length
-  const pendingKyc = s.sellers.filter((x) => x.verification === "pending").length
-  const newLeads = s.leads.filter((l) => l.status === "new").length
-  const newMessages = s.messages.filter((m) => m.status === "new").length
-  const n = (v: number) => v || undefined
+  const { pendingListings, pendingKyc, newLeads, newMessages } = s.counts
+  const n = (v: number | null) => v || undefined
   return [
     {
       heading: "",
@@ -169,7 +167,8 @@ function NotificationsMenu({ s }: { s: AdminState }) {
   const [open, setOpen] = useState(false)
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false))
   const navigate = useNavigate()
-  const unread = s.notifications.filter((n) => !n.read).length
+  const unread = s.counts.unreadNotifications
+  const [more, setMore] = useState(false)
   return (
     <div className="relative" ref={ref}>
       <button type="button" className={cn(btn.icon, "relative")} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -210,6 +209,21 @@ function NotificationsMenu({ s }: { s: AdminState }) {
               </li>
             ))}
             {s.notifications.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted-foreground">You're all caught up.</li>}
+            {s.notificationsCursor && (
+              <li>
+                <button
+                  type="button"
+                  disabled={more}
+                  className="w-full px-4 py-2.5 text-center text-xs font-semibold text-primary hover:bg-muted disabled:opacity-60 dark:text-foreground"
+                  onClick={() => {
+                    setMore(true)
+                    void admin.moreNotifications().finally(() => setMore(false))
+                  }}
+                >
+                  {more ? "Loading…" : "Show older"}
+                </button>
+              </li>
+            )}
           </ul>
         </div>
       )}
@@ -282,34 +296,16 @@ function AccountMenu({ s }: { s: AdminState }) {
   )
 }
 
-function GlobalSearch({ s }: { s: AdminState }) {
+function GlobalSearch() {
   const [q, setQ] = useState("")
   const [open, setOpen] = useState(false)
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false))
   const navigate = useNavigate()
-  const perms = permissionsOf(s)
-  const term = q.trim().toLowerCase()
-  const has = (...v: (string | undefined)[]) => v.some((x) => x?.toLowerCase().includes(term))
-
-  const results = term
-    ? [
-        ...(perms.includes("listings")
-          ? s.listings.filter((l) => has(l.title, l.code, l.locality)).slice(0, 4).map((l) => ({ key: l.id, label: l.title, meta: `Listing · ${refOf(l)}`, to: `/listings?id=${l.id}` }))
-          : []),
-        ...(perms.includes("users")
-          ? [
-              ...s.sellers.filter((x) => has(x.name, x.company, x.email, x.phone)).slice(0, 3).map((x) => ({ key: x.id, label: x.company || x.name, meta: `Seller · ${x.city}`, to: `/sellers?id=${x.id}` })),
-              ...s.buyers.filter((x) => has(x.name, x.email, x.phone)).slice(0, 3).map((x) => ({ key: x.id, label: x.name, meta: `Buyer · ${x.phone}`, to: `/buyers?id=${x.id}` })),
-            ]
-          : []),
-        ...(perms.includes("leads")
-          ? s.leads.filter((l) => has(l.name, l.code, l.phone)).slice(0, 3).map((l) => ({ key: l.id, label: l.name, meta: `Lead · ${refOf(l)}`, to: `/leads?id=${l.id}` }))
-          : []),
-        ...(perms.includes("billing")
-          ? s.payments.filter((p) => has(p.razorpayPaymentId, p.orderId, p.description)).slice(0, 3).map((p) => ({ key: p.id, label: p.description, meta: `Payment · ${p.orderId}`, to: `/payments?id=${p.id}` }))
-          : []),
-      ]
-    : []
+  const term = useDebounced(q.trim(), 200)
+  // Searched on the server, a few rows per kind, limited to the modules this role can open.
+  const found = useApi<{ key: string; label: string; meta: string; to: string }[]>(term ? withQuery("/admin/search", { q: term }) : null)
+  const results = found.data ?? []
+  const searching = q.trim() !== term || found.loading
 
   return (
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
@@ -325,9 +321,13 @@ function GlobalSearch({ s }: { s: AdminState }) {
         className="field h-10 rounded-full bg-muted/60 pl-9"
         aria-label="Search"
       />
-      {open && term && (
+      {open && q.trim() && (
         <div className="absolute inset-x-0 z-50 mt-2 overflow-hidden rounded-xl border bg-popover shadow-xl">
-          {results.length ? (
+          {searching && !results.length ? (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">Searching…</p>
+          ) : found.error ? (
+            <p className="px-4 py-6 text-center text-sm text-destructive">{found.error}</p>
+          ) : results.length ? (
             <ul className="max-h-96 overflow-y-auto py-1">
               {results.map((r) => (
                 <li key={r.key}>
@@ -417,7 +417,7 @@ export function AppShell() {
             <TbMenu2 className="size-5!" />
           </button>
           <Logo to="/" className="lg:hidden [&_svg]:size-7 [&>span:nth-child(2)]:hidden sm:[&>span:nth-child(2)]:flex" />
-          <GlobalSearch s={s} />
+          <GlobalSearch />
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
             <NotificationsMenu s={s} />
             <AccountMenu s={s} />

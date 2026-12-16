@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
+import { and, not, or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords, seek } from "../../lib/cursor.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
-import { iso, money, num, shortCode, slugify } from "../../lib/format.js";
+import { addDays, iso, money, num, shortCode, slugify } from "../../lib/format.js";
 import { notifySeller } from "../../lib/notify.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { adminOf, requirePermission } from "../../middleware/auth.js";
@@ -15,7 +17,7 @@ import {
   nextInvoiceNumber,
   round,
 } from "../billing/orders.js";
-import { audit, isoOr } from "./shared.js";
+import { audit, isUuid, isoOr, sellerBriefs } from "./shared.js";
 
 /** Plans, subscribers, coupons, payments, invoices and refunds. Plans are readable by all staff; the rest needs "billing". */
 export const billingRouter = Router();
@@ -138,7 +140,7 @@ billingRouter.put("/plans/:id", requirePermission("billing"), async (req, res) =
 const subscriptionQuery = () => db.orm.public.Subscription.include("plan").include("orderItem");
 type SubscriptionRow = NonNullable<Awaited<ReturnType<ReturnType<typeof subscriptionQuery>["first"]>>>;
 
-function toSubscription(s: SubscriptionRow) {
+export function toSubscription(s: SubscriptionRow) {
   const startedAt = isoOr(s.startsAt, s.createdAt);
   return {
     id: s.id,
@@ -152,11 +154,91 @@ function toSubscription(s: SubscriptionRow) {
   };
 }
 
-billingRouter.get("/subscriptions", requirePermission("billing"), async (_req, res) => {
-  const rows = await subscriptionQuery()
-    .orderBy((s) => s.createdAt.desc())
+/** Published listings per seller, for the "listings used" bar. */
+async function liveListingCounts(sellerIds: string[]) {
+  const unique = [...new Set(sellerIds)];
+  if (!unique.length) return new Map<string, number>();
+  const rows = await db.orm.public.Property.where((p) => p.sellerId.in(unique))
+    .where({ status: "published" })
+    .where((p) => p.deletedAt.isNull())
+    .groupBy("sellerId")
+    .aggregate((a) => ({ n: a.count() }));
+  return new Map(rows.map((r) => [r.sellerId, r.n]));
+}
+
+/** A row of the subscribers table: the subscription, its seller and their live listings. */
+async function toSubscriptionRows(rows: SubscriptionRow[]) {
+  const ids = rows.map((r) => r.sellerId);
+  const [briefs, live] = await Promise.all([sellerBriefs(ids), liveListingCounts(ids)]);
+  return rows.map((r) => ({ ...toSubscription(r), seller: briefs.get(r.sellerId) ?? null, listingsUsed: live.get(r.sellerId) ?? 0 }));
+}
+
+const SUBSCRIPTION_STATUSES = ["pending", "active", "expired", "cancelled"] as const;
+const subscriptionList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(SUBSCRIPTION_STATUSES).optional(),
+  plan: z.uuid().optional(),
+});
+const SUBSCRIPTION_CURSOR = { endsAt: "date?", id: "string" } as const;
+
+/** One page of subscriptions, soonest expiry first (no end date last). `total` comes with the first page. */
+billingRouter.get("/subscriptions", requirePermission("billing"), async (req, res) => {
+  const { cursor, limit, q, status, plan } = parse(subscriptionList, req.query);
+  let query = subscriptionQuery();
+  if (status) query = query.where({ status });
+  if (plan) query = query.where({ planId: plan });
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((s) =>
+      or(
+        s.seller.some((x) => or(x.name.ilike(like), x.companyName.ilike(like))),
+        ...(isUuid(word) ? [s.id.eq(word), s.sellerId.eq(word)] : []),
+      ),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, SUBSCRIPTION_CURSOR);
+  // endsAt is nullable, so the keyset is built with seek().
+  const rows = await (after ? query.where((s) => seek([[s.endsAt, "asc", after.endsAt, true], [s.id, "asc", after.id]])) : query)
+    .orderBy([(s) => s.endsAt.asc({ nulls: "last" }), (s) => s.id.asc()])
+    .limit(limit + 1)
     .all();
-  res.json(rows.map(toSubscription));
+  const page = cut(rows, limit, (s) => ({ endsAt: s.endsAt, id: s.id }));
+  res.json({ items: await toSubscriptionRows(page.rows), nextCursor: page.nextCursor, total });
+});
+
+const MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12, one_time: 1 };
+
+/** Stat cards, tab counts and per-plan subscriber counts for the plans page. */
+billingRouter.get("/subscriptions/summary", requirePermission("billing"), async (_req, res) => {
+  const active = db.orm.public.Subscription.where({ status: "active" });
+  const [groups, expiring, billed, unbilled, plans, all, coupons] = await Promise.all([
+    active.groupBy("planId", "autoRenew").aggregate((a) => ({ n: a.count() })),
+    active.where((s) => or(s.endsAt.isNull(), s.endsAt.lte(addDays(15)))).aggregate((a) => ({ n: a.count() })),
+    // What each active subscription was bought for, by plan.
+    db.orm.public.OrderItem.where((i) => i.subscription.some((s) => s.status.eq("active")))
+      .groupBy("planId")
+      .aggregate((a) => ({ amount: a.sum("totalAmount") })),
+    // Subscriptions granted without an order are valued at the plan price.
+    active.where((s) => s.orderItemId.isNull()).groupBy("planId").aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Plan.select("id", "billingCycle", "price").all(),
+    db.orm.public.Subscription.aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Coupon.aggregate((a) => ({ n: a.count() })),
+  ]);
+  const plan = new Map(plans.map((p) => [p.id, p]));
+  const months = (planId: string | null) => MONTHS[(planId && plan.get(planId)?.billingCycle) || "monthly"] ?? 1;
+  const byPlan: Record<string, number> = {};
+  let count = 0;
+  let autoRenew = 0;
+  for (const g of groups) {
+    byPlan[g.planId] = (byPlan[g.planId] ?? 0) + g.n;
+    count += g.n;
+    if (g.autoRenew) autoRenew += g.n;
+  }
+  const mrr =
+    billed.reduce((sum, g) => sum + Number(g.amount ?? 0) / months(g.planId), 0) +
+    unbilled.reduce((sum, g) => sum + (g.n * Number(plan.get(g.planId)?.price ?? 0)) / months(g.planId), 0);
+  res.json({ active: count, mrr: Math.round(mrr), expiring: expiring.n, autoRenew, byPlan, total: all.n, coupons: coupons.n });
 });
 
 /** Extend, reactivate, cancel or toggle auto-renew. The note is the audit entry. */
@@ -207,7 +289,7 @@ billingRouter.patch("/subscriptions/:id", requirePermission("billing"), async (r
     expiresAt: body.expiresAt,
     autoRenew: body.autoRenew,
   });
-  res.json(toSubscription((await subscriptionQuery().where({ id }).first())!));
+  res.json((await toSubscriptionRows([(await subscriptionQuery().where({ id }).first())!]))[0]);
 });
 
 /* ---------------- Coupons ---------------- */
@@ -236,11 +318,22 @@ function toCoupon(c: CouponRow) {
 
 const couponById = async (id: string) => toCoupon((await couponQuery().where({ id }).first())!);
 
-billingRouter.get("/coupons", requirePermission("billing"), async (_req, res) => {
-  const rows = await couponQuery()
-    .orderBy((c) => c.createdAt.desc())
-    .all();
-  res.json(rows.map(toCoupon));
+const couponList = pageQuery(12).extend({ q: z.string().trim().max(100).optional() });
+const COUPON_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** One page of coupons, newest first, searched by code and description. `total` comes with the first page. */
+billingRouter.get("/coupons", requirePermission("billing"), async (req, res) => {
+  const { cursor, limit, q } = parse(couponList, req.query);
+  let query = couponQuery();
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((c) => or(c.code.ilike(like), c.description.ilike(like)));
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, COUPON_CURSOR);
+  const ordered = query.orderBy([(c) => c.createdAt.desc(), (c) => c.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (c) => ({ createdAt: c.createdAt, id: c.id }));
+  res.json({ items: page.rows.map(toCoupon), nextCursor: page.nextCursor, total });
 });
 
 const couponInput = z
@@ -341,7 +434,9 @@ type PaymentRow = NonNullable<Awaited<ReturnType<ReturnType<typeof paymentQuery>
 const METHODS = ["upi", "card", "netbanking", "wallet", "manual"] as const;
 const methodOf = (m: string | null) => METHODS.find((x) => x === m) ?? "manual";
 
-function toPayment(p: PaymentRow) {
+type SellerBriefs = Awaited<ReturnType<typeof sellerBriefs>>;
+
+function toPayment(p: PaymentRow, sellers: SellerBriefs) {
   // Required relation; the include types it as nullable.
   const order = p.order!;
   const item = order.items[0];
@@ -350,6 +445,7 @@ function toPayment(p: PaymentRow) {
     orderId: order.orderNumber,
     razorpayPaymentId: p.razorpayPaymentId ?? undefined,
     sellerId: order.sellerId ?? "",
+    seller: (order.sellerId && sellers.get(order.sellerId)) || null,
     itemType: item?.type ?? "subscription",
     description: item?.description ?? "",
     amount: Number(p.amount),
@@ -365,32 +461,140 @@ function toPayment(p: PaymentRow) {
   };
 }
 
-const paymentById = async (id: string) => toPayment((await paymentQuery().where({ id }).first())!);
+async function toPayments(rows: PaymentRow[]) {
+  const sellers = await sellerBriefs(rows.map((r) => r.order?.sellerId));
+  return rows.map((r) => toPayment(r, sellers));
+}
 
-billingRouter.get("/payments", requirePermission("billing"), async (_req, res) => {
-  const rows = await paymentQuery()
-    .orderBy((p) => p.createdAt.desc())
-    .all();
-  res.json(rows.map(toPayment));
+async function paymentById(id: string) {
+  const row = await paymentQuery().where({ id }).first();
+  if (!row) throw notFound("Payment");
+  return (await toPayments([row]))[0]!;
+}
+
+const PAYMENT_STATUSES = ["created", "authorized", "captured", "failed", "partially_refunded", "refunded"] as const;
+const ITEM_TYPES = ["subscription", "listing_package", "listing_promotion", "advertisement"] as const;
+/** Payments made in the last `days` days; none means all time. */
+const sinceDays = z.coerce.number().int().min(1).max(3650).optional();
+const paymentList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(PAYMENT_STATUSES).optional(),
+  method: z.enum(METHODS).optional(),
+  item: z.enum(ITEM_TYPES).optional(),
+  days: sinceDays,
+});
+const PAYMENT_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** Rows matching the transactions table's filters and search. */
+function filteredPayments(f: z.output<typeof paymentList>) {
+  let query = paymentQuery();
+  if (f.days) query = query.where((p) => p.createdAt.gte(addDays(-f.days!)));
+  if (f.status) query = query.where({ status: f.status });
+  // Anything the gateway reports outside the known methods shows as manual.
+  if (f.method === "manual") {
+    const known = METHODS.filter((m) => m !== "manual");
+    query = query.where((p) => or(p.method.isNull(), not(p.method.in(known))));
+  } else if (f.method) query = query.where({ method: f.method });
+  if (f.item) query = query.where((p) => p.order.some((o) => o.items.some((i) => i.type.eq(f.item!))));
+  for (const word of searchWords(f.q)) {
+    const like = likeText(word);
+    query = query.where((p) =>
+      or(
+        p.razorpayPaymentId.ilike(like),
+        p.manualReference.ilike(like),
+        p.order.some((o) =>
+          or(
+            o.orderNumber.ilike(like),
+            o.items.some((i) => i.description.ilike(like)),
+            o.invoices.some((i) => i.invoiceNumber.ilike(like)),
+            o.seller.some((s) => or(s.name.ilike(like), s.companyName.ilike(like))),
+          ),
+        ),
+        ...(isUuid(word) ? [p.id.eq(word), p.order.some((o) => o.invoices.some((i) => i.id.eq(word)))] : []),
+      ),
+    );
+  }
+  return query;
+}
+
+/** One page of transactions, newest first. `total` comes with the first page. */
+billingRouter.get("/payments", requirePermission("billing"), async (req, res) => {
+  const f = parse(paymentList, req.query);
+  const query = filteredPayments(f);
+  const total = f.cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(f.cursor, PAYMENT_CURSOR);
+  const ordered = query.orderBy([(p) => p.createdAt.desc(), (p) => p.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(f.limit + 1).all(), f.limit, (p) => ({ createdAt: p.createdAt, id: p.id }));
+  res.json({ items: await toPayments(page.rows), nextCursor: page.nextCursor, total });
+});
+
+const COLLECTED = new Set<string>(["captured", "partially_refunded", "refunded"]);
+
+/** Stat cards for the chosen period, plus the tab counts (all time). */
+billingRouter.get("/payments/summary", requirePermission("billing"), async (req, res) => {
+  const { days } = parse(z.object({ days: sinceDays }), req.query);
+  const inRange = db.orm.public.Payment.where((p) => p.createdAt.gte(days ? addDays(-days) : new Date(0)));
+  const [byStatus, refunds, payments, invoices] = await Promise.all([
+    inRange.groupBy("status").aggregate((a) => ({ n: a.count(), amount: a.sum("amount"), refunded: a.sum("refundedAmount") })),
+    inRange.where((p) => p.refundedAmount.gt(money(0))).aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Payment.aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Invoice.aggregate((a) => ({ n: a.count() })),
+  ]);
+  let collected = 0;
+  let refunded = 0;
+  let failed = 0;
+  let attempts = 0;
+  for (const g of byStatus) {
+    attempts += g.n;
+    refunded += Number(g.refunded ?? 0);
+    if (COLLECTED.has(g.status)) collected += Number(g.amount ?? 0);
+    if (g.status === "failed") failed += g.n;
+  }
+  res.json({ collected: round(collected), refunded: round(refunded), refunds: refunds.n, failed, attempts, payments: payments.n, invoices: invoices.n });
+});
+
+/** One payment, for a drawer opened from a link (`/payments?id=`). */
+billingRouter.get("/payments/:id", requirePermission("billing"), async (req, res) => {
+  res.json(await paymentById(idParam(req.params.id, "Payment")));
 });
 
 const invoiceQuery = () =>
-  db.orm.public.Invoice.include("order", (o) => o.include("payments", (p) => p.orderBy((x) => x.createdAt.asc()))).include(
-    "refund",
-  );
+  db.orm.public.Invoice.include("order", (o) =>
+    o
+      .include("payments", (p) => p.orderBy((x) => x.createdAt.asc()))
+      .include("items", (i) => i.orderBy((x) => x.createdAt.asc()).limit(1)),
+  ).include("refund");
 type InvoiceRow = NonNullable<Awaited<ReturnType<ReturnType<typeof invoiceQuery>["first"]>>>;
 
-/** subtotal is the taxable value (after discount). Credit notes carry positive amounts; the panel shows them as credits. */
-function toInvoice(i: InvoiceRow) {
+/**
+ * subtotal is the taxable value (after discount). Credit notes carry positive
+ * amounts; the panel shows them as credits. The billing details are the
+ * snapshot taken when the document was issued.
+ */
+function toInvoice(i: InvoiceRow, sellers: SellerBriefs) {
   const order = i.order!;
   const payments = order.payments;
   const paid = payments.find((p) => p.capturedAt) ?? payments[0];
+  const paymentId = (i.type === "credit_note" ? i.refund?.paymentId : undefined) ?? paid?.id ?? "";
+  const payment = payments.find((p) => p.id === paymentId);
+  const sellerId = i.sellerId ?? order.sellerId ?? "";
   return {
     id: i.id,
     number: i.invoiceNumber,
     type: i.type,
-    paymentId: (i.type === "credit_note" ? i.refund?.paymentId : undefined) ?? paid?.id ?? "",
-    sellerId: i.sellerId ?? order.sellerId ?? "",
+    paymentId,
+    sellerId,
+    seller: (sellerId && sellers.get(sellerId)) || null,
+    billedTo: {
+      name: i.billingName,
+      email: i.billingEmail ?? "",
+      address: i.billingAddress ?? "",
+      gstin: i.gstin ?? undefined,
+    },
+    orderId: order.orderNumber,
+    description: order.items[0]?.description ?? "",
+    method: payment ? methodOf(payment.method) : undefined,
+    razorpayPaymentId: payment?.razorpayPaymentId ?? undefined,
     subtotal: round(Number(i.subtotal) - Number(i.discount)),
     tax: round(Number(i.cgst) + Number(i.sgst) + Number(i.igst)),
     igst: round(Number(i.igst)),
@@ -400,13 +604,60 @@ function toInvoice(i: InvoiceRow) {
   };
 }
 
-const invoiceById = async (id: string) => toInvoice((await invoiceQuery().where({ id }).first())!);
+async function toInvoices(rows: InvoiceRow[]) {
+  const sellers = await sellerBriefs(rows.map((r) => r.sellerId ?? r.order?.sellerId));
+  return rows.map((r) => toInvoice(r, sellers));
+}
 
-billingRouter.get("/invoices", requirePermission("billing"), async (_req, res) => {
-  const rows = await invoiceQuery()
-    .orderBy([(i) => i.issuedAt.desc(), (i) => i.createdAt.desc()])
-    .all();
-  res.json(rows.map(toInvoice));
+async function invoiceById(id: string) {
+  const row = await invoiceQuery().where({ id }).first();
+  if (!row) throw notFound("Invoice");
+  return (await toInvoices([row]))[0]!;
+}
+
+const invoiceList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  type: z.enum(["invoice", "credit_note"]).optional(),
+  /** The tax invoice and credit notes of one payment. */
+  payment: z.uuid().optional(),
+});
+const INVOICE_CURSOR = { issuedAt: "date", id: "string" } as const;
+
+/** One page of invoices and credit notes, latest first. `total` comes with the first page. */
+billingRouter.get("/invoices", requirePermission("billing"), async (req, res) => {
+  const { cursor, limit, q, type, payment } = parse(invoiceList, req.query);
+  let query = invoiceQuery();
+  if (type) query = query.where({ type });
+  if (payment) {
+    query = query.where((i) =>
+      or(
+        i.refund.some((r) => r.paymentId.eq(payment)),
+        and(i.type.eq("invoice"), i.order.some((o) => o.payments.some((p) => p.id.eq(payment)))),
+      ),
+    );
+  }
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((i) =>
+      or(
+        i.invoiceNumber.ilike(like),
+        i.billingName.ilike(like),
+        i.seller.some((s) => or(s.name.ilike(like), s.companyName.ilike(like))),
+        i.order.some((o) => o.orderNumber.ilike(like)),
+        ...(isUuid(word) ? [i.id.eq(word)] : []),
+      ),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, INVOICE_CURSOR);
+  const ordered = query.orderBy([(i) => i.issuedAt.desc(), (i) => i.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (i) => ({ issuedAt: i.issuedAt, id: i.id }));
+  res.json({ items: await toInvoices(page.rows), nextCursor: page.nextCursor, total });
+});
+
+/** One invoice or credit note, for the document view. */
+billingRouter.get("/invoices/:id", requirePermission("billing"), async (req, res) => {
+  res.json(await invoiceById(idParam(req.params.id, "Invoice")));
 });
 
 /**

@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords } from "../../lib/cursor.js";
 import { iso } from "../../lib/format.js";
 import { email, parse, phone } from "../../lib/validate.js";
 import { requirePermission } from "../../middleware/auth.js";
@@ -87,17 +89,37 @@ settingsRouter.put("/settings", requirePermission("settings"), async (req, res) 
 
 /* ---------------- Audit trail ---------------- */
 
-settingsRouter.get("/audit", requirePermission("settings"), async (_req, res) => {
-  // Only staff actions under a panel module; broadcasts share the table but are not audit entries.
-  const [rows, names] = await Promise.all([
-    db.orm.public.AuditLog.where((a) => a.entityType.in([...PERMISSIONS]))
-      .orderBy((a) => a.createdAt.desc())
-      .limit(300)
-      .all(),
-    staffNames(),
-  ]);
-  res.json(
-    rows.map((a) => ({
+const auditList = pageQuery(15).extend({
+  q: z.string().trim().max(100).optional(),
+  module: z.enum(PERMISSIONS).optional(),
+});
+const AUDIT_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** Only staff actions under a panel module; broadcasts share the table but are not audit entries. */
+const auditEntries = () => db.orm.public.AuditLog.where((a) => a.entityType.in([...PERMISSIONS]));
+
+/**
+ * One page of the audit trail, newest first. `q` matches the action, the
+ * record and the staff member's name. `total` comes with the first page.
+ */
+settingsRouter.get("/audit", requirePermission("settings"), async (req, res) => {
+  const { cursor, limit, q, module } = parse(auditList, req.query);
+  const names = await staffNames();
+  let query = auditEntries();
+  if (module) query = query.where({ entityType: module });
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    const lower = word.toLowerCase();
+    // Staff tables are small: names are matched here, then entries by actor id.
+    const actors = [...names].filter(([, name]) => name.toLowerCase().includes(lower)).map(([id]) => id);
+    query = query.where((a) => or(a.action.ilike(like), a.entityId.ilike(like), ...(actors.length ? [a.actorId.in(actors)] : [])));
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, AUDIT_CURSOR);
+  const ordered = query.orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (a) => ({ createdAt: a.createdAt, id: a.id }));
+  res.json({
+    items: page.rows.map((a) => ({
       id: a.id,
       at: iso(a.createdAt)!,
       actor: (a.actorId && names.get(a.actorId)) || "System",
@@ -105,5 +127,15 @@ settingsRouter.get("/audit", requirePermission("settings"), async (_req, res) =>
       target: a.entityId ?? "",
       module: a.entityType as (typeof PERMISSIONS)[number],
     })),
-  );
+    nextCursor: page.nextCursor,
+    total,
+  });
+});
+
+/** Entry counts for the audit tab, overall and per module. */
+settingsRouter.get("/audit/summary", requirePermission("settings"), async (_req, res) => {
+  const rows = await auditEntries()
+    .groupBy("entityType")
+    .aggregate((a) => ({ n: a.count() }));
+  res.json({ total: rows.reduce((a, r) => a + r.n, 0), byModule: Object.fromEntries(rows.map((r) => [r.entityType, r.n])) });
 });

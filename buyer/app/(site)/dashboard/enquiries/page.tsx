@@ -5,9 +5,12 @@ import Link from "next/link"
 import { TbCheck, TbMessageDots } from "react-icons/tb"
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
+import { ListError, LoadMore } from "@/components/dashboard/list-footer"
 import { StatusBadge } from "@/components/dashboard/status-badge"
 import { PropertyImage } from "@/components/property/property-image"
 import { SiteVisitButton } from "@/components/property/site-visit-dialog"
+import { useCursorList } from "@/hooks/use-cursor-list"
+import { getEnquiries } from "@/lib/api"
 import { formatDate, formatPrice, timeAgo } from "@/lib/format"
 import { useProperties } from "@/lib/properties"
 import { useBuyer } from "@/lib/store"
@@ -16,17 +19,25 @@ import { cn } from "@/lib/utils"
 
 const STEPS: EnquiryStatus[] = ["Sent", "Responded"]
 const FILTERS = ["All", "Sent", "Responded", "Closed"] as const
+const PAGE_SIZE = 10
 
 export default function EnquiriesPage() {
-  const { enquiries, user } = useBuyer()
-  const { byId, loading } = useProperties([...new Set(enquiries.map((e) => e.propertyId))])
+  const { summary, user } = useBuyer()
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All")
-  const list = filter === "All" ? enquiries : enquiries.filter((e) => e.status === filter)
+  const list = useCursorList(filter, (cursor) =>
+    getEnquiries({ status: filter === "All" ? undefined : filter, cursor, limit: PAGE_SIZE })
+  )
+  const { byId, loading } = useProperties([...new Set(list.items.map((e) => e.propertyId))])
+  const counts = summary?.enquiries
+  const countOf = (f: (typeof FILTERS)[number]) =>
+    counts && (f === "All" ? counts.total : counts[f.toLowerCase() as "sent" | "responded" | "closed"])
 
   return (
     <>
       <PageTitle title="My enquiries" description="Every enquiry you've sent, and the seller's response." />
-      {enquiries.length === 0 ? (
+      {!list.ready ? (
+        <ListSkeleton />
+      ) : filter === "All" && !list.loading && !list.error && list.items.length === 0 ? (
         <EmptyState
           icon={TbMessageDots}
           title="No enquiries yet"
@@ -37,7 +48,7 @@ export default function EnquiriesPage() {
         <>
           <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto">
             {FILTERS.map((f) => {
-              const n = f === "All" ? enquiries.length : enquiries.filter((e) => e.status === f).length
+              const n = countOf(f)
               return (
                 <button
                   key={f}
@@ -48,22 +59,39 @@ export default function EnquiriesPage() {
                     filter === f ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
                   )}
                 >
-                  {f} <span className="opacity-60">{n}</span>
+                  {f} {n != null && <span className="opacity-60">{n}</span>}
                 </button>
               )
             })}
           </div>
-          <div className="space-y-4">
-            {list.map((e) => {
-              const p = byId(e.propertyId)
-              if (p) return <EnquiryCard key={e.id} e={e} p={p} phone={user?.phone} />
-              return loading ? <div key={e.id} className="h-56 animate-pulse rounded-2xl border bg-muted/60" /> : null
-            })}
-            {list.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No enquiries with this status.</p>}
-          </div>
+          {list.error ? (
+            <ListError what="enquiries" message={list.error} onRetry={list.reload} />
+          ) : (
+            <div className={cn("space-y-4 transition-opacity", list.loading && "opacity-50")}>
+              {list.items.map((e) => {
+                const p = byId(e.propertyId)
+                if (p) return <EnquiryCard key={e.id} e={e} p={p} phone={user?.phone} />
+                return loading ? <div key={e.id} className="h-56 animate-pulse rounded-2xl border bg-muted/60" /> : null
+              })}
+              {!list.loading && list.items.length === 0 && (
+                <p className="py-10 text-center text-sm text-muted-foreground">No enquiries with this status.</p>
+              )}
+            </div>
+          )}
+          <LoadMore list={list} noun="enquiries" total={countOf(filter)} />
         </>
       )}
     </>
+  )
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading enquiries">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="h-56 animate-pulse rounded-2xl border bg-muted/60" />
+      ))}
+    </div>
   )
 }
 

@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords } from "../../lib/cursor.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { iso, money, num, slugify } from "../../lib/format.js";
 import { idParam, parse } from "../../lib/validate.js";
 import { requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
-import { audit } from "./shared.js";
+import { audit, isUuid, sellerBriefs } from "./shared.js";
 
 /** Ad slots and campaigns. Every route, reads included, needs "ads". */
 export const adsRouter = Router();
@@ -104,7 +106,7 @@ adsRouter.put("/ad-slots/:id", requirePermission("ads"), async (req, res) => {
 /* ---------------- Campaigns ---------------- */
 
 const campaignQuery = () =>
-  db.orm.public.AdCampaign.include("seller").include("advertisements", (a) =>
+  db.orm.public.AdCampaign.include("advertisements", (a) =>
     a.orderBy([(x) => x.sortOrder.asc(), (x) => x.createdAt.asc()]).include("slot"),
   );
 type CampaignRow = NonNullable<Awaited<ReturnType<ReturnType<typeof campaignQuery>["first"]>>>;
@@ -118,26 +120,29 @@ function utmOf(url: string | null | undefined) {
   }
 }
 
-/** City names and lead counts for a set of campaigns, looked up in bulk. */
+/** Lead counts by UTM campaign tag, for leads that came from an ad. */
+async function adLeads(utms: string[]) {
+  if (!utms.length) return new Map<string, number>();
+  const rows = await db.orm.public.Lead.where({ source: "advertisement" })
+    .where((l) => l.deletedAt.isNull())
+    .where((l) => l.utmCampaign.in(utms))
+    .groupBy("utmCampaign")
+    .aggregate((a) => ({ leads: a.count() }));
+  return new Map(rows.map((l) => [l.utmCampaign ?? "", l.leads]));
+}
+
+/** City names, sellers and lead counts for a set of campaigns, looked up in bulk. */
 async function campaignContext(rows: CampaignRow[]) {
   const cityIds = [...new Set(rows.map((c) => c.cityId).filter((x): x is string => !!x))];
   const utms = [...new Set(rows.map((c) => utmOf(c.advertisements[0]?.targetUrl)).filter(Boolean))];
-  const [cities, leads] = await Promise.all([
+  const [cities, leadsFor, sellers] = await Promise.all([
     cityIds.length
       ? db.orm.public.City.where((c) => c.id.in(cityIds)).select("id", "name").all()
       : Promise.resolve([]),
-    utms.length
-      ? db.orm.public.Lead.where({ source: "advertisement" })
-          .where((l) => l.deletedAt.isNull())
-          .where((l) => l.utmCampaign.in(utms))
-          .groupBy("utmCampaign")
-          .aggregate((a) => ({ leads: a.count() }))
-      : Promise.resolve([]),
+    adLeads(utms),
+    sellerBriefs(rows.map((c) => c.sellerId)),
   ]);
-  return {
-    cityName: new Map(cities.map((c) => [c.id, c.name])),
-    leadsFor: new Map(leads.map((l) => [l.utmCampaign ?? "", l.leads])),
-  };
+  return { cityName: new Map(cities.map((c) => [c.id, c.name])), leadsFor, sellers };
 }
 
 /** The panel models one creative per campaign: the first advertisement. */
@@ -145,11 +150,13 @@ function toCampaign(c: CampaignRow, ctx: Awaited<ReturnType<typeof campaignConte
   const ad = c.advertisements[0];
   const utmCampaign = utmOf(ad?.targetUrl);
   const city = c.cityId ? ctx.cityName.get(c.cityId) : undefined;
+  const seller = c.sellerId ? ctx.sellers.get(c.sellerId) : undefined;
   return {
     id: c.id,
     name: c.name,
-    advertiser: c.seller ? (c.seller.companyName ?? c.seller.name) : (c.advertiserName ?? ""),
+    advertiser: seller?.name ?? c.advertiserName ?? "",
     sellerId: c.sellerId ?? undefined,
+    seller,
     placement: ad?.slot.placement ?? "home_banner",
     cities: city ? [city] : [],
     categoryIds: c.categoryId ? [c.categoryId] : [],
@@ -172,12 +179,91 @@ async function campaignById(id: string) {
   return toCampaign(row, await campaignContext([row]));
 }
 
-adsRouter.get("/campaigns", requirePermission("ads"), async (_req, res) => {
-  const rows = await campaignQuery()
-    .orderBy((c) => c.createdAt.desc())
-    .all();
-  const ctx = await campaignContext(rows);
-  res.json(rows.map((c) => toCampaign(c, ctx)));
+const campaignList = pageQuery(12).extend({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(CAMPAIGN_STATUSES).optional(),
+  placement: z.enum(PLACEMENTS).optional(),
+});
+const CAMPAIGN_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** One page of campaigns, newest first. `total` comes with the first page. */
+adsRouter.get("/campaigns", requirePermission("ads"), async (req, res) => {
+  const { cursor, limit, q, status, placement } = parse(campaignList, req.query);
+  let query = campaignQuery();
+  if (status) query = query.where({ status });
+  if (placement) query = query.where((c) => c.advertisements.some((a) => a.slot.some((sl) => sl.placement.eq(placement))));
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((c) =>
+      or(
+        c.name.ilike(like),
+        c.advertiserName.ilike(like),
+        c.seller.some((x) => or(x.name.ilike(like), x.companyName.ilike(like))),
+        ...(isUuid(word) ? [c.id.eq(word)] : []),
+      ),
+    );
+  }
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, CAMPAIGN_CURSOR);
+  const ordered = query.orderBy([(c) => c.createdAt.desc(), (c) => c.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (c) => ({ createdAt: c.createdAt, id: c.id }));
+  const ctx = await campaignContext(page.rows);
+  res.json({ items: page.rows.map((c) => toCampaign(c, ctx)), nextCursor: page.nextCursor, total });
+});
+
+/**
+ * Totals for the ads page: campaign counts by status, booked revenue (every
+ * campaign past draft and not cancelled), impressions and clicks over all ads,
+ * leads from ads, running campaigns per placement (slot occupancy), and the
+ * campaigns with the most clicks for the performance chart.
+ */
+adsRouter.get("/campaigns/summary", requirePermission("ads"), async (_req, res) => {
+  const [statuses, booked, traffic, leads, running, top] = await Promise.all([
+    db.orm.public.AdCampaign.groupBy("status").aggregate((a) => ({ n: a.count() })),
+    db.orm.public.AdCampaign.where((c) => c.status.notIn(["draft", "cancelled"])).aggregate((a) => ({ budget: a.sum("budget") })),
+    db.orm.public.Advertisement.aggregate((a) => ({ impressions: a.sum("impressions"), clicks: a.sum("clicks") })),
+    db.orm.public.Lead.where({ source: "advertisement" })
+      .where((l) => l.deletedAt.isNull())
+      .where((l) => l.utmCampaign.isNotNull())
+      .aggregate((a) => ({ n: a.count() })),
+    // Running campaigns are bounded by slot capacity.
+    campaignQuery().where({ status: "active" }).all(),
+    db.orm.public.Advertisement.where((a) => a.impressions.gt(0))
+      .include("campaign")
+      .orderBy([(a) => a.clicks.desc(), (a) => a.id.desc()])
+      .limit(36)
+      .all(),
+  ]);
+  const byStatus = Object.fromEntries(CAMPAIGN_STATUSES.map((st) => [st, 0])) as Record<(typeof CAMPAIGN_STATUSES)[number], number>;
+  for (const r of statuses) byStatus[r.status] += r.n;
+  const activeByPlacement: Partial<Record<(typeof PLACEMENTS)[number], number>> = {};
+  for (const c of running) {
+    const placement = c.advertisements[0]?.slot.placement;
+    if (placement) activeByPlacement[placement] = (activeByPlacement[placement] ?? 0) + 1;
+  }
+  // One bar per campaign: its best-performing creative.
+  const seen = new Set<string>();
+  const best = top.filter((a) => !seen.has(a.campaignId) && seen.add(a.campaignId)).slice(0, 12);
+  const leadsFor = await adLeads([...new Set(best.map((a) => utmOf(a.targetUrl)).filter(Boolean))]);
+  res.json({
+    total: statuses.reduce((a, r) => a + r.n, 0),
+    byStatus,
+    revenue: Number(booked.budget ?? 0),
+    impressions: traffic.impressions ?? 0,
+    clicks: traffic.clicks ?? 0,
+    leads: leads.n,
+    activeByPlacement,
+    top: best.map((a) => ({
+      id: a.campaignId,
+      name: a.campaign?.name ?? a.title,
+      clicks: a.clicks,
+      leads: leadsFor.get(utmOf(a.targetUrl)) ?? 0,
+    })),
+  });
+});
+
+adsRouter.get("/campaigns/:id", requirePermission("ads"), async (req, res) => {
+  res.json(await campaignById(idParam(req.params.id, "Campaign")));
 });
 
 const campaignInput = z

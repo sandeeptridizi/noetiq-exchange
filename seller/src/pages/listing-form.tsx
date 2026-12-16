@@ -32,7 +32,8 @@ import {
 } from "react-icons/tb"
 import type { IconType } from "react-icons"
 
-import { btn, Card, Chip, EmptyState, Field, Progress, PropertyImage } from "@/components/shared"
+import { SearchPicker, searchProjects } from "@/components/search-picker"
+import { btn, Card, Chip, EmptyState, Field, ListNotice, Progress, PropertyImage } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import {
   CATEGORY_LABELS,
@@ -50,6 +51,7 @@ import { listingChecks, listingScore, scoreTone } from "@/lib/listing-score"
 import { activeListingCount, ApiError, currentPlan, seller, useSeller } from "@/lib/store"
 import { toastError } from "@/lib/toast-error"
 import type { Category, Furnishing, Listing, MediaFile, Ownership, Possession, Transaction } from "@/lib/types"
+import { useRecord } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 const STEPS = [
@@ -169,9 +171,32 @@ function validate(step: number, f: Listing): Errors {
 
 export function ListingFormPage() {
   const { id } = useParams()
+  const record = useRecord<Listing>(id ? `/seller/listings/${id}` : null)
+
+  if (id && !record.data) {
+    if (record.loading) {
+      return <ListNotice list={{ loading: true, error: null }} />
+    }
+    return (
+      <EmptyState
+        icon={TbBuildings}
+        title="Listing not found"
+        body="It may have been deleted. Go back to your listings to continue."
+        action={
+          <Link to="/listings" className={btn.primary}>
+            Back to listings
+          </Link>
+        }
+      />
+    )
+  }
+  // A new form per listing, so its state starts from that listing.
+  return <ListingForm key={id ?? "new"} existing={record.data ?? undefined} />
+}
+
+function ListingForm({ existing }: { existing?: Listing }) {
   const s = useSeller()
   const navigate = useNavigate()
-  const existing = id ? s.listings.find((l) => l.id === id) : undefined
   const [form, setForm] = useState<Listing>(() => existing ?? blankListing(s.user?.city || s.meta.cities[0]?.name || ""))
   const [step, setStep] = useState(0)
   const [maxStep, setMaxStep] = useState(existing ? STEPS.length - 1 : 0)
@@ -189,21 +214,6 @@ export function ListingFormPage() {
   useEffect(() => {
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }, [step])
-
-  if (id && !existing) {
-    return (
-      <EmptyState
-        icon={TbBuildings}
-        title="Listing not found"
-        body="It may have been deleted. Go back to your listings to continue."
-        action={
-          <Link to="/listings" className={btn.primary}>
-            Back to listings
-          </Link>
-        }
-      />
-    )
-  }
 
   const upd = <K extends keyof Listing>(k: K, v: Listing[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -601,29 +611,25 @@ function LocationStep({ form, upd, errors }: StepProps) {
           ))}
         </div>
       )}
-      {s.projects.length > 0 && (
+      {s.user?.sellerType !== "owner" && (
         <Field label="Part of a project?" htmlFor="project" hint="Linking shows the listing on the project page and counts it in project inventory">
-          <select
+          <SearchPicker
             id="project"
-            value={form.projectId ?? ""}
-            onChange={(e) => {
-              const p = s.projects.find((x) => x.id === e.target.value)
-              upd("projectId", p?.id)
+            value={form.projectId ? { id: form.projectId, label: form.projectName ?? "Linked project", kind: "project" } : null}
+            onChange={(o) => {
+              const p = o?.project
+              upd("projectId", o?.id)
+              upd("projectName", o?.label)
               if (p) {
                 upd("city", p.city)
                 upd("locality", p.locality)
                 if (!form.address) upd("address", `${p.name}, ${p.locality}`)
               }
             }}
-            className="field"
-          >
-            <option value="">Not part of a project</option>
-            {s.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.locality}
-              </option>
-            ))}
-          </select>
+            search={searchProjects}
+            placeholder="Search your projects"
+            emptyLabel="Not part of a project"
+          />
         </Field>
       )}
       <Field label="Building / project name and street" htmlFor="address" required error={errors.address} hint="Exact unit number is never shown to buyers">

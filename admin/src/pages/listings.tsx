@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useSearchParams } from "react-router"
 import {
   TbAlertTriangle,
@@ -29,20 +29,19 @@ import {
   Field,
   FilterSelect,
   PageHeader,
-  Pagination,
+  CursorPagination,
   PropertyImage,
   SearchInput,
   SectionTitle,
   Table,
   TableEmpty,
+  TableLoading,
   Tabs,
   Toolbar,
-  usePaged,
   useSelection,
 } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import {
-
   downloadCsv,
   formatArea,
   formatDate,
@@ -57,23 +56,24 @@ import {
   msSince,
   timeAgo,
   refOf,
-  FURNISHING_LABELS
+  FURNISHING_LABELS,
 } from "@/lib/format"
-import { admin, byId, sellerName, useAdmin, type AdminState } from "@/lib/store"
-import type { Listing, ListingStatus, PromotionType } from "@/lib/types"
+import { errorMessage } from "@/lib/http"
+import { fetchAll, useApi, useCursorTable, useRecord } from "@/lib/lists"
+import { admin, useAdmin } from "@/lib/store"
+import type { Listing, ListingStatus, ListingSummary, PromotionType, Seller } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type Tab = "pending_approval" | "published" | "rejected" | "expired" | "deactivated" | "reported" | "all"
 
 /** Automatic pre-checks shown to moderators before they approve. */
-function qualityChecks(l: Listing, s: AdminState) {
-  const seller = byId(s.sellers, l.sellerId)
+function qualityChecks(l: Listing, requireRera: boolean) {
   return [
     { label: "At least 3 photos", ok: l.images.length >= 3 },
     { label: "Price and area filled", ok: l.price > 0 && l.areaSqft > 0 },
     { label: "Description over 120 characters", ok: l.description.length >= 120 },
-    { label: "RERA number (developer projects)", ok: seller?.type !== "developer" || !!l.reraNumber || !s.settings.requireRera },
-    { label: "Seller KYC verified", ok: seller?.verification === "verified" },
+    { label: "RERA number (developer projects)", ok: l.seller.type !== "developer" || !!l.reraNumber || !requireRera },
+    { label: "Seller KYC verified", ok: l.seller.verification === "verified" },
     { label: "No buyer reports", ok: l.reportedCount === 0 },
   ]
 }
@@ -87,24 +87,27 @@ export function ListingsPage() {
   const [city, setCity] = useState("all")
   const [txn, setTxn] = useState("all")
   const [rejecting, setRejecting] = useState<string[] | null>(null)
-  const openId = params.get("id")
-  const open = byId(s.listings, openId ?? undefined)
+  const [exporting, setExporting] = useState(false)
+  const table = useCursorTable<Listing>(
+    "listings",
+    "/admin/listings",
+    {
+      status: tab === "all" || tab === "reported" ? undefined : tab,
+      reported: tab === "reported",
+      category: cat,
+      city,
+      transaction: txn,
+      q,
+      // The approval queue reads oldest submission first; other tabs, last changed first.
+      sort: tab === "pending_approval" ? "submitted" : undefined,
+    },
+    { limit: 10 }
+  )
+  const summary = useApi<ListingSummary>("/admin/listings/summary", ["listings"]).data
+  const open = useRecord("listings", "/admin/listings", params.get("id"), table.rows)
 
-  const count = (t: Tab) => s.listings.filter((l) => (t === "all" ? true : t === "reported" ? l.reportedCount > 0 : l.status === t)).length
-
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    return s.listings
-      .filter((l) => (tab === "all" ? true : tab === "reported" ? l.reportedCount > 0 : l.status === tab))
-      .filter((l) => cat === "all" || l.categoryId === cat)
-      .filter((l) => city === "all" || l.city === city)
-      .filter((l) => txn === "all" || l.transaction === txn)
-      .filter((l) => !term || [l.title, l.id, l.locality, sellerName(s, l.sellerId)].some((v) => v.toLowerCase().includes(term)))
-      .sort((a, b) => (tab === "pending_approval" ? a.submittedAt.localeCompare(b.submittedAt) : b.updatedAt.localeCompare(a.updatedAt)))
-  }, [s, tab, q, cat, city, txn])
-
-  const paged = usePaged(rows, 10)
-  const sel = useSelection(paged.slice.map((l) => l.id))
+  const count = (t: Tab) => (t === "all" ? summary?.total : t === "reported" ? summary?.reported : summary?.byStatus[t])
+  const sel = useSelection(table.rows.map((l) => l.id))
   const catName = (id: string) => s.categories.find((c) => c.id === id)?.name ?? id
 
   const openListing = (id: string | null) => {
@@ -120,11 +123,21 @@ export function ListingsPage() {
     toast.add({ title: ids.length > 1 ? `${ids.length} listings approved` : "Listing approved and live", description: "Sellers have been notified by email.", type: "success", timeout: 2500 })
   }
 
-  const exportCsv = () =>
-    downloadCsv(`listings-${tab}.csv`, [
-      ["ID", "Title", "Seller", "Category", "Transaction", "City", "Locality", "Price", "Area (sq.ft)", "Status", "Views", "Enquiries", "Submitted"],
-      ...rows.map((l) => [l.id, l.title, sellerName(s, l.sellerId), catName(l.categoryId), l.transaction, l.city, l.locality, l.price, l.areaSqft, l.status, l.views, l.enquiries, formatDate(l.submittedAt)]),
-    ])
+  const exportCsv = async () => {
+    setExporting(true)
+    try {
+      // Every row matching the current tab and filters, read page by page.
+      const rows = await fetchAll<Listing>("/admin/listings", table.params)
+      downloadCsv(`listings-${tab}.csv`, [
+        ["ID", "Title", "Seller", "Category", "Transaction", "City", "Locality", "Price", "Area (sq.ft)", "Status", "Views", "Enquiries", "Submitted"],
+        ...rows.map((l) => [l.id, l.title, l.seller.name, catName(l.categoryId), l.transaction, l.city, l.locality, l.price, l.areaSqft, l.status, l.views, l.enquiries, formatDate(l.submittedAt)]),
+      ])
+    } catch (e) {
+      toast.add({ title: "Export failed", description: errorMessage(e), type: "error" })
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <>
@@ -132,9 +145,9 @@ export function ListingsPage() {
         title="Listings & approvals"
         description="Review new submissions, moderate live properties and manage promotions."
         actions={
-          <button type="button" className={btn.outline} onClick={exportCsv}>
+          <button type="button" className={btn.outline} disabled={exporting} onClick={() => void exportCsv()}>
             <TbDownload />
-            Export CSV
+            {exporting ? "Exporting…" : "Export CSV"}
           </button>
         }
       />
@@ -154,7 +167,7 @@ export function ListingsPage() {
             { value: "expired", label: "Expired", count: count("expired") },
             { value: "deactivated", label: "Deactivated", count: count("deactivated") },
             { value: "reported", label: "Reported", count: count("reported") },
-            { value: "all", label: "All", count: s.listings.length },
+            { value: "all", label: "All", count: count("all") },
           ]}
         />
         <BulkBar count={sel.selected.length} onClear={sel.clear}>
@@ -189,7 +202,7 @@ export function ListingsPage() {
           <Toolbar>
             <SearchInput value={q} onChange={setQ} placeholder="Search title, ID, locality, seller" />
             <FilterSelect label="Category" value={cat} onChange={setCat} options={[{ value: "all", label: "All categories" }, ...s.categories.map((c) => ({ value: c.id, label: c.name }))]} />
-            <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...s.cities.map((x) => x.name).map((c) => ({ value: c, label: c }))]} />
+            <FilterSelect label="City" value={city} onChange={setCity} options={[{ value: "all", label: "All cities" }, ...s.cities.map((c) => ({ value: c.id, label: c.name }))]} />
             <FilterSelect
               label="Transaction"
               value={txn}
@@ -214,9 +227,8 @@ export function ListingsPage() {
             </>
           }
         >
-          {paged.slice.map((l) => {
-            const seller = byId(s.sellers, l.sellerId)
-            const checks = qualityChecks(l, s)
+          {table.rows.map((l) => {
+            const checks = qualityChecks(l, s.settings.requireRera)
             const passed = checks.filter((c) => c.ok).length
             return (
               <tr key={l.id} className={cn("cursor-pointer hover:bg-muted/40", sel.has(l.id) && "bg-primary/5")} onClick={() => openListing(l.id)}>
@@ -245,8 +257,8 @@ export function ListingsPage() {
                   </div>
                 </td>
                 <td className="min-w-40">
-                  <p className="truncate font-medium">{sellerName(s, l.sellerId)}</p>
-                  <p className="text-xs text-muted-foreground">{seller && SELLER_TYPE_LABELS[seller.type]}</p>
+                  <p className="truncate font-medium">{l.seller.name}</p>
+                  <p className="text-xs text-muted-foreground">{SELLER_TYPE_LABELS[l.seller.type]}</p>
                 </td>
                 <td className="whitespace-nowrap">
                   <p className="font-semibold">{formatPrice(l.price, l.transaction)}</p>
@@ -278,9 +290,10 @@ export function ListingsPage() {
               </tr>
             )
           })}
-          {paged.slice.length === 0 && <TableEmpty cols={7} text={tab === "pending_approval" ? "The approval queue is empty." : undefined} />}
+          {table.loading && <TableLoading cols={7} />}
+          {!table.loading && table.rows.length === 0 && <TableEmpty cols={7} text={tab === "pending_approval" ? "The approval queue is empty." : undefined} />}
         </Table>
-        <Pagination paged={paged} />
+        <CursorPagination table={table} />
       </Card>
 
       {open && <ListingDrawer l={open} onClose={() => openListing(null)} onReject={() => setRejecting([open.id])} onApprove={() => approve([open.id])} />}
@@ -328,8 +341,9 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
   const s = useAdmin()
   const [photo, setPhoto] = useState(0)
   const [extendOpen, setExtendOpen] = useState(false)
-  const seller = byId(s.sellers, l.sellerId)
-  const checks = qualityChecks(l, s)
+  // The full seller record, for the KYC badge, listing count and join date.
+  const seller = useApi<Seller>(`/admin/sellers/${l.sellerId}`, ["sellers", "listings"]).data
+  const checks = qualityChecks(l, s.settings.requireRera)
   const cat = s.categories.find((c) => c.id === l.categoryId)
 
   return (
@@ -479,7 +493,7 @@ function ListingDrawer({ l, onClose, onReject, onApprove }: { l: Listing; onClos
                 <VerificationBadge status={seller.verification} />
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                {s.listings.filter((x) => x.sellerId === seller.id).length} listings · {seller.leadsReceived} leads · joined {formatDate(seller.joinedAt)}
+                {seller.listings.total} listings · {seller.leadsReceived} leads · joined {formatDate(seller.joinedAt)}
               </p>
             </div>
           </div>

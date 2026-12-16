@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import {
   TbBan,
   TbCalendarPlus,
@@ -24,37 +24,34 @@ import {
   Identity,
   MiniStat,
   PageHeader,
-  Pagination,
+  CursorPagination,
   Progress,
   SearchInput,
   StatusPill,
   Switch,
   Table,
   TableEmpty,
+  TableLoading,
   Tabs,
   Toolbar,
-  usePaged,
 } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { CYCLE_LABELS, daysUntil, formatDate, formatINR, formatRupees, PLAN_TYPE_LABELS, SELLER_TYPE_LABELS, SUBSCRIPTION_STATUS_LABELS, toDateInput, refOf } from "@/lib/format"
-import { admin, ahead, byId, sellerName, uid, useAdmin } from "@/lib/store"
-import type { BillingCycle, Coupon, Plan, PlanType, SellerType, SubscriptionStatus } from "@/lib/types"
+import { useApi, useCursorTable, useDebounced, withQuery, type CursorPage } from "@/lib/lists"
+import { admin, ahead, byId, uid, useAdmin } from "@/lib/store"
+import type { BillingCycle, Coupon, Plan, PlanType, SellerType, SubscriptionRow, SubscriptionStatus, SubscriptionSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type Tab = "plans" | "subscribers" | "coupons"
+
+const useSummary = () => useApi<SubscriptionSummary>("/admin/subscriptions/summary", ["subscriptions", "coupons", "payments"]).data
 
 export function SubscriptionsPage() {
   const s = useAdmin()
   const [tab, setTab] = useState<Tab>("plans")
   const [plan, setPlan] = useState<Plan | null>(null)
   const [coupon, setCoupon] = useState<Coupon | null>(null)
-  const active = s.subscriptions.filter((x) => x.status === "active")
-  const mrr = active.reduce((a, x) => {
-    const p = byId(s.plans, x.planId)
-    const months = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12, one_time: 1 }[p?.cycle ?? "monthly"]
-    return a + x.amount / months
-  }, 0)
-  const expiring = active.filter((x) => daysUntil(x.expiresAt) <= 15).length
+  const summary = useSummary()
 
   return (
     <>
@@ -76,10 +73,10 @@ export function SubscriptionsPage() {
         }
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MiniStat label="Active subscriptions" value={active.length} />
-        <MiniStat label="Monthly recurring revenue" value={formatINR(mrr)} />
-        <MiniStat label="Expiring in 15 days" value={expiring} />
-        <MiniStat label="Auto-renew on" value={`${Math.round((active.filter((x) => x.autoRenew).length / Math.max(1, active.length)) * 100)}%`} />
+        <MiniStat label="Active subscriptions" value={summary?.active ?? "—"} />
+        <MiniStat label="Monthly recurring revenue" value={summary ? formatINR(summary.mrr) : "—"} />
+        <MiniStat label="Expiring in 15 days" value={summary?.expiring ?? "—"} />
+        <MiniStat label="Auto-renew on" value={summary ? `${Math.round((summary.autoRenew / Math.max(1, summary.active)) * 100)}%` : "—"} />
       </div>
       <Tabs
         className="mb-6"
@@ -87,11 +84,11 @@ export function SubscriptionsPage() {
         onChange={setTab}
         items={[
           { value: "plans", label: "Plans & packages", count: s.plans.length },
-          { value: "subscribers", label: "Subscribers", count: s.subscriptions.length },
-          { value: "coupons", label: "Coupons", count: s.coupons.length },
+          { value: "subscribers", label: "Subscribers", count: summary?.total },
+          { value: "coupons", label: "Coupons", count: summary?.coupons },
         ]}
       />
-      {tab === "plans" && <Plans onEdit={setPlan} />}
+      {tab === "plans" && <Plans onEdit={setPlan} subscribers={summary?.byPlan} />}
       {tab === "subscribers" && <Subscribers />}
       {tab === "coupons" && <Coupons onEdit={setCoupon} />}
       {plan && <PlanModal value={plan} onClose={() => setPlan(null)} />}
@@ -129,7 +126,8 @@ const blankCoupon = (): Coupon => ({
   active: true,
 })
 
-function Plans({ onEdit }: { onEdit: (p: Plan) => void }) {
+/** `subscribers` is the number of active subscriptions by plan id. */
+function Plans({ onEdit, subscribers }: { onEdit: (p: Plan) => void; subscribers?: Record<string, number> }) {
   const s = useAdmin()
   const groups: PlanType[] = ["subscription", "listing_package", "promotion"]
   return (
@@ -141,7 +139,7 @@ function Plans({ onEdit }: { onEdit: (p: Plan) => void }) {
             {s.plans
               .filter((p) => p.type === g)
               .map((p) => {
-                const subs = s.subscriptions.filter((x) => x.planId === p.id && x.status === "active").length
+                const subs = subscribers ? (subscribers[p.id] ?? 0) : "—"
                 return (
                   <Card key={p.id} className={cn("relative flex flex-col p-5", p.highlight && "border-brand ring-1 ring-brand/40", !p.active && "opacity-60")}>
                     {p.highlight && <span className="absolute -top-2.5 left-5 rounded-full bg-brand px-2 py-0.5 text-[0.65rem] font-bold text-white uppercase">Most popular</span>}
@@ -189,17 +187,8 @@ function Subscribers() {
   const [status, setStatus] = useState<"all" | SubscriptionStatus>("all")
   const [planId, setPlanId] = useState("all")
   const [q, setQ] = useState("")
-  const [extend, setExtend] = useState<string | null>(null)
-  const rows = useMemo(
-    () =>
-      s.subscriptions
-        .filter((x) => status === "all" || x.status === status)
-        .filter((x) => planId === "all" || x.planId === planId)
-        .filter((x) => !q || sellerName(s, x.sellerId).toLowerCase().includes(q.toLowerCase()) || x.id.toLowerCase().includes(q.toLowerCase()))
-        .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt)),
-    [s, status, planId, q]
-  )
-  const paged = usePaged(rows, 12)
+  const [extend, setExtend] = useState<SubscriptionRow | null>(null)
+  const table = useCursorTable<SubscriptionRow>("subscriptions", "/admin/subscriptions", { status, plan: planId, q })
 
   return (
     <Card>
@@ -222,15 +211,14 @@ function Subscribers() {
           </>
         }
       >
-        {paged.slice.map((x) => {
+        {table.rows.map((x) => {
           const p = byId(s.plans, x.planId)
-          const seller = byId(s.sellers, x.sellerId)
-          const used = s.listings.filter((l) => l.sellerId === x.sellerId && l.status === "published").length
+          const used = x.listingsUsed
           const days = daysUntil(x.expiresAt)
           return (
             <tr key={x.id}>
               <td className="min-w-56">
-                <Identity name={sellerName(s, x.sellerId)} sub={`${refOf(x)} · ${seller ? SELLER_TYPE_LABELS[seller.type] : ""}`} />
+                <Identity name={x.seller?.name ?? "—"} sub={`${refOf(x)} · ${x.seller ? SELLER_TYPE_LABELS[x.seller.type] : ""}`} />
               </td>
               <td>
                 <p className="font-medium">{p?.name}</p>
@@ -256,7 +244,7 @@ function Subscribers() {
               <td>
                 <ActionMenu
                   actions={[
-                    { label: "Extend validity", icon: TbCalendarPlus, onSelect: () => setExtend(x.id) },
+                    { label: "Extend validity", icon: TbCalendarPlus, onSelect: () => setExtend(x) },
                     ...(x.status !== "active" ? [{ label: "Reactivate", icon: TbRefresh, onSelect: () => admin.updateSubscription(x.id, { status: "active", expiresAt: ahead(p?.validityDays ?? 30) }, "Reactivated subscription") }] : []),
                     ...(x.status === "active" ? [{ label: "Cancel subscription", icon: TbBan, danger: true, onSelect: () => admin.updateSubscription(x.id, { status: "cancelled", autoRenew: false }, "Cancelled subscription") }] : []),
                   ]}
@@ -265,9 +253,10 @@ function Subscribers() {
             </tr>
           )
         })}
-        {paged.slice.length === 0 && <TableEmpty cols={8} />}
+        {table.loading && <TableLoading cols={8} />}
+        {!table.loading && table.rows.length === 0 && <TableEmpty cols={8} />}
       </Table>
-      <Pagination paged={paged} />
+      <CursorPagination table={table} />
       <Modal open={!!extend} onClose={() => setExtend(null)} title="Extend subscription" description="Complimentary extension. Logged in the audit trail.">
         <div className="grid grid-cols-3 gap-2">
           {[7, 30, 90].map((d) => (
@@ -276,7 +265,7 @@ function Subscribers() {
               type="button"
               className={cn(btn.outline, "h-16 flex-col gap-0")}
               onClick={() => {
-                const sub = byId(s.subscriptions, extend!)!
+                const sub = extend!
                 const base = Math.max(Date.now(), new Date(sub.expiresAt).getTime())
                 admin.updateSubscription(sub.id, { status: "active", expiresAt: new Date(base + d * 86_400_000).toISOString() }, `Extended ${d} days`)
                 setExtend(null)
@@ -295,6 +284,7 @@ function Subscribers() {
 
 function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
   const s = useAdmin()
+  const table = useCursorTable<Coupon>("coupons", "/admin/coupons")
   return (
     <Card>
       <Table
@@ -310,7 +300,7 @@ function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
           </>
         }
       >
-        {s.coupons.map((c) => {
+        {table.rows.map((c) => {
           // An empty end date means open-ended; a zero limit means unlimited.
           const expired = Boolean(c.validTo) && new Date(c.validTo) < new Date()
           const exhausted = c.usageLimit > 0 && c.used >= c.usageLimit
@@ -364,8 +354,10 @@ function Coupons({ onEdit }: { onEdit: (c: Coupon) => void }) {
             </tr>
           )
         })}
-        {s.coupons.length === 0 && <TableEmpty cols={7} text="No coupons yet." />}
+        {table.loading && <TableLoading cols={7} />}
+        {!table.loading && table.rows.length === 0 && <TableEmpty cols={7} text="No coupons yet." />}
       </Table>
+      {(table.hasPrev || table.hasNext) && <CursorPagination table={table} />}
     </Card>
   )
 }
@@ -494,8 +486,12 @@ function PlanModal({ value, onClose }: { value: Plan; onClose: () => void }) {
 function CouponModal({ value, onClose }: { value: Coupon; onClose: () => void }) {
   const s = useAdmin()
   const [f, setF] = useState(value)
-  const isNew = !s.coupons.some((c) => c.id === value.id)
-  const dup = s.coupons.some((c) => c.code === f.code && c.id !== f.id)
+  // A stored coupon always has a code; a new one starts blank.
+  const isNew = !value.code
+  // Codes are unique: look the typed code up as it settles.
+  const code = useDebounced(f.code, 300)
+  const sameCode = useApi<CursorPage<Coupon>>(/^[A-Z0-9]{4,16}$/.test(code) ? withQuery("/admin/coupons", { q: code, limit: 5 }) : null).data
+  const dup = code === f.code && !!sameCode?.items.some((c) => c.code === f.code && c.id !== f.id)
   const valid = /^[A-Z0-9]{4,16}$/.test(f.code) && !dup && f.value > 0 && (f.discountType === "flat" || f.value <= 100) && (!f.validTo || f.validTo > f.validFrom)
 
   return (

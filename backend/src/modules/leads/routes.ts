@@ -1,11 +1,22 @@
 import { Router } from "express";
 import { z } from "zod";
+import { cut, decodeCursor, pageQuery, seek } from "../../lib/cursor.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { money, shortCode } from "../../lib/format.js";
 import { email, idParam, parse, phone } from "../../lib/validate.js";
 import { sellerOf } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
-import { getLead, logActivity, ownedLead, sellerLeads, setLeadStatus, STATUS_LABELS, toLead } from "./service.js";
+import {
+  filteredLeads,
+  getLead,
+  LEAD_SOURCES,
+  logActivity,
+  ownedLead,
+  setLeadStatus,
+  STATUS_LABELS,
+  toLead,
+  withLeadDetails,
+} from "./service.js";
 
 export const leadRouter = Router();
 
@@ -27,9 +38,62 @@ const createSchema = z.object({
   budget: z.number().positive().max(1_000_000_000_000).optional(),
 });
 
+const filterQuery = z.object({
+  source: z.enum(LEAD_SOURCES).optional(),
+  priority: priority.optional(),
+  listingId: z.uuid().optional(),
+  projectId: z.uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+});
+
+const LEAD_CURSOR = { createdAt: "date", id: "string" } as const;
+const FOLLOW_UP_CURSOR = { nextFollowUpAt: "date", id: "string" } as const;
+
+/**
+ * One page of leads, newest first: `{ items, nextCursor }`. `sort=followUp`
+ * lists only leads with a pending follow-up, the soonest due first.
+ */
 leadRouter.get("/", async (req, res) => {
-  const rows = await sellerLeads(sellerOf(req).sellerId).orderBy((l) => l.createdAt.desc()).all();
-  res.json(rows.map(toLead));
+  const { cursor, limit, sort, ...filters } = parse(
+    pageQuery(20, 100).extend(filterQuery.shape).extend({
+      status: status.optional(),
+      sort: z.enum(["newest", "followUp"]).default("newest"),
+    }),
+    req.query,
+  );
+  const query = withLeadDetails(filteredLeads(sellerOf(req).sellerId, filters));
+  if (sort === "followUp") {
+    // nextFollowUpAt is nullable; with the nulls filtered out the keyset is built with seek().
+    const after = decodeCursor(cursor, FOLLOW_UP_CURSOR);
+    const pending = query.where((l) => l.nextFollowUpAt.isNotNull());
+    const rows = await (after
+      ? pending.where((l) => seek([[l.nextFollowUpAt, "asc", after.nextFollowUpAt], [l.id, "asc", after.id]]))
+      : pending
+    )
+      .orderBy([(l) => l.nextFollowUpAt.asc(), (l) => l.id.asc()])
+      .limit(limit + 1)
+      .all();
+    const page = cut(rows, limit, (l) => ({ nextFollowUpAt: l.nextFollowUpAt, id: l.id }));
+    return res.json({ items: page.rows.map(toLead), nextCursor: page.nextCursor });
+  }
+  const after = decodeCursor(cursor, LEAD_CURSOR);
+  const ordered = query.orderBy([(l) => l.createdAt.desc(), (l) => l.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (l) => ({
+    createdAt: l.createdAt,
+    id: l.id,
+  }));
+  res.json({ items: page.rows.map(toLead), nextCursor: page.nextCursor });
+});
+
+/** Leads per status under the list filters, for the status tabs. "Closed" counts as lost. */
+leadRouter.get("/counts", async (req, res) => {
+  const filters = parse(filterQuery, req.query);
+  const groups = await filteredLeads(sellerOf(req).sellerId, filters)
+    .groupBy("status")
+    .aggregate((a) => ({ n: a.count() }));
+  const byStatus = Object.fromEntries(Object.keys(STATUS_LABELS).map((k) => [k, 0])) as Record<keyof typeof STATUS_LABELS, number>;
+  for (const g of groups) byStatus[g.status === "closed" ? "lost" : g.status] += g.n;
+  res.json({ total: groups.reduce((sum, g) => sum + g.n, 0), byStatus });
 });
 
 leadRouter.post("/", async (req, res) => {

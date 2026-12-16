@@ -19,12 +19,13 @@ import {
 } from "react-icons/tb"
 
 import { Modal } from "@/components/modal"
-import { btn, Card, CardHeader, EmptyState, PageHeader, Progress, PropertyImage, Tabs, Toggle } from "@/components/shared"
+import { btn, Card, CardHeader, EmptyState, ListNotice, LoadMore, PageHeader, Progress, PropertyImage, Tabs, Toggle } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { daysUntil, formatDate, formatRupees, PROMOTION_LABELS } from "@/lib/format"
 import { activeListingCount, currentPlan, errorMessage, seller, useSeller } from "@/lib/store"
 import { toastError } from "@/lib/toast-error"
-import type { BillingCycle, Invoice, PaymentMethod, Plan, PromotionType, Purchase, Quote, SellerProfile } from "@/lib/types"
+import type { BillingCycle, Invoice, Listing, PaymentMethod, Plan, PromotionType, Purchase, Quote, SellerProfile } from "@/lib/types"
+import { useCursorList, useDebounced, useRecord } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 type Tab = "plans" | "boosts" | "billing"
@@ -121,14 +122,14 @@ export function SubscriptionPage() {
         items={[
           { value: "plans", label: "Subscription plans" },
           { value: "boosts", label: "Boost listings" },
-          { value: "billing", label: "Payments & invoices", count: s.invoices.length },
+          { value: "billing", label: "Payments & invoices", count: s.overview.invoices },
         ]}
         className="mb-6"
       />
 
       {tab === "plans" && <PlansTab cycle={cycle} setCycle={setCycle} currentId={plan.id} onBuy={setOrder} />}
       {tab === "boosts" && <BoostsTab onBuy={setOrder} />}
-      {tab === "billing" && <BillingTab invoices={s.invoices} user={s.user!} />}
+      {tab === "billing" && <BillingTab user={s.user!} />}
 
       <CheckoutDialog key={order?.description ?? "closed"} order={order} onClose={() => setOrder(null)} onPaid={() => setParams({ tab: "billing" })} />
     </>
@@ -263,13 +264,20 @@ function PlanCard({ plan, cycle, current, onBuy }: { plan: Plan; cycle: BillingC
 function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
   const s = useSeller()
   const [params] = useSearchParams()
-  const live = s.listings.filter((l) => l.status === "published")
-  const [listingId, setListingId] = useState(params.get("listing") ?? live[0]?.id ?? "")
+  const [q, setQ] = useState("")
+  const search = useDebounced(q.trim())
+  // Live listings only, searched and paged on the server.
+  const live = useCursorList<Listing>("/seller/listings", { status: "published", q: search }, { topic: "listings", keep: (l) => l.status === "published" })
+  const [picked, setPicked] = useState<Listing | null>(null)
+  // A listing sent from elsewhere (?listing=) may not be on the first page.
+  const linked = useRecord<Listing>(params.get("listing") ? `/seller/listings/${params.get("listing")}` : null, "listings").data
   const [type, setType] = useState<PromotionType>((params.get("boost") as PromotionType) || "premium")
-  const listing = live.find((l) => l.id === listingId)
+  const listing = picked ?? (linked?.status === "published" ? linked : null) ?? live.items[0] ?? null
+  const listingId = listing?.id ?? ""
   const pack = s.boosts.find((b) => b.type === type)
+  const none = s.overview.listings.byStatus.published === 0 && !live.items.length && !live.loading
 
-  if (!live.length || !pack) {
+  if (none || !pack) {
     return (
       <EmptyState
         icon={TbRocket}
@@ -289,11 +297,26 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
       <div className="space-y-6">
         <Card>
           <CardHeader title="1. Choose a listing" />
+          <div className="border-b px-5 py-3">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search live listings by title, ID or locality" className="field" aria-label="Search live listings" />
+          </div>
           <ul className="max-h-80 divide-y overflow-y-auto">
-            {live.map((l) => (
+            {listing && !live.items.some((l) => l.id === listing.id) && (
+              <li>
+                <label className="flex cursor-pointer items-center gap-3 bg-primary/5 px-5 py-3">
+                  <input type="radio" name="boost-listing" checked readOnly className="accent-[var(--primary)]" />
+                  <PropertyImage src={listing.images[0]} alt="" className="size-11 shrink-0 rounded-md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{listing.title}</span>
+                    <span className="text-xs text-muted-foreground">{listing.code}</span>
+                  </span>
+                </label>
+              </li>
+            )}
+            {live.items.map((l) => (
               <li key={l.id}>
                 <label className={cn("flex cursor-pointer items-center gap-3 px-5 py-3", listingId === l.id && "bg-primary/5")}>
-                  <input type="radio" name="boost-listing" checked={listingId === l.id} onChange={() => setListingId(l.id)} className="accent-[var(--primary)]" />
+                  <input type="radio" name="boost-listing" checked={listingId === l.id} onChange={() => setPicked(l)} className="accent-[var(--primary)]" />
                   <PropertyImage src={l.images[0]} alt="" className="size-11 shrink-0 rounded-md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{l.title}</span>
@@ -309,6 +332,15 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
                 </label>
               </li>
             ))}
+            {!live.items.length && (live.loading || live.error) && (
+              <li>
+                <ListNotice list={live} />
+              </li>
+            )}
+            {!live.items.length && !live.loading && !live.error && <li className="px-5 py-6 text-center text-sm text-muted-foreground">No live listings match “{q}”.</li>}
+            <li>
+              <LoadMore list={live} />
+            </li>
           </ul>
         </Card>
         <Card>
@@ -376,7 +408,10 @@ function BoostsTab({ onBuy }: { onBuy: (o: Order) => void }) {
   )
 }
 
-function BillingTab({ invoices, user }: { invoices: Invoice[]; user: SellerProfile }) {
+function BillingTab({ user }: { user: SellerProfile }) {
+  const list = useCursorList<Invoice>("/seller/billing/invoices", {}, { topic: "invoices" })
+  const invoices = list.items
+  if (!invoices.length && (list.loading || list.error)) return <ListNotice list={list} />
   if (!invoices.length) {
     return <EmptyState icon={TbReceipt} title="No payments yet" body="Invoices for plans and boosts appear here, ready to download for GST filing." />
   }
@@ -421,6 +456,7 @@ function BillingTab({ invoices, user }: { invoices: Invoice[]; user: SellerProfi
           })}
         </tbody>
       </table>
+      <LoadMore list={list} className="border-t" />
     </Card>
   )
 }

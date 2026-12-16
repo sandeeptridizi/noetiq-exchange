@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { redirect } from "next/navigation"
 
 import { PropertyImage } from "@/components/property/property-image"
 import { getPosts } from "@/lib/api"
+import { ApiError } from "@/lib/http"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -11,21 +13,31 @@ export const metadata: Metadata = {
   description: "Market insights, investment and leasing guides for commercial real estate in India.",
 }
 
-type Props = { searchParams: Promise<{ category?: string | string[]; page?: string | string[] }> }
+type Props = {
+  searchParams: Promise<{ category?: string | string[]; cursor?: string | string[]; before?: string | string[] }>
+}
 
-const blogHref = (category?: string, page = 1) => {
+/** `cursor` pages to older posts, `before` to newer ones; both come from the API as is. */
+const blogHref = (category?: string, at?: { cursor?: string; before?: string }) => {
   const query = new URLSearchParams()
   if (category) query.set("category", category)
-  if (page > 1) query.set("page", String(page))
+  if (at?.cursor) query.set("cursor", at.cursor)
+  if (at?.before) query.set("before", at.before)
   return query.size ? `/blog?${query}` : "/blog"
 }
+
+const one = (v: string | string[] | undefined, max: number) => (typeof v === "string" && v.length <= max ? v : undefined)
 
 export default async function BlogPage({ searchParams }: Props) {
   const params = await searchParams
   const category = typeof params.category === "string" ? params.category.slice(0, 80) : undefined
-  const page = Math.min(500, Math.max(1, Math.trunc(Number(params.page)) || 1))
-  const list = await getPosts({ category, page })
-  const pages = Math.ceil(list.total / list.pageSize)
+  const cursor = one(params.cursor, 1024)
+  const before = cursor ? undefined : one(params.before, 1024)
+  const list = await getPosts({ category, cursor, before }).catch((error) => {
+    // A cursor from an old link that no longer reads: start from the newest posts.
+    if ((cursor || before) && error instanceof ApiError && error.status === 400) redirect(blogHref(category))
+    throw error
+  })
 
   return (
     <div className="container-page py-10">
@@ -79,18 +91,18 @@ export default async function BlogPage({ searchParams }: Props) {
         </ul>
       )}
 
-      {pages > 1 && (
+      {(list.prevCursor || list.nextCursor) && (
         <nav aria-label="Pages" className="mt-10 flex items-center justify-center gap-4 text-sm font-semibold">
-          {page > 1 && (
-            <Link href={blogHref(category, page - 1)} className="rounded-full border px-4 py-2 hover:bg-muted">
+          {list.prevCursor && (
+            <Link href={blogHref(category, { before: list.prevCursor })} className="rounded-full border px-4 py-2 hover:bg-muted">
               Newer
             </Link>
           )}
           <span className="font-normal text-muted-foreground">
-            Page {page} of {pages}
+            {list.total.toLocaleString("en-IN")} {list.total === 1 ? "article" : "articles"}
           </span>
-          {page < pages && (
-            <Link href={blogHref(category, page + 1)} className="rounded-full border px-4 py-2 hover:bg-muted">
+          {list.nextCursor && (
+            <Link href={blogHref(category, { cursor: list.nextCursor })} className="rounded-full border px-4 py-2 hover:bg-muted">
               Older
             </Link>
           )}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { TbBuildings, TbTrendingDown, TbTrendingUp } from "react-icons/tb"
+import { TbBuildings, TbLoader2, TbRefresh, TbTrendingDown, TbTrendingUp } from "react-icons/tb"
 import type { IconType } from "react-icons"
 
 import {
@@ -399,6 +399,43 @@ export function Tabs<T extends string>({
           {value === it.value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand" />}
         </button>
       ))}
+    </div>
+  )
+}
+
+/* ---------- Paged lists ---------- */
+
+/** "Load more" under a paged list; nothing once the last page is in. */
+export function LoadMore({ list, className }: { list: { hasMore: boolean; loadingMore: boolean; loadMore: () => void }; className?: string }) {
+  if (!list.hasMore) return null
+  return (
+    <div className={cn("flex justify-center p-4", className)}>
+      <button type="button" className={btn.outline} onClick={list.loadMore} disabled={list.loadingMore}>
+        {list.loadingMore && <TbLoader2 className="animate-spin" />}
+        {list.loadingMore ? "Loading…" : "Load more"}
+      </button>
+    </div>
+  )
+}
+
+/** Shown in place of a paged list while its first page loads, or when that read failed. */
+export function ListNotice({ list, className }: { list: { loading: boolean; error: string | null; reload?: () => void }; className?: string }) {
+  if (list.error) {
+    return (
+      <div className={cn("flex flex-col items-center gap-3 px-6 py-12 text-center text-sm text-muted-foreground", className)}>
+        <p>{list.error}</p>
+        {list.reload && (
+          <button type="button" className={cn(btn.outline, btn.sm)} onClick={list.reload}>
+            <TbRefresh /> Try again
+          </button>
+        )}
+      </div>
+    )
+  }
+  if (!list.loading) return null
+  return (
+    <div className={cn("flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground", className)} role="status">
+      <TbLoader2 className="size-4 animate-spin" /> Loading…
     </div>
   )
 }

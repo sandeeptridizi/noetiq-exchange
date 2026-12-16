@@ -107,6 +107,8 @@ export interface Listing {
   updatedAt: string
   expiresAt?: string
   stats: ListingStats
+  /** Name of the linked project; read-only. */
+  projectName?: string
 }
 
 export type ProjectStage =
@@ -129,7 +131,8 @@ export interface InventoryUnit {
   status: InventoryStatus
 }
 
-export interface Project {
+/** A project as the projects list shows it: units are counted, not listed. */
+export interface ProjectCard {
   id: string
   name: string
   category: Category
@@ -144,8 +147,16 @@ export interface Project {
   image: string
   description: string
   amenities: string[]
-  units: InventoryUnit[]
+  unitCounts: Record<InventoryStatus, number>
+  unitTotal: number
+  listingCount: number
+  leadCount: number
   createdAt: string
+}
+
+/** A project with its whole inventory, for the project page. */
+export interface Project extends ProjectCard {
+  units: InventoryUnit[]
 }
 
 export type LeadSource =
@@ -209,6 +220,9 @@ export interface Lead {
   buyerType: "individual" | "investor" | "corporate"
   listingId?: string
   projectId?: string
+  /** Titles of the linked listing / project; read-only. */
+  listingTitle?: string
+  projectName?: string
   source: LeadSource
   type: EnquiryType
   status: LeadStatus
@@ -231,8 +245,14 @@ export type VisitStatus =
 export interface SiteVisit {
   id: string
   leadId: string
+  leadName: string
+  leadPhone: string
+  leadCompany?: string
+  leadEmail?: string
   listingId?: string
+  listingTitle?: string
   projectId?: string
+  projectName?: string
   date: string
   slot: string
   mode: "in_person" | "video"
@@ -370,4 +390,28 @@ export interface SellerProfile {
   notifyWhatsapp: boolean
   leadDigest: "instant" | "daily" | "off"
   memberSince: string
+}
+
+/** Every counter the panel shows, from GET /seller/overview. */
+export interface Overview {
+  listings: {
+    total: number
+    byStatus: Record<ListingStatus, number>
+    /** Counted against the plan's listing limit. */
+    active: number
+    needsAction: number
+    expiringSoon: number
+    attention: number
+  }
+  leads: {
+    total: number
+    byStatus: Record<LeadStatus, number>
+    newThisWeek: number
+    followUpsDue: number
+    followUpsPending: number
+  }
+  visits: { upcoming: number; past: number; next: { date: string; slot: string } | null }
+  projects: number
+  notifications: { total: number; unread: number }
+  invoices: number
 }

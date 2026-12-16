@@ -1,4 +1,5 @@
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import { and, not, or, type Condition } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, seek, type CursorShape, type CursorValue } from "../../lib/cursor.js";
 import { notFound } from "../../lib/errors.js";
 import { iso, money, num } from "../../lib/format.js";
 import { db } from "../../prisma/db.js";
@@ -202,48 +203,125 @@ export async function countListings(f: ListingFilters, publishedAfter?: Date) {
   return (await query.aggregate((a) => ({ total: a.count() }))).total;
 }
 
+const SORT_CURSORS = {
+  relevance: { featured: "number", views: "number", publishedAt: "date?", id: "string" },
+  newest: { publishedAt: "date?", id: "string" },
+  "price-asc": { price: "string?", id: "string" },
+  "price-desc": { price: "string?", id: "string" },
+  "area-desc": { superBuiltUpArea: "string?", plotArea: "string?", id: "string" },
+} as const satisfies Record<string, CursorShape>;
+
+type SortKey = keyof typeof SORT_CURSORS;
+
+/** A listing's running Featured promotion, as a condition. */
+const featuredNow = (p: { isFeatured: { eq(v: boolean): Condition }; featuredUntil: { isNull(): Condition; gt(v: Date): Condition } }) =>
+  and(p.isFeatured.eq(true), or(p.featuredUntil.isNull(), p.featuredUntil.gt(new Date())));
+
+/**
+ * One page of search results, in keyset order. Every sort ends on the id, so
+ * the order is total and the cursor (the last row's sort values) is exact.
+ * Prices and areas can be blank and sort last. The total is counted only for
+ * the first page; later pages reuse it.
+ */
 export async function searchListings(
   f: ListingFilters,
-  page: { page: number; pageSize: number; exclude?: string | undefined },
-) {
+  page: { cursor?: string | undefined; limit: number; exclude?: string | undefined },
+): Promise<{ items: Awaited<ReturnType<typeof listingsByIds>>; total: number | null; nextCursor: string | null }> {
   let query = await filtered(f);
-  if (!query) return { items: [], total: 0, page: page.page, pageSize: page.pageSize };
+  if (!query) return { items: [], total: page.cursor ? null : 0, nextCursor: null };
   if (page.exclude) {
     const exclude = page.exclude;
     query = query.where((p) => p.id.neq(exclude));
   }
+  const total = page.cursor ? null : (await query.aggregate((a) => ({ total: a.count() }))).total;
 
-  const { total } = await query.aggregate((a) => ({ total: a.count() }));
+  const sort: SortKey = f.sort && f.sort in SORT_CURSORS ? f.sort : "relevance";
   const last = { nulls: "last" } as const;
-  const ordered =
-    f.sort === "newest"
-      ? query.orderBy([(p) => p.publishedAt.desc(last), (p) => p.id.asc()])
-      : f.sort === "price-asc"
-        ? query.orderBy([(p) => p.price.asc(last), (p) => p.id.asc()])
-        : f.sort === "price-desc"
-          ? query.orderBy([(p) => p.price.desc(last), (p) => p.id.asc()])
-          : f.sort === "area-desc"
-            ? query.orderBy([(p) => p.superBuiltUpArea.desc(last), (p) => p.plotArea.desc(last), (p) => p.id.asc()])
-            : query.orderBy([
-              // Running promotions first; a boolean column cannot be ordered on directly.
-              (p, { fns }) =>
-                fns.raw`(CASE WHEN ${p.isFeatured} AND (${p.featuredUntil} IS NULL OR ${p.featuredUntil} > now()) THEN 1 ELSE 0 END)`
-                  .returns("pg/int4@1")
-                  .desc(),
-              (p) => p.viewCount.desc(),
-              (p) => p.publishedAt.desc(last),
-              (p) => p.id.asc(),
-            ]);
 
-  const ids = await ordered
-    .select("id")
-    .limit(page.pageSize)
-    .offset((page.page - 1) * page.pageSize)
-    .all();
-  return { items: await listingsByIds(ids.map((r) => r.id)), total, page: page.page, pageSize: page.pageSize };
+  let rows: { id: string; isFeatured: boolean; featuredUntil: Date | null; viewCount: number; publishedAt: Date | null; price: string | null; superBuiltUpArea: string | null; plotArea: string | null }[];
+  const take = page.limit + 1;
+  const fields = ["id", "isFeatured", "featuredUntil", "viewCount", "publishedAt", "price", "superBuiltUpArea", "plotArea"] as const;
+
+  if (sort === "newest") {
+    const c = decodeCursor(page.cursor, SORT_CURSORS.newest);
+    rows = await (c ? query.where((p) => seek([[p.publishedAt, "desc", c.publishedAt, true], [p.id, "asc", c.id]])) : query)
+      .orderBy([(p) => p.publishedAt.desc(last), (p) => p.id.asc()])
+      .select(...fields)
+      .limit(take)
+      .all();
+  } else if (sort === "price-asc" || sort === "price-desc") {
+    const dir = sort === "price-asc" ? "asc" : "desc";
+    const c = decodeCursor(page.cursor, SORT_CURSORS[sort]);
+    rows = await (c ? query.where((p) => seek([[p.price, dir, c.price, true], [p.id, "asc", c.id]])) : query)
+      .orderBy([(p) => (dir === "asc" ? p.price.asc(last) : p.price.desc(last)), (p) => p.id.asc()])
+      .select(...fields)
+      .limit(take)
+      .all();
+  } else if (sort === "area-desc") {
+    const c = decodeCursor(page.cursor, SORT_CURSORS["area-desc"]);
+    rows = await (c
+      ? query.where((p) =>
+          seek([
+            [p.superBuiltUpArea, "desc", c.superBuiltUpArea, true],
+            [p.plotArea, "desc", c.plotArea, true],
+            [p.id, "asc", c.id],
+          ]),
+        )
+      : query
+    )
+      .orderBy([(p) => p.superBuiltUpArea.desc(last), (p) => p.plotArea.desc(last), (p) => p.id.asc()])
+      .select(...fields)
+      .limit(take)
+      .all();
+  } else {
+    // Running promotions first, then the most viewed. A promotion that ends, or
+    // views added while someone pages, can move a listing across the cursor; the
+    // website drops a listing it has already shown.
+    const c = decodeCursor(page.cursor, SORT_CURSORS.relevance);
+    rows = await (c
+      ? query.where((p) => {
+          const rest = seek([[p.viewCount, "desc", c.views], [p.publishedAt, "desc", c.publishedAt, true], [p.id, "asc", c.id]]);
+          return c.featured ? or(not(featuredNow(p)), and(featuredNow(p), rest)) : and(not(featuredNow(p)), rest);
+        })
+      : query
+    )
+      .orderBy([
+        // A boolean column cannot be ordered on directly.
+        (p, { fns }) =>
+          fns.raw`(CASE WHEN ${p.isFeatured} AND (${p.featuredUntil} IS NULL OR ${p.featuredUntil} > now()) THEN 1 ELSE 0 END)`
+            .returns("pg/int4@1")
+            .desc(),
+        (p) => p.viewCount.desc(),
+        (p) => p.publishedAt.desc(last),
+        (p) => p.id.asc(),
+      ])
+      .select(...fields)
+      .limit(take)
+      .all();
+  }
+
+  const now = Date.now();
+  const { rows: kept, nextCursor } = cut(rows, page.limit, (r): Record<string, CursorValue> => {
+    switch (sort) {
+      case "newest":
+        return { publishedAt: r.publishedAt, id: r.id };
+      case "price-asc":
+      case "price-desc":
+        return { price: r.price, id: r.id };
+      case "area-desc":
+        return { superBuiltUpArea: r.superBuiltUpArea, plotArea: r.plotArea, id: r.id };
+      default:
+        return {
+          featured: r.isFeatured && (!r.featuredUntil || r.featuredUntil.getTime() > now) ? 1 : 0,
+          views: r.viewCount,
+          publishedAt: r.publishedAt,
+          id: r.id,
+        };
+    }
+  });
+  return { items: await listingsByIds(kept.map((r) => r.id)), total, nextCursor };
 }
 
-/** Other live listings like this one: same type first, then same city, then same deal. */
 export async function similarListings(id: string, limit: number) {
   const source = await db.orm.public.Property.where({ id }).first();
   if (!source) throw notFound("Property");

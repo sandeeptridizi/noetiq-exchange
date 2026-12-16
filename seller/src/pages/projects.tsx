@@ -22,6 +22,8 @@ import {
   InventoryBadge,
   LeadStatusBadge,
   ListingStatusBadge,
+  ListNotice,
+  LoadMore,
   PageHeader,
   PropertyImage,
   StatCard,
@@ -38,7 +40,8 @@ import {
 import { compressImage } from "@/lib/image"
 import { ApiError, seller, useSeller } from "@/lib/store"
 import { toastError } from "@/lib/toast-error"
-import type { Category, InventoryStatus, InventoryUnit, Project, ProjectStage } from "@/lib/types"
+import type { Category, InventoryStatus, InventoryUnit, Lead, Listing, Project, ProjectCard, ProjectStage } from "@/lib/types"
+import { useCursorList, useRecord } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 const STATUSES: InventoryStatus[] = ["available", "blocked", "booked", "sold", "leased"]
@@ -50,13 +53,14 @@ const BAR: Record<InventoryStatus, string> = {
   leased: "bg-navy",
 }
 
-function InventoryBar({ units }: { units: InventoryUnit[] }) {
-  const total = units.length || 1
+/** Units per status, as the server counted them. */
+function InventoryBar({ counts }: { counts: Record<InventoryStatus, number> }) {
+  const total = STATUSES.reduce((a, st) => a + (counts[st] ?? 0), 0) || 1
   return (
     <div>
       <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
         {STATUSES.map((st) => {
-          const n = units.filter((u) => u.status === st).length
+          const n = counts[st] ?? 0
           return n ? <div key={st} className={BAR[st]} style={{ width: `${(n / total) * 100}%` }} title={`${INVENTORY_LABELS[st]}: ${n}`} /> : null
         })}
       </div>
@@ -64,7 +68,7 @@ function InventoryBar({ units }: { units: InventoryUnit[] }) {
         {STATUSES.map((st) => (
           <span key={st} className="flex items-center gap-1">
             <span className={cn("size-2 rounded-full", BAR[st])} />
-            {INVENTORY_LABELS[st]} <b className="text-foreground">{units.filter((u) => u.status === st).length}</b>
+            {INVENTORY_LABELS[st]} <b className="text-foreground">{counts[st] ?? 0}</b>
           </span>
         ))}
       </div>
@@ -73,8 +77,8 @@ function InventoryBar({ units }: { units: InventoryUnit[] }) {
 }
 
 export function ProjectsPage() {
-  const s = useSeller()
   const [adding, setAdding] = useState(false)
+  const projects = useCursorList<ProjectCard>("/seller/projects", {}, { topic: "projects", limit: 12, prepend: () => true })
 
   return (
     <>
@@ -88,7 +92,9 @@ export function ProjectsPage() {
         }
       />
 
-      {s.projects.length === 0 ? (
+      {projects.items.length === 0 && (projects.loading || projects.error) ? (
+        <ListNotice list={projects} />
+      ) : projects.items.length === 0 ? (
         <EmptyState
           icon={TbStack2}
           title="No projects yet"
@@ -100,11 +106,10 @@ export function ProjectsPage() {
           }
         />
       ) : (
+        <>
         <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
-          {s.projects.map((p) => {
-            const listings = s.listings.filter((l) => l.projectId === p.id).length
-            const leads = s.leads.filter((l) => l.projectId === p.id || s.listings.some((x) => x.id === l.listingId && x.projectId === p.id)).length
-            const avail = p.units.filter((u) => u.status === "available").length
+          {projects.items.map((p) => {
+            const avail = p.unitCounts.available ?? 0
             return (
               <Link key={p.id} to={`/projects/${p.id}`} className="group">
                 <Card className="overflow-hidden transition group-hover:shadow-lg">
@@ -122,9 +127,9 @@ export function ProjectsPage() {
                   <div className="space-y-4 p-5">
                     <div className="grid grid-cols-3 gap-2 text-center">
                       {[
-                        ["Units", p.units.length],
+                        ["Units", p.unitTotal],
                         ["Available", avail],
-                        ["Leads", leads],
+                        ["Leads", p.leadCount],
                       ].map(([k, v]) => (
                         <div key={k} className="rounded-lg bg-muted/60 py-2">
                           <p className="font-heading text-lg font-bold">{v}</p>
@@ -132,12 +137,12 @@ export function ProjectsPage() {
                         </div>
                       ))}
                     </div>
-                    <InventoryBar units={p.units} />
+                    <InventoryBar counts={p.unitCounts} />
                     <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <TbRosetteDiscountCheck className="size-3.5 text-success" /> RERA {p.reraId}
                       </span>
-                      <span>{listings} linked listings</span>
+                      <span>{p.listingCount} linked listings</span>
                     </div>
                   </div>
                 </Card>
@@ -145,6 +150,8 @@ export function ProjectsPage() {
             )
           })}
         </div>
+        <LoadMore list={projects} />
+        </>
       )}
 
       <ProjectDialog open={adding} onClose={() => setAdding(false)} />
@@ -306,8 +313,9 @@ function ProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }
 
 export function ProjectDetailPage() {
   const { id } = useParams()
-  const s = useSeller()
-  const project = s.projects.find((p) => p.id === id)
+  // The full inventory is read for this one project only.
+  const record = useRecord<Project>(id ? `/seller/projects/${id}` : null, "projects")
+  const project = record.data
   const [tower, setTower] = useState<string>("all")
   const [filter, setFilter] = useState<InventoryStatus | null>(null)
   const [unit, setUnit] = useState<InventoryUnit | null>(null)
@@ -316,6 +324,7 @@ export function ProjectDetailPage() {
   const units = useMemo(() => (project ? project.units.filter((u) => tower === "all" || u.tower === tower) : []), [project, tower])
 
   if (!project) {
+    if (record.loading) return <ListNotice list={{ loading: true, error: null }} />
     return (
       <EmptyState
         icon={TbStack2}
@@ -332,8 +341,6 @@ export function ProjectDetailPage() {
 
   const available = project.units.filter((u) => u.status === "available")
   const closed = project.units.filter((u) => u.status === "sold" || u.status === "leased" || u.status === "booked").length
-  const listings = s.listings.filter((l) => l.projectId === project.id)
-  const leads = s.leads.filter((l) => l.projectId === project.id || listings.some((x) => x.id === l.listingId))
   const towers = tower === "all" ? Array.from(new Set([...project.towers, ...project.units.map((u) => u.tower)])) : [tower]
 
   return (
@@ -365,7 +372,7 @@ export function ProjectDetailPage() {
         <StatCard label="Total units" value={project.units.length} icon={TbBuildings} hint={`${project.towers.length} towers · ${project.landAcres} acres`} />
         <StatCard label="Available" value={available.length} icon={TbStack2} tone="success" hint={formatArea(available.reduce((a, u) => a + u.areaSqft, 0))} />
         <StatCard label="Booked / sold / leased" value={`${Math.round((closed / Math.max(1, project.units.length)) * 100)}%`} icon={TbRosetteDiscountCheck} tone="info" hint={`${closed} units`} />
-        <StatCard label="Unsold inventory value" value={formatINR(available.reduce((a, u) => a + u.price, 0))} icon={TbUsers} tone="brand" hint={`${leads.length} leads on this project`} />
+        <StatCard label="Unsold inventory value" value={formatINR(available.reduce((a, u) => a + u.price, 0))} icon={TbUsers} tone="brand" hint={`${project.leadCount} leads on this project`} />
       </div>
 
       <Card className="mt-6">
@@ -449,56 +456,68 @@ export function ProjectDetailPage() {
         )}
       </Card>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Linked listings"
-            action={
-              <Link to="/listings/new" className="text-sm font-semibold text-primary hover:underline dark:text-foreground">
-                Post a unit
-              </Link>
-            }
-          />
-          <ul className="divide-y">
-            {listings.map((l) => (
-              <li key={l.id}>
-                <Link to={`/listings/${l.id}/edit`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/50">
-                  <PropertyImage src={l.images[0]} alt="" className="size-12 shrink-0 rounded-lg" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{l.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {formatArea(l.areaSqft)} · {l.stats.enquiries} enquiries
-                    </span>
-                  </span>
-                  <ListingStatusBadge status={l.status} />
-                </Link>
-              </li>
-            ))}
-            {!listings.length && <li className="px-5 py-6 text-center text-sm text-muted-foreground">No listings linked to this project yet.</li>}
-          </ul>
-        </Card>
-        <Card>
-          <CardHeader title="Project leads" description={`${leads.length} buyers interested`} />
-          <ul className="divide-y">
-            {leads.slice(0, 6).map((l) => (
-              <li key={l.id}>
-                <Link to={`/leads?lead=${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-muted/50">
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{l.name}</span>
-                    <span className="text-xs text-muted-foreground">{l.company ?? l.code}</span>
-                  </span>
-                  <LeadStatusBadge status={l.status} />
-                </Link>
-              </li>
-            ))}
-            {!leads.length && <li className="px-5 py-6 text-center text-sm text-muted-foreground">No leads yet.</li>}
-          </ul>
-        </Card>
-      </div>
+      <ProjectLinks project={project} />
 
       <UnitDialog project={project} unit={unit} onClose={() => setUnit(null)} />
       <AddUnitsDialog project={project} open={adding} onClose={() => setAdding(false)} />
     </>
+  )
+}
+
+/** Listings linked to the project and its leads, paged from the server. */
+function ProjectLinks({ project }: { project: Project }) {
+  const listings = useCursorList<Listing>("/seller/listings", { projectId: project.id }, { topic: "listings", limit: 10, keep: (l) => l.projectId === project.id })
+  const leads = useCursorList<Lead>("/seller/leads", { projectId: project.id }, { topic: "leads", limit: 6 })
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader
+          title="Linked listings"
+          description={`${project.listingCount} listings`}
+          action={
+            <Link to="/listings/new" className="text-sm font-semibold text-primary hover:underline dark:text-foreground">
+              Post a unit
+            </Link>
+          }
+        />
+        <ul className="divide-y">
+          {listings.items.map((l) => (
+            <li key={l.id}>
+              <Link to={`/listings/${l.id}/edit`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/50">
+                <PropertyImage src={l.images[0]} alt="" className="size-12 shrink-0 rounded-lg" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{l.title}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {formatArea(l.areaSqft)} · {l.stats.enquiries} enquiries
+                  </span>
+                </span>
+                <ListingStatusBadge status={l.status} />
+              </Link>
+            </li>
+          ))}
+          {!listings.items.length && !listings.loading && <li className="px-5 py-6 text-center text-sm text-muted-foreground">No listings linked to this project yet.</li>}
+        </ul>
+        <LoadMore list={listings} className="border-t" />
+      </Card>
+      <Card>
+        <CardHeader title="Project leads" description={`${project.leadCount} buyers interested`} />
+        <ul className="divide-y">
+          {leads.items.map((l) => (
+            <li key={l.id}>
+              <Link to={`/leads?lead=${l.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-muted/50">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">{l.name}</span>
+                  <span className="text-xs text-muted-foreground">{l.company ?? l.code}</span>
+                </span>
+                <LeadStatusBadge status={l.status} />
+              </Link>
+            </li>
+          ))}
+          {!leads.items.length && !leads.loading && <li className="px-5 py-6 text-center text-sm text-muted-foreground">No leads yet.</li>}
+        </ul>
+        <LoadMore list={leads} className="border-t" />
+      </Card>
+    </div>
   )
 }
 

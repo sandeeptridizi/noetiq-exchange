@@ -12,11 +12,12 @@ import {
 } from "react-icons/tb"
 import type { IconType } from "react-icons"
 
-import { btn, Card, EmptyState, PageHeader, Tabs } from "@/components/shared"
+import { btn, Card, EmptyState, ListNotice, LoadMore, PageHeader, Tabs } from "@/components/shared"
 import { formatDateTime, timeAgo } from "@/lib/format"
 import { seller, useSeller } from "@/lib/store"
 import { toastError } from "@/lib/toast-error"
-import type { NotificationKind } from "@/lib/types"
+import type { AppNotification, NotificationKind } from "@/lib/types"
+import { useCursorList } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<NotificationKind, { icon: IconType; className: string; label: string }> = {
@@ -31,8 +32,14 @@ export function NotificationsPage() {
   const s = useSeller()
   const navigate = useNavigate()
   const [tab, setTab] = useState<"all" | "unread" | NotificationKind>("all")
-  const unread = s.notifications.filter((n) => !n.read).length
-  const list = s.notifications.filter((n) => (tab === "all" ? true : tab === "unread" ? !n.read : n.kind === tab))
+  const { unread, total } = s.overview.notifications
+  // Filtered on the server; a notification read here stays on the Unread tab until the next visit.
+  const notifications = useCursorList<AppNotification>(
+    "/seller/notifications",
+    { unread: tab === "unread", kind: tab !== "all" && tab !== "unread" ? tab : undefined },
+    { topic: "notifications" }
+  )
+  const list = notifications.items
 
   return (
     <>
@@ -54,13 +61,15 @@ export function NotificationsPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { value: "all", label: "All", count: s.notifications.length },
+          { value: "all", label: "All", count: total },
           { value: "unread", label: "Unread", count: unread },
           ...(Object.keys(KIND) as NotificationKind[]).map((k) => ({ value: k, label: KIND[k].label })),
         ]}
         className="mb-5"
       />
-      {list.length === 0 ? (
+      {list.length === 0 && (notifications.loading || notifications.error) ? (
+        <ListNotice list={notifications} />
+      ) : list.length === 0 ? (
         <EmptyState icon={TbBell} title="Nothing here" body="New notifications will appear as buyers engage with your listings." />
       ) : (
         <Card>
@@ -96,6 +105,7 @@ export function NotificationsPage() {
               )
             })}
           </ul>
+          <LoadMore list={notifications} className="border-t" />
         </Card>
       )}
     </>

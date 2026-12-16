@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import {
   TbBuildings,
   TbChevronLeft,
@@ -12,6 +12,7 @@ import type { IconType } from "react-icons"
 
 import { initials } from "@/lib/format"
 import { assetUrl } from "@/lib/http"
+import type { CursorTable } from "@/lib/lists"
 import { cn } from "@/lib/utils"
 
 /* ---------- Buttons (class helpers so <a>, <Link> and <button> share one look) ---------- */
@@ -371,30 +372,28 @@ export function BulkBar({ count, onClear, children }: { count: number; onClear: 
   )
 }
 
-export function usePaged<T>(rows: T[], pageSize = 10) {
-  const [requested, setPage] = useState(1)
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
-  // Clamp instead of resetting in an effect, so filtering never shows an empty page.
-  const page = Math.min(requested, pages)
-  const slice = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page, pageSize])
-  return { slice, page, pages, setPage, total: rows.length, from: rows.length ? (page - 1) * pageSize + 1 : 0, to: Math.min(rows.length, page * pageSize) }
-}
-
-export function Pagination({ paged }: { paged: ReturnType<typeof usePaged> }) {
-  const { page, pages, setPage, total, from, to } = paged
+/** Previous/next for a server-paginated table (useCursorTable): "Showing 13–24 of 340". */
+export function CursorPagination({ table }: { table: Pick<CursorTable, "page" | "limit" | "total" | "from" | "to" | "hasPrev" | "hasNext" | "prev" | "next" | "busy" | "error" | "reload"> }) {
+  const { page, limit, total, from, to, hasPrev, hasNext, prev, next, busy, error, reload } = table
+  const pages = Math.max(page, Math.ceil(total / limit))
   return (
     <div className="flex items-center justify-between gap-3 border-t px-4 py-3 text-sm text-muted-foreground">
-      <span className="tabular-nums">
-        {total ? `Showing ${from}–${to} of ${total}` : "No results"}
-      </span>
+      {error ? (
+        <span className="text-destructive">
+          {error}{" "}
+          <button type="button" className="font-semibold underline" onClick={reload}>
+            Retry
+          </button>
+        </span>
+      ) : (
+        <span className="tabular-nums">{total ? `Showing ${from}–${to} of ${total.toLocaleString("en-IN")}` : busy ? "Loading…" : "No results"}</span>
+      )}
       <div className="flex items-center gap-1">
-        <button type="button" className={cn(btn.icon, "size-8")} disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">
+        <button type="button" className={cn(btn.icon, "size-8")} disabled={!hasPrev || busy} onClick={prev} aria-label="Previous page">
           <TbChevronLeft />
         </button>
-        <span className="px-2 font-medium text-foreground tabular-nums">
-          {page} / {pages}
-        </span>
-        <button type="button" className={cn(btn.icon, "size-8")} disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">
+        <span className="px-2 font-medium text-foreground tabular-nums">{hasNext || hasPrev ? `${page} / ${pages}` : page}</span>
+        <button type="button" className={cn(btn.icon, "size-8")} disabled={!hasNext || busy} onClick={next} aria-label="Next page">
           <TbChevronRight />
         </button>
       </div>
@@ -429,6 +428,21 @@ export function Table({ head, children, className }: { head: ReactNode; children
         <tbody className="divide-y [&_td]:px-4 [&_td]:py-3">{children}</tbody>
       </table>
     </div>
+  )
+}
+
+/** Placeholder rows while a server-paginated table reads its first page. */
+export function TableLoading({ cols, rows = 4 }: { cols: number; rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => (
+        <tr key={i} aria-hidden>
+          <td colSpan={cols} className="py-3">
+            <div className="h-5 animate-pulse rounded bg-muted" />
+          </td>
+        </tr>
+      ))}
+    </>
   )
 }
 

@@ -84,9 +84,10 @@ export interface Property {
 
 export interface SearchResult {
   items: Property[]
-  total: number
-  page: number
-  pageSize: number
+  /** Counted for the first page only; null on later pages. */
+  total: number | null
+  /** Pass back as `cursor` for the next page; null when there is none. */
+  nextCursor: string | null
 }
 
 export interface CityMeta {
@@ -137,8 +138,10 @@ export interface BlogPost extends BlogPostSummary {
 export interface BlogList {
   items: BlogPostSummary[]
   total: number
-  page: number
-  pageSize: number
+  /** Older posts: pass back as `cursor`. Null on the last page. */
+  nextCursor: string | null
+  /** Newer posts: pass back as `before`. Null on the first page. */
+  prevCursor: string | null
   categories: { slug: string; name: string }[]
 }
 
@@ -233,6 +236,20 @@ export interface AppNotification {
   at: string
   read: boolean
   href?: string
+}
+
+/** One page of a cursor-paginated list; `nextCursor` is null on the last page. */
+export interface CursorPage<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
+/** Counters for the dashboard, counted on the server over every record. */
+export interface AccountSummary {
+  enquiries: { total: number; sent: number; responded: number; closed: number }
+  /** Upcoming: still open and on or after today. */
+  visits: { total: number; upcoming: number; past: number }
+  notifications: { unread: number }
 }
 
 export interface BuyerUser {

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { cut, decodeCursor, pageQuery } from "../../lib/cursor.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { iso } from "../../lib/format.js";
 import { notifyMany } from "../../lib/notify.js";
@@ -154,20 +155,49 @@ function audienceOf(target: Audience) {
 /** Broadcasts have no table of their own; each one is kept as an AuditLog row of this type. */
 const BROADCAST = "broadcast";
 
-notificationsRouter.get("/broadcasts", can, async (_req, res) => {
-  const [rows, names] = await Promise.all([
-    db.orm.public.AuditLog.where({ entityType: BROADCAST })
-      .orderBy((a) => a.createdAt.desc())
-      .limit(200)
-      .all(),
-    staffNames(),
-  ]);
-  res.json(
-    rows.map((r) => {
+const BROADCAST_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** One page of sent and scheduled broadcasts, newest first. `total` comes with the first page. */
+notificationsRouter.get("/broadcasts", can, async (req, res) => {
+  const { cursor, limit } = parse(pageQuery(10), req.query);
+  const query = db.orm.public.AuditLog.where({ entityType: BROADCAST });
+  const total = cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  const after = decodeCursor(cursor, BROADCAST_CURSOR);
+  const ordered = query.orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()]);
+  const [rows, names] = await Promise.all([(after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), staffNames()]);
+  const page = cut(rows, limit, (r) => ({ createdAt: r.createdAt, id: r.id }));
+  res.json({
+    items: page.rows.map((r) => {
       const b = r.changes as unknown as BroadcastFields;
       return { id: r.id, ...b, createdBy: (r.actorId && names.get(r.actorId)) || "Staff" };
     }),
-  );
+    nextCursor: page.nextCursor,
+    total,
+  });
+});
+
+/** Active accounts each audience reaches, for the composer's estimate. */
+notificationsRouter.get("/broadcasts/audience", can, async (_req, res) => {
+  const [sellers, buyers] = await Promise.all([
+    db.orm.public.Seller.where({ status: "active" })
+      .where((s) => s.deletedAt.isNull())
+      .groupBy("sellerType")
+      .aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Buyer.where({ status: "active" })
+      .where((b) => b.deletedAt.isNull())
+      .aggregate((a) => ({ n: a.count() })),
+  ]);
+  const ofType = { developer: 0, broker: 0, owner: 0 };
+  for (const r of sellers) ofType[r.sellerType] += r.n;
+  const allSellers = ofType.developer + ofType.broker + ofType.owner;
+  res.json({
+    all: allSellers + buyers.n,
+    sellers: allSellers,
+    buyers: buyers.n,
+    developers: ofType.developer,
+    brokers: ofType.broker,
+    owners: ofType.owner,
+  });
 });
 
 notificationsRouter.post("/broadcasts", can, async (req, res) => {
@@ -217,14 +247,16 @@ notificationsRouter.post("/broadcasts", can, async (req, res) => {
 const inbox = (type: "super_admin" | "admin", id: string) =>
   db.orm.public.Notification.where({ recipientType: type, recipientId: id, channel: "in_app" });
 
+/** The bell, newest first, a page at a time. */
 notificationsRouter.get("/notifications", async (req, res) => {
   const me = adminOf(req);
-  const rows = await inbox(me.type, me.id)
-    .orderBy((n) => n.createdAt.desc())
-    .limit(50)
-    .all();
-  res.json(
-    rows.map((n) => ({
+  const { cursor, limit } = parse(pageQuery(20, 50), req.query);
+  const after = decodeCursor(cursor, { createdAt: "date", id: "string" });
+  const ordered = inbox(me.type, me.id).orderBy([(n) => n.createdAt.desc(), (n) => n.id.desc()]);
+  const page = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (n) => ({ createdAt: n.createdAt, id: n.id }));
+  res.json({
+    nextCursor: page.nextCursor,
+    items: page.rows.map((n) => ({
       id: n.id,
       title: n.title,
       body: n.body ?? "",
@@ -232,7 +264,7 @@ notificationsRouter.get("/notifications", async (req, res) => {
       read: n.readAt != null,
       href: (n.data as { href?: string } | null)?.href,
     })),
-  );
+  });
 });
 
 /** Without ids, marks everything read. */

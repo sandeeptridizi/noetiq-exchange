@@ -1,6 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
+import { cut, decodeCursor, encodeCursor } from "../../lib/cursor.js";
 import { notFound } from "../../lib/errors.js";
 import { iso } from "../../lib/format.js";
 import { notifyStaff } from "../../lib/notify.js";
@@ -35,12 +36,18 @@ const toSummary = (p: PostRow) => ({
 
 const listSchema = z.object({
   category: z.string().max(80).optional(),
-  page: z.coerce.number().int().min(1).max(500).default(1),
-  pageSize: z.coerce.number().int().min(1).max(24).default(9),
+  /** Older posts than this cursor (the next page). */
+  cursor: z.string().max(1024).optional(),
+  /** Newer posts than this cursor (the page before). */
+  before: z.string().max(1024).optional(),
+  limit: z.coerce.number().int().min(1).max(24).default(9),
 });
 
+const POST_CURSOR = { publishedAt: "date", id: "string" } as const;
+const postKey = (p: PostRow) => ({ publishedAt: p.publishedAt!, id: p.id });
+
 publicContentRouter.get("/posts", async (req, res) => {
-  const { category, page, pageSize } = parse(listSchema, req.query);
+  const { category, cursor, before, limit } = parse(listSchema, req.query);
   const [categories, counts] = await Promise.all([
     db.orm.public.BlogCategory.where({ isActive: true })
       .orderBy([(c) => c.sortOrder.asc(), (c) => c.name.asc()])
@@ -53,21 +60,38 @@ publicContentRouter.get("/posts", async (req, res) => {
     .filter((x) => !category || x.categoryId === chosen?.id)
     .reduce((sum, x) => sum + x.posts, 0);
 
-  // An unknown category matches nothing, rather than everything.
-  const rows =
-    category && !chosen
-      ? []
-      : await (chosen ? postQuery().where({ categoryId: chosen.id }) : postQuery())
-          .orderBy([(p) => p.publishedAt.desc(), (p) => p.id.desc()])
-          .limit(pageSize)
-          .offset((page - 1) * pageSize)
-          .all();
+  // Published posts always have publishedAt, so the ORM's keyset applies.
+  // Newest first; `before` reads backwards (oldest first) and flips the page.
+  const older = decodeCursor(cursor, POST_CURSOR);
+  const newer = older ? null : decodeCursor(before, POST_CURSOR);
+  let items: PostRow[] = [];
+  let nextCursor: string | null = null;
+  let prevCursor: string | null = null;
+  if (!category || chosen) {
+    const scoped = chosen ? postQuery().where({ categoryId: chosen.id }) : postQuery();
+    if (newer) {
+      const rows = await scoped
+        .orderBy([(p) => p.publishedAt.asc(), (p) => p.id.asc()])
+        .cursor(newer)
+        .limit(limit + 1)
+        .all();
+      items = rows.slice(0, limit).reverse();
+      if (rows.length > limit) prevCursor = encodeCursor(postKey(items[0]!));
+      if (items.length) nextCursor = encodeCursor(postKey(items[items.length - 1]!));
+    } else {
+      const ordered = scoped.orderBy([(p) => p.publishedAt.desc(), (p) => p.id.desc()]);
+      const page = cut(await (older ? ordered.cursor(older) : ordered).limit(limit + 1).all(), limit, postKey);
+      items = page.rows;
+      nextCursor = page.nextCursor;
+      if (older && items.length) prevCursor = encodeCursor(postKey(items[0]!));
+    }
+  }
 
   res.json({
-    items: rows.map(toSummary),
+    items: items.map(toSummary),
     total,
-    page,
-    pageSize,
+    nextCursor,
+    prevCursor,
     categories: used.map((c) => ({ slug: c.slug, name: c.name })),
   });
 });

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { cut, decodeCursor, pageQuery } from "../../lib/cursor.js";
 import { conflict } from "../../lib/errors.js";
 import { iso, num } from "../../lib/format.js";
 import { idParam, parse } from "../../lib/validate.js";
@@ -63,14 +64,23 @@ billingRouter.patch("/subscription", async (req, res) => {
   res.json(subscription);
 });
 
+const INVOICE_CURSOR = { issuedAt: "date", id: "string" } as const;
+
+/** One page of invoices, newest first: `{ items, nextCursor }`. */
 billingRouter.get("/invoices", async (req, res) => {
-  const rows = await db.orm.public.Invoice.where({ sellerId: sellerOf(req).sellerId })
-    .orderBy((i) => i.issuedAt.desc())
+  const { cursor, limit } = parse(pageQuery(20, 100), req.query);
+  const after = decodeCursor(cursor, INVOICE_CURSOR);
+  const ordered = db.orm.public.Invoice.where({ sellerId: sellerOf(req).sellerId })
+    .orderBy([(i) => i.issuedAt.desc(), (i) => i.id.desc()])
     .include("items")
-    .include("order", (o) => o.include("payments"))
-    .all();
-  res.json(
-    rows.map((i) => {
+    .include("order", (o) => o.include("payments"));
+  const { rows, nextCursor } = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (i) => ({
+    issuedAt: i.issuedAt,
+    id: i.id,
+  }));
+  res.json({
+    nextCursor,
+    items: rows.map((i) => {
       const payment = i.order?.payments.find((p) => p.status === "captured");
       return {
         id: i.id,
@@ -88,7 +98,7 @@ billingRouter.get("/invoices", async (req, res) => {
         paymentRef: payment?.razorpayPaymentId ?? payment?.manualReference ?? "",
       };
     }),
-  );
+  });
 });
 
 const purchase = z.discriminatedUnion("kind", [

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import type { IconType } from "react-icons"
 import {
   TbAlertTriangle,
@@ -31,12 +31,13 @@ import { Navigate, useSearchParams } from "react-router"
 import { ActionMenu } from "@/components/action-menu"
 import { ContentBadge, MessageBadge } from "@/components/badges"
 import { Modal } from "@/components/modal"
-import { btn, Card, CardHeader, EmptyState, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, Table, TableEmpty, Tabs, Toolbar } from "@/components/shared"
+import { btn, Card, CardHeader, CursorPagination, EmptyState, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, Table, TableEmpty, TableLoading, Tabs, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { formatDate, formatDateTime, formatNumber, formatPhone, MESSAGE_STATUS_LABELS, MESSAGE_TYPE_LABELS, slugify, timeAgo } from "@/lib/format"
 import { SITE_URL } from "@/lib/http"
+import { useApi, useCursorTable, useDebounced, useRecord, withQuery, type CursorPage } from "@/lib/lists"
 import { admin, currentAdmin, uid, useAdmin } from "@/lib/store"
-import type { BlogPost, CmsPage, ContactMessageStatus, ContentStatus } from "@/lib/types"
+import type { BlogPost, CmsPage, ContactMessage, ContactMessageStatus, ContentStatus, MessageSummary, PostSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 type Tab = "blog" | "inbox"
@@ -81,10 +82,8 @@ export function ContentPage() {
   const tab: Tab = wanted === "inbox" ? wanted : "blog"
   const setTab = (next: Tab) => setParams(next === "blog" ? {} : { tab: next }, { replace: true })
   const [post, setPost] = useState<BlogPost | null>(null)
-
-  useEffect(() => {
-    void admin.refreshMessages()
-  }, [])
+  const posts = useApi<PostSummary>("/admin/posts/summary", ["posts"]).data
+  const messages = useApi<MessageSummary>("/admin/messages/summary", ["messages"]).data
 
   // Pages moved to their own screen; old links still land there.
   if (wanted === "pages") return <Navigate to="/pages" replace />
@@ -125,8 +124,8 @@ export function ContentPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { value: "blog", label: "Blog", count: s.posts.length },
-          { value: "inbox", label: "Contact inbox", count: s.messages.filter((m) => m.status === "new").length },
+          { value: "blog", label: "Blog", count: posts?.total },
+          { value: "inbox", label: "Contact inbox", count: messages?.byStatus.new },
         ]}
       />
       {tab === "blog" && <Blog onEdit={setPost} />}
@@ -141,11 +140,7 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
   const [q, setQ] = useState("")
   const [status, setStatus] = useState<"all" | ContentStatus>("all")
   const [cat, setCat] = useState("all")
-  const rows = s.posts
-    .filter((p) => status === "all" || p.status === status)
-    .filter((p) => cat === "all" || p.category === cat)
-    .filter((p) => !q || p.title.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const table = useCursorTable<BlogPost>("posts", "/admin/posts", { status, category: cat, q })
   return (
     <Card>
       <Toolbar>
@@ -176,7 +171,7 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
           </>
         }
       >
-        {rows.map((p) => (
+        {table.rows.map((p) => (
           <tr key={p.id} className="cursor-pointer hover:bg-muted/40" onClick={() => onEdit(p)}>
             <td className="min-w-72">
               <div className="flex items-center gap-3">
@@ -218,8 +213,10 @@ function Blog({ onEdit }: { onEdit: (p: BlogPost) => void }) {
             </td>
           </tr>
         ))}
-        {rows.length === 0 && <TableEmpty cols={7} />}
+        {table.loading && <TableLoading cols={7} />}
+        {!table.loading && table.rows.length === 0 && <TableEmpty cols={7} />}
       </Table>
+      <CursorPagination table={table} />
     </Card>
   )
 }
@@ -377,16 +374,20 @@ function PageGroup({
 }
 
 function Inbox() {
-  const s = useAdmin()
   const [status, setStatus] = useState<"all" | ContactMessageStatus>("all")
-  const rows = s.messages.filter((m) => status === "all" || m.status === status).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const [openId, setOpenId] = useState(rows[0]?.id)
-  const m = s.messages.find((x) => x.id === openId)
+  const [q, setQ] = useState("")
+  const table = useCursorTable<ContactMessage>("messages", "/admin/messages", { status, q }, { limit: 20 })
+  const rows = table.rows
+  const [picked, setPicked] = useState<string>()
+  // The first message is open until another is picked; a picked one stays open when it leaves the page.
+  const openId = picked ?? rows[0]?.id
+  const m = useRecord("messages", "/admin/messages", openId, rows)
 
   return (
     <div className="grid gap-4 lg:grid-cols-[24rem_1fr]">
       <Card className="overflow-hidden">
         <Toolbar>
+          <SearchInput value={q} onChange={setQ} placeholder="Search name, email, subject" className="sm:w-full" />
           <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "All messages" }, ...Object.entries(MESSAGE_STATUS_LABELS).map(([v, l]) => ({ value: v as ContactMessageStatus, label: l }))]} className="w-full" />
         </Toolbar>
         <ul className="max-h-[36rem] divide-y overflow-y-auto">
@@ -395,7 +396,7 @@ function Inbox() {
               <button
                 type="button"
                 onClick={() => {
-                  setOpenId(x.id)
+                  setPicked(x.id)
                   if (x.status === "new") admin.setMessageStatus(x.id, "in_progress")
                 }}
                 className={cn("w-full px-4 py-3 text-left hover:bg-muted/50", x.id === openId && "bg-primary/6")}
@@ -412,8 +413,10 @@ function Inbox() {
               </button>
             </li>
           ))}
-          {rows.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No messages.</li>}
+          {table.loading && <li className="px-4 py-10 text-center text-sm text-muted-foreground">Loading…</li>}
+          {!table.loading && rows.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">No messages.</li>}
         </ul>
+        <CursorPagination table={table} />
       </Card>
 
       {m ? (
@@ -487,8 +490,11 @@ function PostModal({ value, onClose }: { value: BlogPost; onClose: () => void })
   const s = useAdmin()
   const [f, setF] = useState(value)
   const [tag, setTag] = useState("")
-  const isNew = !s.posts.some((p) => p.id === value.id)
-  const slugTaken = s.posts.some((p) => p.slug === f.slug && p.id !== f.id)
+  const isNew = value.id.startsWith("post-")
+  // Articles whose slug contains this one; the server checks again on save.
+  const slug = useDebounced(f.slug, 300)
+  const similar = useApi<CursorPage<BlogPost>>(slug ? withQuery("/admin/posts", { q: slug, limit: 50 }) : null).data
+  const slugTaken = slug === f.slug && !!similar?.items.some((p) => p.slug === f.slug && p.id !== f.id)
   const valid = f.title.trim() && f.slug && !slugTaken && f.body.trim()
 
   const save = (status: ContentStatus) => {

@@ -27,6 +27,42 @@ async function setMember(key: string, id: string, member: boolean) {
   await putSetting(key, member ? [...ids, id] : ids.filter((x) => x !== id));
 }
 
+/* ---------------- Listing counts ---------------- */
+
+/**
+ * Listings (not deleted) per category, city and locality, by id, for the
+ * catalog pages. A listing counts under its category and its subcategory.
+ */
+catalogRouter.get("/catalog/listing-counts", async (_req, res) => {
+  const live = () => db.orm.public.Property.where((p) => p.deletedAt.isNull());
+  const [byCategory, bySubCategory, byCity, byLocality] = await Promise.all([
+    live()
+      .groupBy("categoryId")
+      .aggregate((a) => ({ n: a.count() })),
+    live()
+      .where((p) => p.subCategoryId.isNotNull())
+      .groupBy("subCategoryId")
+      .aggregate((a) => ({ n: a.count() })),
+    live()
+      .groupBy("cityId")
+      .aggregate((a) => ({ n: a.count() })),
+    live()
+      .where((p) => p.localityId.isNotNull())
+      .groupBy("localityId")
+      .aggregate((a) => ({ n: a.count() })),
+  ]);
+  const categories: Record<string, number> = {};
+  for (const r of byCategory) categories[r.categoryId] = r.n;
+  for (const r of bySubCategory) {
+    if (r.subCategoryId) categories[r.subCategoryId] = (categories[r.subCategoryId] ?? 0) + r.n;
+  }
+  const cities: Record<string, number> = {};
+  for (const r of byCity) cities[r.cityId] = r.n;
+  const localities: Record<string, number> = {};
+  for (const r of byLocality) if (r.localityId) localities[r.localityId] = r.n;
+  res.json({ categories, cities, localities });
+});
+
 /* ---------------- Categories ---------------- */
 
 const categoryQuery = () =>

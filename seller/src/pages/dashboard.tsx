@@ -39,8 +39,9 @@ import {
   timeAgo,
 } from "@/lib/format"
 import { activeListingCount, currentPlan, useSeller } from "@/lib/store"
-import type { LeadStatus } from "@/lib/types"
+import type { Lead, LeadStatus, Listing, SiteVisit } from "@/lib/types"
 import { useAnalytics } from "@/lib/use-analytics"
+import { useCursorList } from "@/lib/use-cursor-list"
 import { cn } from "@/lib/utils"
 
 const SERIES = [
@@ -50,33 +51,40 @@ const SERIES = [
 
 const FUNNEL: LeadStatus[] = ["new", "contacted", "qualified", "site_visit_scheduled", "negotiation", "converted"]
 
+/** What the listings `attention` filter returns: rejected, expired, drafts, and live ones expiring within a week. */
+const needsAttention = (l: Listing) =>
+  l.status === "rejected" || l.status === "expired" || l.status === "draft" || (l.status === "published" && !!l.expiresAt && daysUntil(l.expiresAt) <= 7)
+
 export function DashboardPage() {
   const s = useSeller()
   const user = s.user!
   const plan = currentPlan(s)
-  const live = s.listings.filter((l) => l.status === "published")
-  const hasData = s.listings.length > 0
+  const { overview } = s
+  const live = overview.listings.byStatus.published
+  const hasData = overview.listings.total > 0
   const daily = useAnalytics(30).series
   const series = daily.slice(-14)
   const views30 = daily.reduce((a, d) => a + d.views, 0)
-  const newLeads = s.leads.filter((l) => !isBefore(l.createdAt, -7 * 86_400_000)).length
-  const upcoming = s.visits
-    .filter((v) => ["requested", "confirmed", "rescheduled"].includes(v.status))
-    .sort((a, b) => a.date.localeCompare(b.date))
-  const followUps = s.leads
-    .filter((l) => l.followUp && !l.followUp.done)
-    .sort((a, b) => a.followUp!.at.localeCompare(b.followUp!.at))
+  const newLeads = overview.leads.newThisWeek
+  const leadTotal = overview.leads.total
+  const next = overview.visits.next
 
-  const attention = [
-    ...s.listings.filter((l) => l.status === "rejected").map((l) => ({ l, tone: "destructive", text: "Rejected: fix and resubmit", cta: "Fix now", to: `/listings/${l.id}/edit` })),
-    ...s.listings.filter((l) => l.status === "expired").map((l) => ({ l, tone: "brand", text: "Expired: renew to get leads again", cta: "Renew", to: "/listings?status=expired" })),
-    ...s.listings
-      .filter((l) => l.status === "published" && l.expiresAt && daysUntil(l.expiresAt) <= 7)
-      .map((l) => ({ l, tone: "warning", text: `Expires in ${daysUntil(l.expiresAt!)} days`, cta: "Renew", to: "/listings" })),
-    ...s.listings.filter((l) => l.status === "draft").map((l) => ({ l, tone: "muted", text: "Draft: finish and submit", cta: "Continue", to: `/listings/${l.id}/edit` })),
-  ]
+  // Short lists for the cards, each a first page from the server; the counts come from the overview.
+  const recentLeads = useCursorList<Lead>("/seller/leads", {}, { topic: "leads", limit: 5, prepend: () => true }).items.slice(0, 5)
+  const followUps = useCursorList<Lead>("/seller/leads", { sort: "followUp" }, { topic: "leads", limit: 3, keep: (l) => Boolean(l.followUp && !l.followUp.done) }).items
+  const upcoming = useCursorList<SiteVisit>("/seller/site-visits", { when: "upcoming" }, { topic: "visits", limit: 3, keep: (v) => ["requested", "confirmed", "rescheduled"].includes(v.status) }).items
+  const attentionList = useCursorList<Listing>("/seller/listings", { attention: true }, { topic: "listings", limit: 4, keep: needsAttention }).items
+  const top = useCursorList<Listing>("/seller/listings", { status: "published", sort: "enquiries" }, { topic: "listings", limit: 3, keep: (l) => l.status === "published" }).items
 
-  const top = [...live].sort((a, b) => b.stats.enquiries - a.stats.enquiries).slice(0, 3)
+  const attention = attentionList.map((l) =>
+    l.status === "rejected"
+      ? { l, tone: "destructive", text: "Rejected: fix and resubmit", cta: "Fix now", to: `/listings/${l.id}/edit` }
+      : l.status === "expired"
+        ? { l, tone: "brand", text: "Expired: renew to get leads again", cta: "Renew", to: "/listings?status=expired" }
+        : l.status === "published"
+          ? { l, tone: "warning", text: `Expires in ${daysUntil(l.expiresAt!)} days`, cta: "Renew", to: "/listings" }
+          : { l, tone: "muted", text: "Draft: finish and submit", cta: "Continue", to: `/listings/${l.id}/edit` }
+  )
   const hour = new Date().getHours()
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
   const docsDone = user.documents.filter((d) => d.status === "verified" || d.status === "pending").length
@@ -86,7 +94,7 @@ export function DashboardPage() {
       <PageHeader
         eyebrow={new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
         title={`${greeting}, ${user.name.split(" ")[0]}`}
-        description={hasData ? `Here's how your ${live.length} live listings are doing.` : "Let's get your first property in front of buyers."}
+        description={hasData ? `Here's how your ${live} live listings are doing.` : "Let's get your first property in front of buyers."}
         actions={
           <>
             <Link to="/leads" className={btn.outline}>
@@ -123,10 +131,10 @@ export function DashboardPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard label="Live listings" value={live.length} icon={TbBuildings} hint={`${activeListingCount(s)}/${plan.listings} plan slots used`} />
+            <StatCard label="Live listings" value={live} icon={TbBuildings} hint={`${activeListingCount(s)}/${plan.listings} plan slots used`} />
             <StatCard label="Views · 30 days" value={formatNumber(views30)} icon={TbEye} hint="All listings" tone="info" />
             <StatCard label="New leads · 7 days" value={newLeads} icon={TbUsers} hint="Received this week" tone="brand" />
-            <StatCard label="Upcoming site visits" value={upcoming.length} icon={TbCalendarCheck} hint={upcoming[0] ? `Next ${formatDate(upcoming[0].date, { day: "numeric", month: "short" })}, ${upcoming[0].slot}` : "None scheduled"} tone="success" />
+            <StatCard label="Upcoming site visits" value={overview.visits.upcoming} icon={TbCalendarCheck} hint={next ? `Next ${formatDate(next.date, { day: "numeric", month: "short" })}, ${next.slot}` : "None scheduled"} tone="success" />
           </div>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-3">
@@ -149,11 +157,11 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader title="Lead pipeline" description={`${s.leads.length} leads in total`} />
+              <CardHeader title="Lead pipeline" description={`${leadTotal} leads in total`} />
               <div className="space-y-3 p-5">
                 {FUNNEL.map((st) => {
-                  const n = s.leads.filter((l) => l.status === st).length
-                  const max = Math.max(1, ...FUNNEL.map((x) => s.leads.filter((l) => l.status === x).length))
+                  const n = overview.leads.byStatus[st] ?? 0
+                  const max = Math.max(1, ...FUNNEL.map((x) => overview.leads.byStatus[x] ?? 0))
                   return (
                     <Link key={st} to={`/leads?status=${st}`} className="group block">
                       <div className="mb-1 flex justify-between text-sm">
@@ -167,7 +175,7 @@ export function DashboardPage() {
                 <div className="mt-2 flex items-center justify-between rounded-lg bg-success-soft px-3 py-2 text-sm">
                   <span className="text-success">Conversion rate</span>
                   <span className="font-bold text-success">
-                    {Math.round((s.leads.filter((l) => l.status === "converted").length / Math.max(1, s.leads.length)) * 100)}%
+                    {Math.round((overview.leads.byStatus.converted / Math.max(1, leadTotal)) * 100)}%
                   </span>
                 </div>
               </div>
@@ -186,12 +194,7 @@ export function DashboardPage() {
                 }
               />
               <ul className="divide-y">
-                {[...s.leads]
-                  .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-                  .slice(0, 5)
-                  .map((lead) => {
-                    const listing = s.listings.find((l) => l.id === lead.listingId)
-                    const project = s.projects.find((p) => p.id === lead.projectId)
+                {recentLeads.map((lead) => {
                     return (
                       <li key={lead.id}>
                         <Link to={`/leads?lead=${lead.id}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-muted/50">
@@ -204,7 +207,7 @@ export function DashboardPage() {
                               {lead.status === "new" && <span className="rounded bg-brand px-1.5 text-[0.6rem] font-bold text-white uppercase">New</span>}
                             </p>
                             <p className="truncate text-xs text-muted-foreground">
-                              {listing?.title ?? project?.name ?? "General enquiry"} · {timeAgo(lead.createdAt)}
+                              {lead.listingTitle ?? lead.projectName ?? "General enquiry"} · {timeAgo(lead.createdAt)}
                             </p>
                           </div>
                           <div className="hidden flex-col items-end gap-1 sm:flex">
@@ -241,7 +244,6 @@ export function DashboardPage() {
                     )
                   })}
                   {upcoming.slice(0, 3).map((v) => {
-                    const lead = s.leads.find((l) => l.id === v.leadId)
                     return (
                       <li key={v.id}>
                         <Link to="/site-visits" className="flex gap-3 px-5 py-3 hover:bg-muted/50">
@@ -250,7 +252,7 @@ export function DashboardPage() {
                             <span className="text-xs leading-none font-bold">{new Date(v.date).getDate()}</span>
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">Site visit · {lead?.name}</span>
+                            <span className="block truncate text-sm font-semibold">Site visit · {v.leadName}</span>
                             <span className="text-xs text-muted-foreground">
                               {v.slot} · {v.mode === "video" ? "Video tour" : "In person"}
                             </span>
@@ -270,7 +272,7 @@ export function DashboardPage() {
 
               {attention.length > 0 && (
                 <Card>
-                  <CardHeader title="Needs your attention" description={`${attention.length} listings`} />
+                  <CardHeader title="Needs your attention" description={`${Math.max(overview.listings.attention, attention.length)} listings`} />
                   <ul className="divide-y">
                     {attention.slice(0, 4).map(({ l, tone, text, cta, to }) => (
                       <li key={l.id} className="flex items-center gap-3 px-5 py-3">

@@ -16,11 +16,13 @@ import { ActionMenu } from "@/components/action-menu"
 import { CampaignBadge } from "@/components/badges"
 import { ColumnChart, Legend } from "@/components/charts"
 import { Modal } from "@/components/modal"
-import { btn, Card, CardHeader, Chip, Field, FilterSelect, PageHeader, PropertyImage, StatCard, Switch, Table, TableEmpty, Tabs, Tag, Toolbar } from "@/components/shared"
+import { SellerPicker } from "@/components/seller-picker"
+import { btn, Card, CardHeader, Chip, CursorPagination, Field, FilterSelect, PageHeader, PropertyImage, SearchInput, StatCard, Switch, Table, TableEmpty, TableLoading, Tabs, Tag, Toolbar } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { CAMPAIGN_STATUS_LABELS, formatDate, formatINR, formatNumber, formatPercent, formatRupees, PLACEMENT_LABELS, slugify, toDateInput } from "@/lib/format"
+import { useApi, useCursorTable } from "@/lib/lists"
 import { admin, ahead, uid, useAdmin } from "@/lib/store"
-import type { AdPlacement, AdSlot, Campaign, CampaignStatus } from "@/lib/types"
+import type { AdPlacement, AdSlot, Campaign, CampaignStatus, CampaignSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** The campaign's landing page with this panel's UTM tags; targetUrl may already carry a query string. */
@@ -40,14 +42,17 @@ export function AdsPage() {
   const s = useAdmin()
   const [tab, setTab] = useState<"campaigns" | "slots">("campaigns")
   const [status, setStatus] = useState<"all" | CampaignStatus>("all")
+  const [placement, setPlacement] = useState<"all" | AdPlacement>("all")
+  const [q, setQ] = useState("")
   const [editing, setEditing] = useState<Campaign | null>(null)
   const [slot, setSlot] = useState<AdSlot | null>(null)
 
-  const impressions = s.campaigns.reduce((a, c) => a + c.impressions, 0)
-  const clicks = s.campaigns.reduce((a, c) => a + c.clicks, 0)
-  const leads = s.campaigns.reduce((a, c) => a + c.leads, 0)
-  const revenue = s.campaigns.filter((c) => c.status !== "draft" && c.status !== "cancelled").reduce((a, c) => a + c.budget, 0)
-  const rows = s.campaigns.filter((c) => status === "all" || c.status === status)
+  const table = useCursorTable<Campaign>("campaigns", "/admin/campaigns", { status, placement, q }, { enabled: tab === "campaigns" })
+  const summary = useApi<CampaignSummary>("/admin/campaigns/summary", ["campaigns"]).data
+  const impressions = summary?.impressions ?? 0
+  const clicks = summary?.clicks ?? 0
+  const leads = summary?.leads ?? 0
+  const rows = table.rows
 
   const blank = (): Campaign => ({
     id: uid("CMP"),
@@ -83,10 +88,10 @@ export function AdsPage() {
         }
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Ad revenue booked" value={formatINR(revenue)} icon={TbTarget} tone="success" />
-        <StatCard label="Impressions" value={formatNumber(impressions)} icon={TbEye} tone="info" />
-        <StatCard label="Clicks" value={formatNumber(clicks)} icon={TbClick} tone="brand" hint={`CTR ${formatPercent((clicks / Math.max(1, impressions)) * 100, 2)}`} />
-        <StatCard label="Leads from ads" value={leads} icon={TbUserCircle} hint={`${formatPercent((leads / Math.max(1, clicks)) * 100)} of clicks`} />
+        <StatCard label="Ad revenue booked" value={summary ? formatINR(summary.revenue) : "—"} icon={TbTarget} tone="success" />
+        <StatCard label="Impressions" value={summary ? formatNumber(impressions) : "—"} icon={TbEye} tone="info" />
+        <StatCard label="Clicks" value={summary ? formatNumber(clicks) : "—"} icon={TbClick} tone="brand" hint={`CTR ${formatPercent((clicks / Math.max(1, impressions)) * 100, 2)}`} />
+        <StatCard label="Leads from ads" value={summary ? leads : "—"} icon={TbUserCircle} hint={`${formatPercent((leads / Math.max(1, clicks)) * 100)} of clicks`} />
       </div>
 
       <Tabs
@@ -94,7 +99,7 @@ export function AdsPage() {
         value={tab}
         onChange={setTab}
         items={[
-          { value: "campaigns", label: "Campaigns", count: s.campaigns.length },
+          { value: "campaigns", label: "Campaigns", count: summary?.total },
           { value: "slots", label: "Ad slots", count: s.slots.length },
         ]}
       />
@@ -103,7 +108,9 @@ export function AdsPage() {
         <>
           <Card>
             <Toolbar>
+              <SearchInput value={q} onChange={setQ} placeholder="Search campaign or advertiser" />
               <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: "all", label: "All campaigns" }, ...Object.entries(CAMPAIGN_STATUS_LABELS).map(([v, l]) => ({ value: v as CampaignStatus, label: l }))]} />
+              <FilterSelect label="Placement" value={placement} onChange={setPlacement} options={[{ value: "all", label: "Any placement" }, ...Object.entries(PLACEMENT_LABELS).map(([v, l]) => ({ value: v as AdPlacement, label: l }))]} />
             </Toolbar>
             <Table
               head={
@@ -170,13 +177,15 @@ export function AdsPage() {
                   </tr>
                 )
               })}
-              {rows.length === 0 && <TableEmpty cols={8} />}
+              {table.loading && <TableLoading cols={8} />}
+              {!table.loading && rows.length === 0 && <TableEmpty cols={8} />}
             </Table>
+            <CursorPagination table={table} />
           </Card>
           <Card className="mt-6">
             <CardHeader
               title="Campaign performance"
-              description="Clicks and leads per running or finished campaign"
+              description="Clicks and leads for the campaigns with the most clicks"
               action={
                 <Legend
                   series={[
@@ -188,7 +197,7 @@ export function AdsPage() {
             />
             <div className="p-4">
               <ColumnChart
-                data={s.campaigns.filter((c) => c.impressions).map((c) => ({ label: c.name.split(" ").slice(0, 2).join(" "), clicks: c.clicks, leads: c.leads }))}
+                data={(summary?.top ?? []).map((c) => ({ label: c.name.split(" ").slice(0, 2).join(" "), clicks: c.clicks, leads: c.leads }))}
                 series={[
                   { key: "clicks", label: "Clicks", color: "var(--chart-2)" },
                   { key: "leads", label: "Leads", color: "var(--chart-1)" },
@@ -213,7 +222,7 @@ export function AdsPage() {
             }
           >
             {s.slots.map((sl) => {
-              const live = s.campaigns.filter((c) => c.placement === sl.placement && c.status === "active").length
+              const live = summary?.activeByPlacement[sl.placement] ?? 0
               return (
                 <tr key={sl.id} className={cn(!sl.active && "opacity-60")}>
                   <td className="font-semibold">{sl.name}</td>
@@ -250,7 +259,7 @@ export function AdsPage() {
 function CampaignModal({ value, onClose }: { value: Campaign; onClose: () => void }) {
   const s = useAdmin()
   const [f, setF] = useState(value)
-  const isNew = !s.campaigns.some((c) => c.id === value.id)
+  const isNew = value.id.startsWith("CMP-")
   const slot = s.slots.find((sl) => sl.placement === f.placement)
   const days = Math.max(1, Math.round((new Date(f.endAt).getTime() - new Date(f.startAt).getTime()) / 86_400_000))
   const valid = f.name.trim() && f.advertiser.trim() && f.endAt > f.startAt && /^https?:\/\//.test(f.targetUrl)
@@ -285,15 +294,14 @@ function CampaignModal({ value, onClose }: { value: Campaign; onClose: () => voi
         <Field label="Campaign name" htmlFor="cm-name" required>
           <input id="cm-name" className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
-        <Field label="Advertiser" htmlFor="cm-adv" required hint="Pick a developer or type an external brand.">
-          <input id="cm-adv" list="advertisers" className="field" value={f.advertiser} onChange={(e) => setF({ ...f, advertiser: e.target.value, sellerId: s.sellers.find((x) => x.company === e.target.value)?.id })} />
-          <datalist id="advertisers">
-            {s.sellers
-              .filter((x) => x.company)
-              .map((x) => (
-                <option key={x.id} value={x.company} />
-              ))}
-          </datalist>
+        <Field label="Advertiser" htmlFor="cm-adv" required hint={f.seller ? "A seller on the platform." : "Pick a seller, or type an external brand below."}>
+          <SellerPicker
+            id="cm-adv"
+            value={f.seller ?? null}
+            onChange={(x) => setF({ ...f, seller: x ?? undefined, sellerId: x?.id, advertiser: x?.name ?? "" })}
+            placeholder="Search developers, brokers, owners"
+          />
+          {!f.seller && <input aria-label="External brand" className="field mt-2" value={f.advertiser} onChange={(e) => setF({ ...f, advertiser: e.target.value, sellerId: undefined })} placeholder="External brand name" />}
         </Field>
         <Field label="Placement" htmlFor="cm-place" hint={slot ? `${slot.size} · ${formatRupees(slot.pricePerDay)}/day · suggested ${formatRupees(slot.pricePerDay * days)}` : undefined}>
           <select id="cm-place" className="field" value={f.placement} onChange={(e) => setF({ ...f, placement: e.target.value as AdPlacement })}>

@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { cut, decodeCursor, likeText, pageQuery, searchWords } from "../../lib/cursor.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { iso, money, num, shortCode, slugify } from "../../lib/format.js";
 import { idParam, parse } from "../../lib/validate.js";
@@ -46,18 +48,71 @@ interface ProjectSpecs {
   towers?: string[];
 }
 
-const sellerProjects = (sellerId: string) =>
+/** The seller's live projects with what a project card shows. */
+const projectCards = (sellerId: string) =>
   db.orm.public.Project.where({ sellerId })
     .where((p) => p.deletedAt.isNull())
     .include("city")
     .include("locality")
     .include("category")
-    .include("media", (m) => m.where({ type: "image" }).orderBy((x) => x.sortOrder.asc()))
-    .include("inventory", (u) => u.orderBy([(x) => x.tower.asc(), (x) => x.floor.asc(), (x) => x.unitNumber.asc()]));
+    .include("media", (m) => m.where({ type: "image" }).orderBy((x) => x.sortOrder.asc()));
 
+/** A project with its whole inventory, for the project page. */
+const sellerProjects = (sellerId: string) =>
+  projectCards(sellerId).include("inventory", (u) =>
+    u.orderBy([(x) => x.tower.asc(), (x) => x.floor.asc(), (x) => x.unitNumber.asc()]),
+  );
+
+type CardRow = NonNullable<Awaited<ReturnType<ReturnType<typeof projectCards>["first"]>>>;
 type ProjectRow = NonNullable<Awaited<ReturnType<ReturnType<typeof sellerProjects>["first"]>>>;
 
-function toProject(p: ProjectRow) {
+const UNIT_STATUSES = unitStatus.options;
+type UnitCounts = Record<(typeof UNIT_STATUSES)[number], number>;
+const noUnits = (): UnitCounts => Object.fromEntries(UNIT_STATUSES.map((s) => [s, 0])) as UnitCounts;
+
+interface ProjectStats {
+  unitCounts: UnitCounts;
+  listingCount: number;
+  leadCount: number;
+}
+
+/** Units per status, linked listings and leads for each project, counted in the database. */
+async function projectStats(sellerId: string, ids: string[]): Promise<Map<string, ProjectStats>> {
+  const stats = new Map(ids.map((id) => [id, { unitCounts: noUnits(), listingCount: 0, leadCount: 0 }]));
+  if (!ids.length) return stats;
+  const [units, listings, leads] = await Promise.all([
+    db.orm.public.InventoryUnit.where((u) => u.projectId.in(ids))
+      .groupBy("projectId", "status")
+      .aggregate((a) => ({ n: a.count() })),
+    db.orm.public.Property.where({ sellerId })
+      .where((p) => p.deletedAt.isNull())
+      .where((p) => p.projectId.in(ids))
+      .groupBy("projectId")
+      .aggregate((a) => ({ n: a.count() })),
+    // A lead counts for a project when it is on the project or on one of its listings.
+    Promise.all(
+      ids.map(async (id) => {
+        const { n } = await db.orm.public.Lead.where({ sellerId })
+          .where((l) => l.deletedAt.isNull())
+          .where((l) => or(l.projectId.eq(id), l.property.some((p) => p.projectId.eq(id))))
+          .aggregate((a) => ({ n: a.count() }));
+        return [id, n] as const;
+      }),
+    ),
+  ]);
+  for (const u of units) {
+    const s = stats.get(u.projectId);
+    if (s) s.unitCounts[u.status] = u.n;
+  }
+  for (const l of listings) {
+    const s = l.projectId ? stats.get(l.projectId) : undefined;
+    if (s) s.listingCount = l.n;
+  }
+  for (const [id, n] of leads) stats.get(id)!.leadCount = n;
+  return stats;
+}
+
+function toCard(p: CardRow, stats: ProjectStats) {
   const specs = (p.specifications ?? {}) as ProjectSpecs;
   return {
     id: p.id,
@@ -74,6 +129,17 @@ function toProject(p: ProjectRow) {
     image: p.media[0]?.url ?? "",
     description: p.description ?? "",
     amenities: [] as string[],
+    unitCounts: stats.unitCounts,
+    unitTotal: Object.values(stats.unitCounts).reduce((a, n) => a + n, 0),
+    listingCount: stats.listingCount,
+    leadCount: stats.leadCount,
+    createdAt: iso(p.createdAt)!,
+  };
+}
+
+function toProject(p: ProjectRow, stats: ProjectStats) {
+  return {
+    ...toCard(p, stats),
     units: p.inventory.map((u) => ({
       id: u.id,
       tower: u.tower ?? "",
@@ -84,14 +150,13 @@ function toProject(p: ProjectRow) {
       price: num(u.price) ?? 0,
       status: u.status,
     })),
-    createdAt: iso(p.createdAt)!,
   };
 }
 
 async function projectById(sellerId: string, id: string) {
   const row = await sellerProjects(sellerId).where({ id }).first();
   if (!row) throw notFound("Project");
-  return toProject(row);
+  return toProject(row, (await projectStats(sellerId, [id])).get(id)!);
 }
 
 async function projectData(sellerId: string, body: unknown) {
@@ -125,9 +190,27 @@ async function setImage(projectId: string, url: string | undefined) {
   await db.orm.public.ProjectMedia.create({ projectId, type: "image", url, isCover: true });
 }
 
+const PROJECT_CURSOR = { createdAt: "date", id: "string" } as const;
+
+/** One page of project cards, newest first: `{ items, nextCursor }`. Units are counted, not listed. */
 projectRouter.get("/", async (req, res) => {
-  const rows = await sellerProjects(sellerOf(req).sellerId).orderBy((p) => p.createdAt.desc()).all();
-  res.json(rows.map(toProject));
+  const { sellerId } = sellerOf(req);
+  const { cursor, limit, q } = parse(pageQuery(12, 24).extend({ q: z.string().trim().max(100).optional() }), req.query);
+  let query = projectCards(sellerId);
+  for (const word of searchWords(q)) {
+    const like = likeText(word);
+    query = query.where((p) =>
+      or(p.name.ilike(like), p.reraNumber.ilike(like), p.locality.some((l) => l.name.ilike(like)), p.city.some((c) => c.name.ilike(like))),
+    );
+  }
+  const after = decodeCursor(cursor, PROJECT_CURSOR);
+  const ordered = query.orderBy([(p) => p.createdAt.desc(), (p) => p.id.desc()]);
+  const { rows, nextCursor } = cut(await (after ? ordered.cursor(after) : ordered).limit(limit + 1).all(), limit, (p) => ({
+    createdAt: p.createdAt,
+    id: p.id,
+  }));
+  const stats = await projectStats(sellerId, rows.map((p) => p.id));
+  res.json({ items: rows.map((p) => toCard(p, stats.get(p.id)!)), nextCursor });
 });
 
 projectRouter.post("/", async (req, res) => {

@@ -6,8 +6,9 @@ import { Modal } from "@/components/modal"
 import { btn, Card, CardHeader, Field, PageHeader, SearchInput, Switch, Table, TableEmpty, Tag } from "@/components/shared"
 import { toast } from "@/components/ui/toast"
 import { slugify } from "@/lib/format"
+import { useApi } from "@/lib/lists"
 import { admin, uid, useAdmin } from "@/lib/store"
-import type { Category, City, Locality } from "@/lib/types"
+import type { CatalogListingCounts, Category, City, Locality } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /* ======================= Categories & amenities ======================= */
@@ -18,7 +19,8 @@ export function CategoriesPage() {
   const [amenity, setAmenity] = useState("")
   const parents = s.categories.filter((c) => !c.parentId).sort((a, b) => a.sortOrder - b.sortOrder)
   const ordered = parents.flatMap((p) => [p, ...s.categories.filter((c) => c.parentId === p.id).sort((a, b) => a.sortOrder - b.sortOrder)])
-  const listingCount = (id: string) => s.listings.filter((l) => l.categoryId === id).length
+  const counts = useApi<CatalogListingCounts>("/admin/catalog/listing-counts", ["listings"]).data
+  const listingCount = (id: string) => counts?.categories[id] ?? 0
 
   const blank = (): Category => ({ id: uid("cat").toLowerCase(), name: "", slug: "", description: "", attributes: [], active: true, showOnHome: false, sortOrder: s.categories.length + 1 })
 
@@ -65,7 +67,7 @@ export function CategoriesPage() {
                   ))}
                 </div>
               </td>
-              <td className="tabular-nums">{listingCount(c.id)}</td>
+              <td className="tabular-nums">{counts ? listingCount(c.id) : "—"}</td>
               <td>
                 <Switch checked={c.showOnHome} onChange={(v) => admin.saveCategory({ ...c, showOnHome: v })} label={`Show ${c.name} on homepage`} />
               </td>
@@ -80,7 +82,7 @@ export function CategoriesPage() {
                       label: "Delete",
                       icon: TbTrash,
                       danger: true,
-                      disabled: listingCount(c.id) > 0,
+                      disabled: !counts || listingCount(c.id) > 0,
                       onSelect: () => {
                         admin.deleteCategory(c.id)
                         toast.add({ title: "Category deleted", type: "info", timeout: 1800 })
@@ -239,7 +241,9 @@ export function LocationsPage() {
   const [cityModal, setCityModal] = useState<City | null>(null)
   const [locModal, setLocModal] = useState<Locality | null>(null)
   const city = s.cities.find((c) => c.id === cityId) ?? s.cities[0]
-  const listingsIn = (name: string, loc?: string) => s.listings.filter((l) => l.city === name && (!loc || l.locality === loc)).length
+  const counts = useApi<CatalogListingCounts>("/admin/catalog/listing-counts", ["listings"]).data
+  const cityListings = (id: string) => counts?.cities[id] ?? 0
+  const localityListings = (id: string) => counts?.localities[id] ?? 0
   const locs = (city?.localities ?? []).filter((l) => !q || l.name.toLowerCase().includes(q.toLowerCase()))
 
   return (
@@ -272,7 +276,7 @@ export function LocationsPage() {
                       {c.popular && <TbStar className="size-3 fill-brand text-brand" aria-label="Popular" />}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {c.state} · {c.localities.length} localities · {listingsIn(c.name)} listings
+                      {c.state} · {c.localities.length} localities · {counts ? cityListings(c.id) : "—"} listings
                     </span>
                   </span>
                   {!c.active && <span className="text-[0.65rem] font-bold text-muted-foreground uppercase">Off</span>}
@@ -327,7 +331,7 @@ export function LocationsPage() {
                 <tr key={l.id} className={cn(!l.active && "opacity-60")}>
                   <td className="font-medium">{l.name}</td>
                   <td className="font-mono text-xs">{l.pincode}</td>
-                  <td className="tabular-nums">{listingsIn(city.name, l.name)}</td>
+                  <td className="tabular-nums">{counts ? localityListings(l.id) : "—"}</td>
                   <td>
                     <Switch checked={l.popular} onChange={(v) => admin.saveLocality(city.id, { ...l, popular: v })} label={`${l.name} popular`} />
                   </td>
@@ -338,7 +342,7 @@ export function LocationsPage() {
                     <ActionMenu
                       actions={[
                         { label: "Edit", icon: TbPencil, onSelect: () => setLocModal(l) },
-                        { label: "Delete", icon: TbTrash, danger: true, disabled: listingsIn(city.name, l.name) > 0, onSelect: () => admin.deleteLocality(city.id, l.id) },
+                        { label: "Delete", icon: TbTrash, danger: true, disabled: !counts || localityListings(l.id) > 0, onSelect: () => admin.deleteLocality(city.id, l.id) },
                       ]}
                     />
                   </td>

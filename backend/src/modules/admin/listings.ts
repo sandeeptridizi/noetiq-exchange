@@ -1,5 +1,15 @@
 import { type Request, Router } from "express";
 import { z } from "zod";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import {
+  cut,
+  type CursorValue,
+  decodeCursor,
+  likeText,
+  pageQuery,
+  searchWords,
+  seek,
+} from "../../lib/cursor.js";
 import { conflict, notFound } from "../../lib/errors.js";
 import { addDays, iso, num } from "../../lib/format.js";
 import { notifySeller } from "../../lib/notify.js";
@@ -7,7 +17,7 @@ import { idParam, parse } from "../../lib/validate.js";
 import { adminOf, requirePermission } from "../../middleware/auth.js";
 import { db } from "../../prisma/db.js";
 import { entitlements } from "../billing/entitlements.js";
-import { actorNamer, audit } from "./shared.js";
+import { actorNamer, audit, isUuid, sellerBriefs, type SellerBrief } from "./shared.js";
 
 /** Listing moderation. Reads are open to all staff; writes need the "listings" permission. */
 export const listingsRouter = Router();
@@ -69,7 +79,28 @@ function logLabel(action: string, from: string | null, to: string | null) {
   return ACTION_LABELS[action] ?? action;
 }
 
-async function toListing(p: ListingRow, name: Namer) {
+/** The listing's seller as its row shows it: the brief plus KYC, for the moderation checks. */
+type ListingSeller = SellerBrief & { verification: "pending" | "verified" | "rejected" };
+
+async function listingSellers(ids: string[]) {
+  const unique = [...new Set(ids)];
+  const [briefs, kyc] = await Promise.all([
+    sellerBriefs(unique),
+    unique.length
+      ? db.orm.public.Seller.where((s) => s.id.in(unique))
+          .select("id", "verificationStatus")
+          .all()
+      : [],
+  ]);
+  const verification = new Map(kyc.map((s) => [s.id, s.verificationStatus]));
+  const out = new Map<string, ListingSeller>();
+  for (const [id, brief] of briefs) {
+    out.set(id, { ...brief, verification: verification.get(id) ?? "pending" });
+  }
+  return out;
+}
+
+async function toListing(p: ListingRow, name: Namer, sellers: Map<string, ListingSeller>) {
   const now = new Date();
   const area =
     p.category.slug === "land" ? p.plotArea : (p.superBuiltUpArea ?? p.builtUpArea ?? p.carpetArea);
@@ -78,6 +109,13 @@ async function toListing(p: ListingRow, name: Namer) {
     title: p.title,
     code: p.listingCode,
     sellerId: p.sellerId,
+    seller: sellers.get(p.sellerId) ?? {
+      id: p.sellerId,
+      name: "",
+      type: "owner" as const,
+      city: "",
+      verification: "pending" as const,
+    },
     categoryId: p.categoryId,
     transaction: p.transactionType,
     city: p.city.name,
@@ -121,15 +159,21 @@ async function expireOverdue() {
     .updateAll({ status: "expired" });
 }
 
-async function listingsFor(ids: string[]) {
-  const [rows, name] = await Promise.all([
-    listingQuery()
-      .where((p) => p.id.in(ids))
-      .orderBy((p) => p.updatedAt.desc())
-      .all(),
+/** Rows as the panel lists them, with the seller embedded. */
+async function toListings(rows: ListingRow[]) {
+  const [name, sellers] = await Promise.all([
     cachedNamer(),
+    listingSellers(rows.map((r) => r.sellerId)),
   ]);
-  return Promise.all(rows.map((r) => toListing(r, name)));
+  return Promise.all(rows.map((r) => toListing(r, name, sellers)));
+}
+
+async function listingsFor(ids: string[]) {
+  const rows = await listingQuery()
+    .where((p) => p.id.in(ids))
+    .orderBy([(p) => p.updatedAt.desc(), (p) => p.id.desc()])
+    .all();
+  return toListings(rows);
 }
 
 async function listingById(id: string) {
@@ -175,15 +219,126 @@ const logStatus = (
     reason: reason || null,
   });
 
-listingsRouter.get("/listings", async (_req, res) => {
+const listingStatus = z.enum([
+  "draft",
+  "pending_approval",
+  "published",
+  "rejected",
+  "deactivated",
+  "expired",
+]);
+
+const listingList = pageQuery(10).extend({
+  q: z.string().trim().max(100).optional(),
+  status: listingStatus.optional(),
+  /** Matches the category or the subcategory. */
+  category: z.uuid().optional(),
+  city: z.uuid().optional(),
+  transaction: z.enum(["sale", "lease", "rent"]).optional(),
+  /** A running promotion of this type, or any. */
+  promotion: z.enum(["featured", "premium", "spotlight", "any"]).optional(),
+  reported: z.enum(["1"]).optional(),
+  /** updated: last changed first (default). submitted: the approval queue, oldest submission first. */
+  sort: z.enum(["updated", "submitted"]).default("updated"),
+});
+const UPDATED_CURSOR = { updatedAt: "date", id: "string" } as const;
+const SUBMITTED_CURSOR = { submittedAt: "date?", id: "string" } as const;
+
+/**
+ * One page of listings, filtered and searched in the database. `total` comes
+ * with the first page; reading the first page also expires overdue listings.
+ */
+listingsRouter.get("/listings", async (req, res) => {
+  const f = parse(listingList, req.query);
+  if (f.reported) {
+    // No reports table yet, so nothing is reported.
+    res.json({ items: [], nextCursor: null, total: f.cursor ? undefined : 0 });
+    return;
+  }
+  if (!f.cursor) await expireOverdue();
+
+  let query = listingQuery();
+  if (f.status) query = query.where({ status: f.status });
+  if (f.category) {
+    const category = f.category;
+    query = query.where((p) => or(p.categoryId.eq(category), p.subCategoryId.eq(category)));
+  }
+  if (f.city) query = query.where({ cityId: f.city });
+  if (f.transaction) query = query.where({ transactionType: f.transaction });
+  if (f.promotion) {
+    const now = new Date();
+    const type = f.promotion;
+    query = query.where((p) =>
+      p.promotions.some((x) =>
+        and(x.isActive.eq(true), x.endsAt.gt(now), ...(type === "any" ? [] : [x.type.eq(type)])),
+      ),
+    );
+  }
+  for (const word of searchWords(f.q)) {
+    const like = likeText(word);
+    query = query.where((p) =>
+      or(
+        p.title.ilike(like),
+        p.listingCode.ilike(like),
+        p.locality.some((l) => l.name.ilike(like)),
+        p.seller.some((s) => or(s.name.ilike(like), s.companyName.ilike(like))),
+        ...(isUuid(word) ? [p.id.eq(word)] : []),
+      ),
+    );
+  }
+
+  const total = f.cursor ? undefined : (await query.aggregate((a) => ({ n: a.count() }))).n;
+  let rows: ListingRow[];
+  if (f.sort === "submitted") {
+    // A listing that was never submitted has no submittedAt; those sort last, past the cursor() API.
+    const after = decodeCursor(f.cursor, SUBMITTED_CURSOR);
+    rows = await (
+      after
+        ? query.where((p) =>
+            seek([
+              [p.submittedAt, "asc", after.submittedAt, true],
+              [p.id, "asc", after.id],
+            ]),
+          )
+        : query
+    )
+      .orderBy([(p) => p.submittedAt.asc({ nulls: "last" }), (p) => p.id.asc()])
+      .limit(f.limit + 1)
+      .all();
+  } else {
+    const after = decodeCursor(f.cursor, UPDATED_CURSOR);
+    const ordered = query.orderBy([(p) => p.updatedAt.desc(), (p) => p.id.desc()]);
+    rows = await (after ? ordered.cursor(after) : ordered).limit(f.limit + 1).all();
+  }
+  const page = cut(rows, f.limit, (p): Record<string, CursorValue> =>
+    f.sort === "submitted"
+      ? { submittedAt: p.submittedAt, id: p.id }
+      : { updatedAt: p.updatedAt, id: p.id },
+  );
+  res.json({ items: await toListings(page.rows), nextCursor: page.nextCursor, total });
+});
+
+/** Counts for the listings page tabs. */
+listingsRouter.get("/listings/summary", async (_req, res) => {
   await expireOverdue();
-  const [rows, name] = await Promise.all([
-    listingQuery()
-      .orderBy((p) => p.updatedAt.desc())
-      .all(),
-    cachedNamer(),
-  ]);
-  res.json(await Promise.all(rows.map((r) => toListing(r, name))));
+  const rows = await db.orm.public.Property.where((p) => p.deletedAt.isNull())
+    .groupBy("status")
+    .aggregate((a) => ({ n: a.count() }));
+  const byStatus: Record<Status, number> = {
+    draft: 0,
+    pending_approval: 0,
+    published: 0,
+    rejected: 0,
+    deactivated: 0,
+    expired: 0,
+  };
+  for (const r of rows) byStatus[r.status] += r.n;
+  // No reports table yet.
+  res.json({ total: rows.reduce((a, r) => a + r.n, 0), byStatus, reported: 0 });
+});
+
+listingsRouter.get("/listings/:id", async (req, res) => {
+  res.json(await listingById(idParam(req.params.id, "Listing")));
 });
 
 listingsRouter.post("/listings/approve", requirePermission("listings"), async (req, res) => {
