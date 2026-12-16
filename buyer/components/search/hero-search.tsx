@@ -172,7 +172,7 @@ export function HeroSearch() {
                   !category && "bg-primary/8 ring-1 ring-primary/30"
                 )}
               >
-                <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand-ink">
                   <TbLayoutGrid className="size-4.5" />
                 </span>
                 <span className="flex-1">
@@ -264,7 +264,7 @@ export function HeroSearch() {
 
         <HeroDropdown
           icon={<TbWallet className="size-4" />}
-          label={tab === "lease" || tab === "rent" ? "Monthly budget" : "Budget"}
+          label="Budget"
           value={BUDGETS[tab][budget]?.label ?? "Any budget"}
           active={budget > 0}
           className="md:w-52"
@@ -319,7 +319,7 @@ export function HeroSearch() {
 
         <button
           type="submit"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand px-7 text-[0.95rem] font-semibold text-brand-foreground shadow-lg shadow-brand/25 transition-all hover:bg-brand/90 active:scale-[0.98] md:ml-2"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand gilt px-7 text-[0.95rem] font-semibold shadow-lg shadow-brand/25 transition-all hover:bg-brand/90 active:scale-[0.98] md:ml-2"
         >
           <TbSearch className="size-4.5" /> Search
         </button>

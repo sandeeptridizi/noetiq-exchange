@@ -98,7 +98,7 @@ export function SiteHeader() {
               overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
             )}
           >
-            <TbMapPin className="size-4 text-brand" />
+            <TbMapPin className={cn("size-4", overHero ? "text-gold" : "text-brand-ink")} />
             {city}
             <TbChevronDown className="size-4 opacity-60" />
           </DropdownMenuTrigger>
@@ -147,7 +147,7 @@ export function SiteHeader() {
           <Link href="/dashboard/shortlist" aria-label="Shortlist" className={iconBtn}>
             <TbHeart className="size-5" />
             {shortlist.length > 0 && (
-              <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.6rem] leading-4 font-bold text-white">
+              <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[0.6rem] leading-4 font-bold text-brand-foreground">
                 {shortlist.length}
               </span>
             )}
@@ -169,7 +169,7 @@ export function SiteHeader() {
                   overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
                 )}
               >
-                <span className="flex size-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
+                <span className="flex size-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
                   {initials(user.name)}
                 </span>
                 <TbChevronDown className="size-4 opacity-60" />
@@ -221,14 +221,15 @@ export function SiteHeader() {
           <a
             href={SELLER_URL}
             className={cn(
-              "ml-1 hidden h-10 shrink-0 items-center gap-2 rounded-full border pr-1.5 pl-4 text-sm font-semibold transition-colors sm:inline-flex lg:pr-4 xl:pr-1.5",
+              "ml-1 hidden h-10 shrink-0 items-center gap-2 rounded-full border pr-[5px] pl-4 text-sm font-semibold transition-colors sm:inline-flex lg:pr-4 xl:pr-[5px]",
               overHero
                 ? "border-white/30 bg-white text-primary hover:bg-white/90"
                 : "border-border bg-background hover:bg-muted"
             )}
           >
             Post property
-            <span className="rounded-full bg-success px-2 py-0.5 text-[0.65rem] font-bold text-white lg:hidden xl:inline">
+            {/* h-7 + 5px right padding: the pill sits 6px from the button edge on every side. */}
+            <span className="inline-flex h-7 items-center rounded-full bg-success px-2.5 text-[0.65rem] font-bold tracking-wide text-white lg:hidden xl:inline-flex">
               FREE
             </span>
           </a>
@@ -265,8 +266,8 @@ export function SiteHeader() {
             <Link href="/contact" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
               Contact us
             </Link>
-            <a href={SELLER_URL} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
-              Post property <span className="ml-1 rounded-full bg-success px-2 py-0.5 text-[0.65rem] font-bold text-white">FREE</span>
+            <a href={SELLER_URL} className="flex items-center gap-2 rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
+              Post property <span className="inline-flex h-5 items-center rounded-full bg-success px-2 text-[0.65rem] font-bold tracking-wide text-white">FREE</span>
             </a>
           </nav>
           <div className="mt-auto border-t p-5">

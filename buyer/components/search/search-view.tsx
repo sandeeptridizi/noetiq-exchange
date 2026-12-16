@@ -182,7 +182,7 @@ export function SearchView() {
             aria-label="City"
             className="h-11! w-full cursor-pointer gap-2 rounded-xl bg-muted px-3.5 font-medium hover:bg-muted/80 sm:w-48 data-popup-open:ring-3 data-popup-open:ring-ring/30 [&>svg:last-child]:transition-transform data-popup-open:[&>svg:last-child]:rotate-180"
           >
-            <TbMapPin className="size-4 text-brand" />
+            <TbMapPin className="size-4 text-brand-ink" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} align="start" sideOffset={6} className="max-h-72 min-w-52 rounded-2xl p-1.5">
@@ -207,7 +207,7 @@ export function SearchView() {
             className="h-11 w-full bg-transparent outline-none placeholder:text-muted-foreground"
           />
         </div>
-        <button type="submit" className="h-11 rounded-xl bg-brand px-6 font-semibold text-brand-foreground hover:bg-brand/90">
+        <button type="submit" className="h-11 rounded-xl bg-brand gilt px-6 font-semibold hover:bg-brand/90">
           Search
         </button>
       </form>

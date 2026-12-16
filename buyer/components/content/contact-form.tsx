@@ -153,7 +153,7 @@ export function ContactForm({ initialType }: { initialType?: string }) {
           {failure}
         </p>
       )}
-      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand font-semibold text-brand-foreground transition hover:bg-brand/90 disabled:opacity-70 sm:col-span-2">
+      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand gilt font-semibold hover:bg-brand/90 disabled:opacity-70 sm:col-span-2">
         <TbSend className="size-4" /> {sending ? "Sending…" : "Send message"}
       </button>
     </form>

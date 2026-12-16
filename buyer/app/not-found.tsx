@@ -12,7 +12,7 @@ export default function NotFound() {
         The listing may have been sold, leased or removed by the seller. Try a fresh search.
       </p>
       <div className="mt-6 flex gap-3">
-        <Link href="/search" className="inline-flex h-11 items-center rounded-full bg-brand px-6 font-semibold text-brand-foreground hover:bg-brand/90">
+        <Link href="/search" className="inline-flex h-11 items-center rounded-full bg-brand px-6 font-semibold gilt hover:bg-brand/90">
           Search properties
         </Link>
         <Link href="/" className="inline-flex h-11 items-center rounded-full border px-6 font-semibold hover:bg-muted">

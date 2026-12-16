@@ -92,12 +92,12 @@ function Hero({ title, summary, legal, updatedAt, minutes, sections }: { title: 
   const Badge = legal ? TbShieldCheck : TbBuildingSkyscraper
   return (
     <section className="relative isolate overflow-hidden bg-navy text-navy-foreground print:bg-transparent print:text-foreground">
-      {/* Blueprint grid and a warm glow: the brand's navy and orange, kept quiet. */}
+      {/* Blueprint grid and a warm glow in the accent colour, kept quiet. */}
       <div
         aria-hidden
         className="absolute inset-0 -z-10 opacity-[0.07] [background-image:linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_top_right,black_20%,transparent_70%)] print:hidden"
       />
-      <div aria-hidden className="absolute -top-40 -right-24 -z-10 size-[30rem] rounded-full bg-brand/25 blur-3xl print:hidden" />
+      <div aria-hidden className="absolute -top-40 -right-24 -z-10 size-[30rem] rounded-full bg-gold/25 blur-3xl print:hidden" />
       <div aria-hidden className="absolute -bottom-48 left-1/4 -z-10 size-[26rem] rounded-full bg-primary/40 blur-3xl print:hidden" />
 
       <div className="container-page py-12 sm:py-16 lg:py-20">
@@ -117,7 +117,7 @@ function Hero({ title, summary, legal, updatedAt, minutes, sections }: { title: 
           </ol>
         </nav>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand/15 px-3 py-1 text-xs font-semibold tracking-wide text-brand uppercase print:hidden">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-semibold tracking-wide text-gold uppercase print:hidden">
           <Badge className="size-3.5" />
           {legal ? "Legal & policies" : "NOETIQ Exchange"}
         </span>
@@ -127,16 +127,16 @@ function Hero({ title, summary, legal, updatedAt, minutes, sections }: { title: 
         <div className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/65 print:text-muted-foreground">
             <li className="inline-flex items-center gap-2">
-              <TbCalendarEvent className="size-4 text-brand" />
+              <TbCalendarEvent className="size-4 text-gold" />
               Last updated {formatDate(updatedAt)}
             </li>
             <li className="inline-flex items-center gap-2">
-              <TbClock className="size-4 text-brand" />
+              <TbClock className="size-4 text-gold" />
               {minutes} min read
             </li>
             {sections > 1 && (
               <li className="inline-flex items-center gap-2">
-                <TbListNumbers className="size-4 text-brand" />
+                <TbListNumbers className="size-4 text-gold" />
                 {sections} sections
               </li>
             )}
@@ -165,7 +165,7 @@ function DocumentNav({ documents, current }: { documents: { slug: string; title:
                   active ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <TbFileText className={cn("size-4 shrink-0", active ? "text-brand" : "text-muted-foreground/70")} />
+                <TbFileText className={cn("size-4 shrink-0", active ? "text-brand-ink" : "text-muted-foreground/70")} />
                 <span className="truncate">{d.title}</span>
               </Link>
             </li>
@@ -179,7 +179,7 @@ function DocumentNav({ documents, current }: { documents: { slug: string; title:
 function HelpCard({ legal }: { legal: boolean }) {
   return (
     <section className="mt-6 flex flex-col gap-5 rounded-3xl border bg-gradient-to-br from-brand-soft/80 via-card to-card p-6 sm:flex-row sm:items-center sm:p-8 print:hidden">
-      <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-foreground shadow-sm">
+      <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand gilt shadow-sm">
         <TbHeadset className="size-6" />
       </span>
       <div className="min-w-0 flex-1">

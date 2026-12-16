@@ -105,7 +105,7 @@ export default async function PropertyPage({ params }: Params) {
               </span>
             )}
             {p.preLeased && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-brand">
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-brand-ink">
                 <TbTrendingUp className="size-3.5" /> Pre-leased · {p.preLeased.roi}% yield
               </span>
             )}
@@ -241,7 +241,7 @@ export default async function PropertyPage({ params }: Params) {
                   <path d="M0 140 Q 120 90 240 130 T 600 100" stroke="var(--brand)" strokeWidth="6" fill="none" opacity="0.5" />
                 </svg>
                 <div className="relative flex flex-col items-center">
-                  <span className="flex size-12 items-center justify-center rounded-full bg-brand text-white shadow-xl ring-8 ring-brand/20">
+                  <span className="flex size-12 items-center justify-center rounded-full bg-brand text-brand-foreground shadow-xl ring-8 ring-brand/20">
                     <TbMapPin className="size-6" />
                   </span>
                   <span className="mt-2 rounded-full bg-card px-3 py-1 text-xs font-semibold shadow">

@@ -43,12 +43,12 @@ export function ShortlistButton({
         withLabel
           ? "h-9 border px-3.5 text-sm font-medium hover:bg-muted"
           : "size-9 bg-white/90 text-foreground shadow-sm backdrop-blur hover:bg-white dark:bg-black/50 dark:text-white",
-        active && withLabel && "border-brand/40 bg-brand-soft text-brand",
+        active && withLabel && "border-brand/40 bg-brand-soft text-brand-ink",
         className
       )}
     >
       <TbHeart
-        className={cn("size-4.5", active && "fill-brand text-brand")}
+        className={cn("size-4.5", active && "fill-brand text-brand-ink")}
       />
       {withLabel && (active ? "Shortlisted" : "Shortlist")}
     </button>

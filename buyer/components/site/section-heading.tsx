@@ -24,7 +24,7 @@ export function SectionHeading({
     <div className={cn("mb-8 flex flex-wrap items-end justify-between gap-4", className)}>
       <div className="max-w-2xl">
         {eyebrow && (
-          <p className="mb-2 text-xs font-bold tracking-[0.18em] text-brand uppercase">{eyebrow}</p>
+          <p className={cn("mb-2 text-xs font-bold tracking-[0.18em] uppercase", inverted ? "text-gold" : "text-brand-ink")}>{eyebrow}</p>
         )}
         <h2 className={cn("text-2xl font-bold sm:text-3xl", inverted && "text-white")}>{title}</h2>
         {description && (

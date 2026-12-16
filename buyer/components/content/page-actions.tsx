@@ -25,7 +25,7 @@ export function PageActions() {
         Print
       </button>
       <button type="button" className={button} onClick={copy} aria-live="polite">
-        {copied ? <TbCheck className="size-4 text-brand" /> : <TbLink className="size-4" />}
+        {copied ? <TbCheck className="size-4 text-brand-ink" /> : <TbLink className="size-4" />}
         {copied ? "Link copied" : "Copy link"}
       </button>
     </div>

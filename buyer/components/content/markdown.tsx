@@ -58,7 +58,7 @@ function AnchoredHeading2({ node, children, ...props }: HeadingProps) {
       )}
       <span className="min-w-0">
         {number ? title : children}
-        <a href={`#${id}`} aria-label={`Link to “${title}”`} className="ml-2 text-muted-foreground/50 no-underline opacity-0 transition-opacity group-hover:opacity-100 hover:text-brand focus-visible:opacity-100 print:hidden">
+        <a href={`#${id}`} aria-label={`Link to “${title}”`} className="ml-2 text-muted-foreground/50 no-underline opacity-0 transition-opacity group-hover:opacity-100 hover:text-brand-ink focus-visible:opacity-100 print:hidden">
           #
         </a>
       </span>
@@ -79,7 +79,7 @@ const components: Components = {
   h3: styled("h3", "mt-8 mb-3 text-xl font-bold"),
   h4: styled("h4", "mt-6 mb-2 font-bold"),
   p: styled("p", "my-4"),
-  ul: styled("ul", "my-4 list-disc space-y-2 pl-6 marker:text-brand"),
+  ul: styled("ul", "my-4 list-disc space-y-2 pl-6 marker:text-brand-ink"),
   ol: styled("ol", "my-4 list-decimal space-y-2 pl-6 marker:font-semibold marker:text-muted-foreground"),
   a: styled("a", "font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary dark:text-foreground dark:decoration-foreground/40"),
   strong: styled("strong", "font-semibold text-foreground"),

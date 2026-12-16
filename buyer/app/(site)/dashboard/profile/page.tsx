@@ -100,7 +100,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
       <div className="space-y-6">
         <Section title="Personal details" description="Sellers see your name and contact details when you enquire.">
           <div className="mb-6 flex items-center gap-4">
-            <span className="flex size-16 items-center justify-center rounded-full bg-brand text-xl font-bold text-white">{initials(draft.name || "?")}</span>
+            <span className="flex size-16 items-center justify-center rounded-full bg-brand text-xl font-bold text-brand-foreground">{initials(draft.name || "?")}</span>
             <div>
               <p className="font-semibold">{draft.name || "Your name"}</p>
               <p className="text-sm text-muted-foreground">{BUYER_TYPE_LABELS[user.buyerType]} · +91 {user.phone}</p>

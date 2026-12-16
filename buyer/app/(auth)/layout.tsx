@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Logo inverted />
         <div>
           <h2 className="max-w-md text-4xl leading-tight font-extrabold">
-            Your commercial property search, <span className="text-brand">organised.</span>
+            Your commercial property search, <span className="text-gold">organised.</span>
           </h2>
           <ul className="mt-8 space-y-5">
             {[
@@ -22,7 +22,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               { icon: TbBellRinging, title: "Instant alerts", body: "New matches and price drops, the moment they happen." },
             ].map((f) => (
               <li key={f.title} className="flex gap-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-brand">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-gold">
                   <f.icon className="size-5" />
                 </span>
                 <span>

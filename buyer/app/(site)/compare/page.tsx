@@ -93,7 +93,7 @@ export default function ComparePage() {
           Tick <strong>Compare</strong> on up to {MAX_COMPARE} listings to see price, area,
           efficiency, terms and amenities next to each other.
         </p>
-        <Link href="/search" className="mt-6 inline-flex h-11 items-center rounded-full bg-brand px-6 font-semibold text-brand-foreground hover:bg-brand/90">
+        <Link href="/search" className="mt-6 inline-flex h-11 items-center rounded-full bg-brand px-6 font-semibold gilt hover:bg-brand/90">
           Browse properties
         </Link>
       </div>
@@ -125,7 +125,7 @@ export default function ComparePage() {
           <p className="mt-1 text-muted-foreground">
             {items.length} of {MAX_COMPARE} selected ·{" "}
             <span className="inline-flex items-center gap-1">
-              <TbTrophy className="size-3.5 text-brand" /> marks the best value in a row
+              <TbTrophy className="size-3.5 text-brand-ink" /> marks the best value in a row
             </span>
           </p>
         </div>
@@ -166,7 +166,7 @@ export default function ComparePage() {
                 <p className="mt-1 text-base font-extrabold sm:text-lg">{formatPrice(p)}</p>
                 <Link
                   href={`/property/${p.id}#contact`}
-                  className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand/90 sm:mt-3"
+                  className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-full bg-brand gilt text-sm font-semibold hover:bg-brand/90 sm:mt-3"
                 >
                   Contact<span className="hidden sm:inline">&nbsp;{p.poster.type.toLowerCase()}</span>
                 </Link>
@@ -197,7 +197,7 @@ export default function ComparePage() {
                     {items.map((p) => (
                       <div key={p.id} className={cn("flex min-w-0 items-center justify-center gap-1.5 border-l p-2.5 text-center text-[0.8125rem] leading-snug font-semibold sm:p-4 sm:text-sm", best.has(p.id) && "bg-success-soft text-success")}>
                         {row.value(p)}
-                        {best.has(p.id) && <TbTrophy className="size-3.5 shrink-0 text-brand" />}
+                        {best.has(p.id) && <TbTrophy className="size-3.5 shrink-0 text-brand-ink" />}
                       </div>
                     ))}
                     {canAdd && <div className="hidden border-l sm:block" />}

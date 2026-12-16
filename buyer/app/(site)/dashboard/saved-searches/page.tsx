@@ -67,7 +67,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
           <div className="flex items-center gap-2">
             <h2 className="font-bold">{s.name}</h2>
             {s.newMatches > 0 && (
-              <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-white">{s.newMatches} new</span>
+              <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-brand-foreground">{s.newMatches} new</span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">Saved {formatDate(s.createdAt)} · {s.matches.toLocaleString("en-IN")} matching now</p>

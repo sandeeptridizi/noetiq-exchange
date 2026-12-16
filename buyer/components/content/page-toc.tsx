@@ -72,7 +72,7 @@ function Entries({ headings, active, onPick }: { headings: PageHeading[]; active
                 current ? "border-brand font-semibold text-foreground" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
               )}
             >
-              {h.number && <span className={cn("w-4 shrink-0 tabular-nums", current ? "text-brand" : "text-muted-foreground/70")}>{h.number}</span>}
+              {h.number && <span className={cn("w-4 shrink-0 tabular-nums", current ? "text-brand-ink" : "text-muted-foreground/70")}>{h.number}</span>}
               <span className="min-w-0">{h.text}</span>
             </a>
           </li>
@@ -106,7 +106,7 @@ export function MobileToc({ headings }: { headings: PageHeading[] }) {
   return (
     <nav aria-label="On this page" className="mb-6 rounded-2xl border bg-card lg:hidden print:hidden">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold">
-        <TbListDetails className="size-4.5 text-brand" />
+        <TbListDetails className="size-4.5 text-brand-ink" />
         <span className="flex-1">On this page</span>
         <span className="text-xs font-normal text-muted-foreground">{headings.length} sections</span>
         <TbChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />

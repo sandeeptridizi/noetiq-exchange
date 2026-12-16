@@ -130,7 +130,7 @@ export function EnquiryForm({ property }: { property: Property }) {
           {failure}
         </p>
       )}
-      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand font-semibold text-brand-foreground shadow-md shadow-brand/20 transition hover:bg-brand/90 active:scale-[0.99] disabled:opacity-70">
+      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand gilt font-semibold shadow-md shadow-brand/20 hover:bg-brand/90 active:scale-[0.99] disabled:opacity-70">
         <TbSend className="size-4" /> {sending ? "Sending…" : "Send enquiry"}
       </button>
       <p className="text-center text-[0.7rem] text-muted-foreground">

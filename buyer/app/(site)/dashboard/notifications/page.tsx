@@ -24,7 +24,7 @@ import type { AppNotification, NotificationKind } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<NotificationKind, { icon: IconType; tone: string; label: string }> = {
-  match: { icon: TbSparkles, tone: "bg-brand-soft text-brand", label: "New matches" },
+  match: { icon: TbSparkles, tone: "bg-brand-soft text-brand-ink", label: "New matches" },
   price: { icon: TbTrendingDown, tone: "bg-success-soft text-success", label: "Price alerts" },
   enquiry: { icon: TbMessageDots, tone: "bg-primary/8 text-primary dark:text-foreground", label: "Enquiries" },
   visit: { icon: TbCalendarCheck, tone: "bg-warning-soft text-warning", label: "Site visits" },

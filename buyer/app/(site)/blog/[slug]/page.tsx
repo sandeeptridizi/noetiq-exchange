@@ -36,7 +36,7 @@ export default async function BlogPostPage({ params }: Params) {
       <Link href="/blog" className="text-sm font-semibold text-primary hover:underline dark:text-foreground">
         ← All articles
       </Link>
-      {post.category && <p className="mt-6 text-xs font-bold tracking-wide text-brand uppercase">{post.category}</p>}
+      {post.category && <p className="mt-6 text-xs font-bold tracking-wide text-brand-ink uppercase">{post.category}</p>}
       <h1 className="mt-2 text-3xl font-bold break-words sm:text-4xl">{post.title}</h1>
       <p className="mt-3 text-sm text-muted-foreground">
         {post.author && `${post.author} · `}

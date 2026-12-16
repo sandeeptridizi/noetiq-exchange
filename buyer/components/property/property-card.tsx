@@ -43,7 +43,7 @@ function ImageBadges({ p, showFeatured = true }: { p: Property; showFeatured?: b
       <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
         <TxBadge p={p} />
         {showFeatured && p.featured && (
-          <span className="rounded-full bg-brand px-2.5 py-1 text-[0.7rem] font-semibold tracking-wide text-brand-foreground uppercase shadow-sm">
+          <span className="rounded-full bg-brand gilt px-2.5 py-1 text-[0.7rem] font-semibold tracking-wide uppercase shadow-sm">
             Featured
           </span>
         )}
@@ -213,7 +213,7 @@ export function PropertyListItem({ property: p }: { property: Property }) {
             <CompareToggle id={p.id} />
             <Link
               href={`/property/${p.id}#contact`}
-              className="inline-flex h-9 items-center rounded-full bg-brand px-4 text-sm font-semibold text-brand-foreground shadow-sm transition-colors hover:bg-brand/90"
+              className="inline-flex h-9 items-center rounded-full bg-brand gilt px-4 text-sm font-semibold shadow-sm hover:bg-brand/90"
             >
               Contact {p.poster.type}
             </Link>

@@ -31,6 +31,9 @@ export const metadata: Metadata = {
     "Discover verified office spaces, retail shops, warehouses, land and pre-leased commercial investments across India. Shortlist, compare and enquire in one place.",
 }
 
+// Gold palette for the public site; off unless explicitly "true".
+const GOLD_THEME = process.env.NEXT_PUBLIC_GOLD_THEME === "true"
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -43,7 +46,14 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", fontMono.variable, inter.variable, jakarta.variable, "font-sans")}
+      className={cn(
+        "antialiased",
+        fontMono.variable,
+        inter.variable,
+        jakarta.variable,
+        "font-sans",
+        GOLD_THEME && "theme-gold"
+      )}
     >
       <body>
         <ThemeProvider defaultTheme="light">

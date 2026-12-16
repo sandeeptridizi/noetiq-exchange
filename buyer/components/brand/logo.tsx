@@ -10,12 +10,12 @@ export function LogoMark({ className }: { className?: string }) {
       <path
         d="M6 33 L17 21 L22 27 L33 10"
         fill="none"
-        stroke="var(--brand)"
+        stroke="var(--logo-accent)"
         strokeWidth="3.4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <path d="M27 8.5 L35.5 7 L34 15.5 Z" fill="var(--brand)" />
+      <path d="M27 8.5 L35.5 7 L34 15.5 Z" fill="var(--logo-accent)" />
     </svg>
   )
 }

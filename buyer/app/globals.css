@@ -10,6 +10,9 @@
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
     --color-brand-soft: var(--brand-soft);
+    --color-brand-ink: var(--brand-ink);
+    --color-gold: var(--gold);
+    --color-gold-foreground: var(--gold-foreground);
     --color-navy: var(--navy);
     --color-navy-foreground: var(--navy-foreground);
     --color-success: var(--success);
@@ -79,6 +82,17 @@
     --brand: oklch(0.7 0.18 50);
     --brand-foreground: oklch(0.99 0 0);
     --brand-soft: oklch(0.96 0.04 60);
+    /* The logo keeps these whatever the theme. */
+    --logo-accent: oklch(0.7 0.18 50);
+    /* Gold-theme hooks. In the default theme they fall back to the orange brand, flat. */
+    --brand-ink: oklch(0.7 0.18 50);
+    --gold: oklch(0.7 0.18 50);
+    --gold-foreground: oklch(0.99 0 0);
+    --gilt: none;
+    --gilt-foreground: oklch(0.99 0 0);
+    --gilt-shine: 0 0 #0000;
+    --gilt-edge: 0 0 #0000;
+    --gilt-text: linear-gradient(oklch(0.7 0.18 50), oklch(0.7 0.18 50));
     --navy: oklch(0.24 0.07 262);
     --navy-foreground: oklch(0.98 0 0);
     --success: oklch(0.58 0.14 155);
@@ -123,6 +137,12 @@
     --brand: oklch(0.74 0.17 52);
     --brand-foreground: oklch(0.17 0.02 262);
     --brand-soft: oklch(0.3 0.06 50);
+    --logo-accent: oklch(0.74 0.17 52);
+    --brand-ink: oklch(0.74 0.17 52);
+    --gold: oklch(0.74 0.17 52);
+    --gold-foreground: oklch(0.17 0.02 262);
+    --gilt-foreground: oklch(0.17 0.02 262);
+    --gilt-text: linear-gradient(oklch(0.74 0.17 52), oklch(0.74 0.17 52));
     --navy: oklch(0.13 0.03 262);
     --navy-foreground: oklch(0.98 0 0);
     --success: oklch(0.7 0.14 155);
@@ -142,6 +162,54 @@
     --sidebar-accent-foreground: oklch(0.97 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.6 0.1 258);
+}
+
+/*
+ * Gold theme, switched on by NEXT_PUBLIC_GOLD_THEME=true (whole buyer app).
+ * It keeps the default navy, blue and neutrals and swaps only the orange
+ * accent for gold. Vivid gold can't be readable text on white (about 1.7:1),
+ * so the job is split:
+ *   --brand / --gold  vivid gold for fills, dots, bars, and anything on navy;
+ *                     text on a gold fill is navy (--brand-foreground, ~9:1).
+ *   --brand-ink       deep amber for gold text and icons on light (>= 4.5:1).
+ *   gilt              brushed gold gradient for primary actions, so a gold
+ *                     button still has a defined edge against white.
+ */
+html.theme-gold {
+    --brand: oklch(0.83 0.16 84);
+    --brand-foreground: oklch(0.24 0.07 262);
+    --brand-soft: oklch(0.965 0.05 88);
+    --brand-ink: oklch(0.53 0.125 68);
+    --gold: oklch(0.83 0.16 84);
+    --gold-foreground: oklch(0.24 0.07 262);
+    --gilt: linear-gradient(135deg, oklch(0.9 0.13 92) 0%, oklch(0.82 0.16 82) 48%, oklch(0.72 0.16 66) 100%);
+    --gilt-foreground: oklch(0.24 0.07 262);
+    --gilt-shine: inset 0 1px 0 oklch(1 0 0 / 0.55), inset 0 -1px 0 oklch(0.5 0.12 60 / 0.35);
+    --gilt-edge: inset 0 0 0 1px oklch(0.62 0.14 64 / 0.5);
+    --gilt-text: linear-gradient(100deg, oklch(0.93 0.11 95) 0%, oklch(0.83 0.16 84) 45%, oklch(0.92 0.12 93) 65%, oklch(0.78 0.16 72) 100%);
+    --warning: oklch(0.62 0.17 45);
+    --warning-soft: oklch(0.965 0.035 50);
+    /* Deeper than default so white text on green/red pills passes 4.5:1. */
+    --success: oklch(0.53 0.13 155);
+    --destructive: oklch(0.53 0.22 27);
+    --chart-1: oklch(0.8 0.16 82);
+    --chart-4: oklch(0.62 0.17 45);
+}
+
+html.theme-gold.dark {
+    --brand: oklch(0.84 0.155 85);
+    --brand-foreground: oklch(0.17 0.02 262);
+    --brand-soft: oklch(0.3 0.06 80);
+    --brand-ink: oklch(0.84 0.155 85);
+    --gold: oklch(0.84 0.155 85);
+    --gold-foreground: oklch(0.17 0.02 262);
+    --gilt-foreground: oklch(0.17 0.02 262);
+    --gilt-shine: inset 0 1px 0 oklch(1 0 0 / 0.4), inset 0 -1px 0 oklch(0.45 0.1 60 / 0.4);
+    --gilt-edge: inset 0 0 0 1px oklch(0.65 0.14 66 / 0.55);
+    --warning: oklch(0.74 0.15 50);
+    --warning-soft: oklch(0.3 0.06 50);
+    --chart-1: oklch(0.84 0.155 85);
+    --chart-4: oklch(0.74 0.15 50);
 }
 
 @layer base {
@@ -171,4 +239,34 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/*
+ * Filled gold surface. Pair with bg-brand: in the default theme --gilt is
+ * none, so the flat brand colour shows exactly as before; in the gold theme
+ * the brushed gradient covers it and the sheen slides on hover.
+ */
+@utility gilt {
+  color: var(--gilt-foreground);
+  background-image: var(--gilt);
+  background-size: 180% 180%;
+  background-position: 0% 0%;
+  --tw-inset-shadow: var(--gilt-shine);
+  --tw-inset-ring-shadow: var(--gilt-edge);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+  transition-property: background-position, background-color, color, box-shadow, transform, opacity;
+  transition-duration: 450ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  &:hover {
+    background-position: 100% 100%;
+  }
+}
+
+/* Metallic gold lettering, for display type on ink surfaces only. */
+@utility text-gilt {
+  background-image: var(--gilt-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }

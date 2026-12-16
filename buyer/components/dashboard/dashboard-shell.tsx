@@ -133,7 +133,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {/* Profile header (desktop) */}
           <div className="relative hidden border-b p-4 lg:block">
             <div className="flex items-center gap-3">
-              <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand/80 text-sm font-bold text-white shadow-sm ring-4 ring-brand-soft">
+              <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand/80 text-sm font-bold text-brand-foreground shadow-sm ring-4 ring-brand-soft">
                 {initials(s.user.name)}
               </span>
               <div className="min-w-0">
@@ -161,7 +161,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             {groups.map((group, gi) => (
               <div key={gi} className="contents lg:block lg:py-1">
                 {group.title && (
-                  <p className="hidden px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase lg:block">
+                  <p className="hidden px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase lg:block">
                     {group.title}
                   </p>
                 )}
@@ -187,7 +187,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                           className={cn(
                             "min-w-5 rounded-full px-1.5 py-px text-center text-[11px] font-semibold tabular-nums",
                             item.alert
-                              ? "bg-brand text-white"
+                              ? "bg-brand text-brand-foreground"
                               : active
                                 ? "bg-white/20 lg:bg-primary/10"
                                 : "bg-muted text-muted-foreground"

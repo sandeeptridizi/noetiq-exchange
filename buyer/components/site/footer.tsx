@@ -31,13 +31,13 @@ export function SiteFooter() {
           </p>
           <ul className="mt-6 space-y-2 text-sm text-white/70">
             <li className="flex items-center gap-2">
-              <TbMapPin className="size-4 text-brand" /> T-Hub, Knowledge City, Hyderabad
+              <TbMapPin className="size-4 text-gold" /> T-Hub, Knowledge City, Hyderabad
             </li>
             <li className="flex items-center gap-2">
-              <TbPhone className="size-4 text-brand" /> 1800-000-0000 (toll free)
+              <TbPhone className="size-4 text-gold" /> 1800-000-0000 (toll free)
             </li>
             <li className="flex items-center gap-2">
-              <TbMail className="size-4 text-brand" /> support@noetiq.exchange
+              <TbMail className="size-4 text-gold" /> support@noetiq.exchange
             </li>
           </ul>
         </div>

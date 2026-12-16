@@ -276,7 +276,7 @@ export default function DashboardOverview() {
 }
 
 const TONES = {
-  orange: "bg-brand-soft text-brand",
+  orange: "bg-brand-soft text-brand-ink",
   blue: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
   green: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   violet: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
@@ -408,7 +408,7 @@ function SectionHeader({ icon: Icon, title, subtitle, action }: { icon: IconType
   return (
     <div className="mb-4 flex items-end justify-between gap-3">
       <div className="flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-brand-soft text-brand">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-brand-soft text-brand-ink">
           <Icon className="size-4.5" />
         </span>
         <div>

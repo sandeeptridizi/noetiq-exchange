@@ -58,14 +58,14 @@ export default async function HomePage() {
         <div className="absolute inset-0 -z-10 overflow-hidden">
           <PropertyImage src={HERO_IMAGE} alt="" eager className="absolute inset-0 size-full opacity-45" />
           <div className="absolute inset-0 bg-gradient-to-b from-navy/70 via-navy/60 to-navy" />
-          <div className="absolute -top-40 -right-40 size-[32rem] rounded-full bg-brand/20 blur-3xl" />
+          <div className="absolute -top-40 -right-40 size-[32rem] rounded-full bg-gold/20 blur-3xl" />
         </div>
 
         <div className="container-page pt-14 pb-20 sm:pt-20 lg:pt-24 lg:pb-28">
           <div className="mx-auto max-w-6xl text-center">
             <h1 className="text-4xl leading-[1.1] font-extrabold text-balance text-white sm:text-5xl lg:text-6xl">
               <span className="lg:whitespace-nowrap">The right commercial space,</span>{" "}
-              <span className="block text-brand lg:whitespace-nowrap">without the runaround.</span>
+              <span className="block text-gilt pb-1 lg:whitespace-nowrap">without the runaround.</span>
             </h1>
             <p className="mx-auto mt-5 text-base text-pretty text-white/75 sm:text-lg xl:whitespace-nowrap">
               Offices, retail, warehouses, land and pre-leased investments across India.
@@ -153,9 +153,10 @@ export default async function HomePage() {
                     <h3 className="mt-1 font-semibold">{p.title}</h3>
                   </div>
                   <dl className="grid grid-cols-3 gap-3">
-                    <div className="rounded-xl bg-success/15 p-3">
-                      <dt className="text-[0.7rem] text-white/60">Rental yield</dt>
-                      <dd className="flex items-center gap-1 text-lg font-bold text-success">
+                    {/* Fixed light greens: the success token is tuned for light surfaces, not navy. */}
+                    <div className="rounded-xl bg-emerald-400/10 p-3 ring-1 ring-emerald-300/20 ring-inset">
+                      <dt className="text-[0.7rem] text-emerald-50/80">Rental yield</dt>
+                      <dd className="flex items-center gap-1 text-lg font-bold text-emerald-300">
                         <TbTrendingUp className="size-4" /> {p.preLeased!.roi}%
                       </dd>
                     </div>
@@ -172,7 +173,7 @@ export default async function HomePage() {
                   </dl>
                   <div className="mt-auto flex items-center justify-between border-t border-white/10 pt-3 text-sm">
                     <span className="text-white/60">Tenant: {p.preLeased!.tenant}</span>
-                    <span className="font-bold text-brand">{formatPrice(p)}</span>
+                    <span className="font-bold text-gold">{formatPrice(p)}</span>
                   </div>
                 </div>
               </Link>
@@ -309,7 +310,7 @@ export default async function HomePage() {
               <span className="absolute top-5 right-5 font-heading text-4xl font-extrabold text-muted/80 dark:text-muted">
                 0{i + 1}
               </span>
-              <span className="flex size-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-brand-soft text-brand-ink">
                 <s.icon className="size-5" />
               </span>
               <h3 className="mt-4 font-bold">{s.title}</h3>
@@ -324,7 +325,7 @@ export default async function HomePage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="relative overflow-hidden rounded-3xl bg-primary p-8 text-primary-foreground sm:p-10">
             <div className="absolute -right-10 -bottom-10 size-48 rounded-full bg-white/10" />
-            <TbBellRinging className="size-8 text-brand" />
+            <TbBellRinging className="size-8 text-gold" />
             <h3 className="mt-4 text-2xl font-bold">Never miss the right property</h3>
             <p className="mt-2 max-w-md text-primary-foreground/75">
               Create a free buyer account to save searches, get instant alerts for new matches
@@ -332,13 +333,13 @@ export default async function HomePage() {
             </p>
             <Link
               href="/register"
-              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 font-semibold text-brand-foreground hover:bg-brand/90"
+              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-brand px-6 font-semibold gilt hover:bg-brand/90"
             >
               Create free account <TbArrowRight className="size-4" />
             </Link>
           </div>
           <div className="relative overflow-hidden rounded-3xl border bg-brand-soft p-8 sm:p-10">
-            <TbUsers className="size-8 text-brand" />
+            <TbUsers className="size-8 text-brand-ink" />
             <h3 className="mt-4 text-2xl font-bold">Own or broker commercial property?</h3>
             <p className="mt-2 max-w-md text-muted-foreground">
               List with NOETIQ Exchange and reach thousands of verified corporate occupiers and

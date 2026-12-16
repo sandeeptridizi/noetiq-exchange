@@ -26,7 +26,7 @@ export function ContinueBrowsing() {
             href="/dashboard/shortlist"
             className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-sm font-medium hover:bg-muted"
           >
-            <TbHeart className="size-4 fill-brand text-brand" />
+            <TbHeart className="size-4 fill-brand text-brand-ink" />
             {shortlist.length} shortlisted
           </Link>
         )}

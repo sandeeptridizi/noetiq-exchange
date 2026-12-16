@@ -74,7 +74,7 @@ export default async function BlogPage({ searchParams }: Props) {
             <li key={p.slug} className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card transition hover:shadow-md">
               <PropertyImage src={p.cover} alt="" className="aspect-[16/9] w-full" />
               <div className="flex flex-1 flex-col p-5">
-                {p.category && <p className="text-xs font-bold tracking-wide text-brand uppercase">{p.category}</p>}
+                {p.category && <p className="text-xs font-bold tracking-wide text-brand-ink uppercase">{p.category}</p>}
                 <h2 className="mt-1.5 text-lg leading-snug font-bold break-words">
                   <Link href={`/blog/${p.slug}`} className="after:absolute after:inset-0">
                     {p.title}

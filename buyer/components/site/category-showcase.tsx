@@ -63,12 +63,12 @@ export function CategoryShowcase() {
               className="absolute inset-0 -z-10 size-full transition-transform duration-700 ease-out group-hover:scale-110"
             />
             <div className="absolute inset-0 -z-10 bg-gradient-to-t from-navy via-navy/55 to-navy/5 transition-opacity duration-300 group-hover:opacity-95" />
-            <div className="absolute inset-x-0 bottom-0 -z-10 h-1 origin-left scale-x-0 bg-brand transition-transform duration-500 group-hover:scale-x-100" />
+            <div className="absolute inset-x-0 bottom-0 -z-10 h-1 origin-left scale-x-0 bg-gold transition-transform duration-500 group-hover:scale-x-100" />
 
             <div className="flex items-start justify-between">
               <span
                 className={cn(
-                  "flex items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-md transition-colors duration-300 group-hover:bg-brand group-hover:ring-brand",
+                  "flex items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-md transition-colors duration-300 group-hover:bg-gold group-hover:text-gold-foreground group-hover:ring-gold",
                   hero ? "size-14" : "size-11"
                 )}
               >
@@ -81,7 +81,7 @@ export function CategoryShowcase() {
 
             <div>
               {hero && (
-                <span className="mb-3 inline-flex items-center rounded-full bg-brand px-2.5 py-1 text-[0.65rem] font-bold tracking-wider uppercase">
+                <span className="mb-3 inline-flex items-center rounded-full bg-brand gilt px-2.5 py-1 text-[0.65rem] font-bold tracking-wider uppercase">
                   Most searched
                 </span>
               )}
@@ -97,7 +97,7 @@ export function CategoryShowcase() {
                 {meta.blurb}
               </p>
               <p className={cn("flex items-center gap-2 font-semibold", hero ? "mt-4 text-sm" : "mt-2 text-xs")}>
-                <span className="size-1.5 rounded-full bg-brand" />
+                <span className="size-1.5 rounded-full bg-gold" />
                 {count(c) ? `${count(c).toLocaleString("en-IN")} ${count(c) === 1 ? "property" : "properties"}` : "Be the first to list"}
               </p>
               {hero && (
