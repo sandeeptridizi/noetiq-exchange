@@ -41,6 +41,7 @@ export function Gallery({
   const step = (d: number) =>
     setIndex((i) => (i + d + images.length) % images.length)
 
+  const thumbs = images.slice(1, 5)
   const touchX = useRef<number | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
 
@@ -65,12 +66,13 @@ export function Gallery({
 
   return (
     <>
-      <div className="relative">
-        <div className="grid grid-cols-1 h-72 gap-2 overflow-hidden rounded-3xl sm:h-[26rem] sm:grid-cols-4 sm:grid-rows-2">
+      {/* One large photo, then a row of up to four more; the last tile opens the rest. */}
+      <div className="space-y-2">
+        <div className="relative">
           <button
             type="button"
             onClick={() => show(0)}
-            className="group relative overflow-hidden sm:col-span-3 sm:row-span-2"
+            className="group relative block h-64 w-full overflow-hidden rounded-3xl sm:h-[24rem] lg:h-[26rem]"
           >
             <PropertyImage
               src={images[0]}
@@ -79,29 +81,40 @@ export function Gallery({
               className="size-full transition-transform duration-500 group-hover:scale-[1.03]"
             />
           </button>
-          {images.slice(1, 3).map((src, i) => (
-            <button
-              key={src + i}
-              type="button"
-              onClick={() => show(i + 1)}
-              className="group relative hidden overflow-hidden sm:block"
-            >
-              <PropertyImage
-                src={src}
-                alt={`${title} photo ${i + 2}`}
-                className="size-full transition-transform duration-500 group-hover:scale-105"
-              />
-            </button>
-          ))}
-          {images.length < 3 && <div className="hidden bg-muted sm:block" />}
+          <button
+            type="button"
+            onClick={() => show(0)}
+            className="absolute bottom-4 left-4 z-10 inline-flex h-9 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-foreground shadow-lg backdrop-blur hover:bg-white dark:bg-black/70 dark:text-white"
+          >
+            <TbLayoutGrid className="size-4" /> View all {images.length} photos
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => show(0)}
-          className="absolute bottom-4 left-4 z-10 inline-flex h-9 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-foreground shadow-lg backdrop-blur hover:bg-white dark:bg-black/70 dark:text-white"
-        >
-          <TbLayoutGrid className="size-4" /> View all {images.length} photos
-        </button>
+        {thumbs.length > 0 && (
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${thumbs.length}, minmax(0, 1fr))` }}>
+            {thumbs.map((src, i) => {
+              const hidden = i === thumbs.length - 1 ? images.length - 1 - thumbs.length : 0
+              return (
+                <button
+                  key={src + i}
+                  type="button"
+                  onClick={() => show(i + 1)}
+                  className="group relative h-20 overflow-hidden rounded-2xl sm:h-28"
+                >
+                  <PropertyImage
+                    src={src}
+                    alt={`${title} photo ${i + 2}`}
+                    className="size-full transition-transform duration-500 group-hover:scale-105"
+                  />
+                  {hidden > 0 && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-navy/60 text-sm font-semibold text-white sm:text-base">
+                      +{hidden} more
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

@@ -62,7 +62,7 @@ export function SiteFooter() {
           <FooterLink href="/dashboard">Buyer dashboard</FooterLink>
           <FooterLink href="/dashboard/shortlist">Shortlisted properties</FooterLink>
           <FooterLink href="/compare">Compare properties</FooterLink>
-          <FooterLink href="/dashboard/saved-searches">Saved searches & alerts</FooterLink>
+          <FooterLink href="/dashboard/saved-searches">Saved searches</FooterLink>
           <FooterLink href="/search?preLeased=1">Pre-leased investments</FooterLink>
           <FooterLink href="/register">Create a free account</FooterLink>
         </FooterCol>

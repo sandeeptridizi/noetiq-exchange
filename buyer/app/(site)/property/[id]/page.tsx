@@ -139,12 +139,11 @@ export default async function PropertyPage({ params }: Params) {
         </p>
       )}
 
-      <div className="mt-6">
-        <Gallery images={p.images} title={p.title} />
-      </div>
-
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      {/* Photos lead the left column; the contact card sits beside them and stays in view. */}
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
+          <Gallery images={p.images} title={p.title} />
+
           {/* Key facts strip */}
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-4">
             {[

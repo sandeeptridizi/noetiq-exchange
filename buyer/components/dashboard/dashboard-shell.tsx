@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  TbBell,
   TbBookmark,
   TbBriefcase,
   TbCalendarCheck,
@@ -48,7 +47,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     s.savedSearches.length,
     counts?.enquiries.total,
     counts?.visits.upcoming,
-    counts?.notifications.unread,
+    // counts?.notifications.unread, // Notifications tab hidden
   ].join()
   useEffect(() => {
     const nav = navRef.current
@@ -102,7 +101,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   // Counted on the server, so they cover every record, not just a loaded page.
   const upcoming = counts?.visits.upcoming
-  const unread = counts?.notifications.unread
+  // const unread = counts?.notifications.unread // for the hidden Notifications tab
   const groups: { title?: string; items: NavItem[] }[] = [
     { items: [{ href: "/dashboard", label: "Overview", icon: TbLayoutDashboard }] },
     {
@@ -118,7 +117,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       items: [
         { href: "/dashboard/enquiries", label: "My enquiries", icon: TbMessageDots, count: counts?.enquiries.total },
         { href: "/dashboard/site-visits", label: "Site visits", icon: TbCalendarCheck, count: upcoming },
-        { href: "/dashboard/notifications", label: "Notifications", icon: TbBell, count: unread, alert: true },
+        // Hidden for now; the page lives in dashboard/_notifications, which Next doesn't route.
+        // { href: "/dashboard/notifications", label: "Notifications", icon: TbBell, count: unread, alert: true },
       ],
     },
     { title: "Account", items: [{ href: "/dashboard/profile", label: "Profile & settings", icon: TbUser }] },

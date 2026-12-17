@@ -51,7 +51,7 @@ export default function ShortlistPage() {
         <EmptyState
           icon={TbHeart}
           title="No shortlisted properties yet"
-          body="Tap the heart on any listing to save it here and get alerted about price changes."
+          body="Tap the heart on any listing to save it here."
           action={<Link href="/search" className={ctaClass}>Explore properties</Link>}
         />
       ) : (

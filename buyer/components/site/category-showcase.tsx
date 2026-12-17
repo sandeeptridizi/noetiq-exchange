@@ -35,7 +35,7 @@ const LAYOUT: { c: Category; size: "hero" | "wide" | "tile" }[] = [
   { c: "hospitality", size: "tile" },
 ]
 
-const TOP_SEARCHES = ["HITEC City", "Outer Ring Road", "BKC", "Cyber City"]
+const TOP_SEARCHES = ["BKC", "Andheri East", "Powai", "Airoli"]
 
 export function CategoryShowcase() {
   const { categories } = useMeta()

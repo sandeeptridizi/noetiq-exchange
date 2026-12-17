@@ -1,34 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { TbBell, TbBellOff, TbBookmark, TbSearch, TbTrash } from "react-icons/tb"
+import { TbBookmark, TbSearch, TbTrash } from "react-icons/tb"
+// import { TbBell, TbBellOff } from "react-icons/tb" // for the hidden alerts controls
 
 import { ctaClass, EmptyState, PageTitle } from "@/components/dashboard/dashboard-shell"
 import { toast } from "@/components/ui/toast"
 import { filtersToQuery } from "@/lib/api"
-import { CATEGORY_LABELS, TRANSACTION_LABELS, formatDate, formatINR } from "@/lib/format"
+import { formatDate, searchTags } from "@/lib/format"
 import { attempt } from "@/lib/feedback"
 import { buyer, useBuyer } from "@/lib/store"
-import type { SavedSearch, SearchFilters } from "@/lib/types"
-import { cn } from "@/lib/utils"
-
-function tags(f: SearchFilters): string[] {
-  const out: string[] = []
-  if (f.city) out.push(f.city)
-  if (f.transaction) out.push(TRANSACTION_LABELS[f.transaction])
-  f.categories?.forEach((c) => out.push(CATEGORY_LABELS[c]))
-  if (f.minPrice != null) out.push(`Min ${formatINR(f.minPrice)}`)
-  if (f.maxPrice != null) out.push(`Max ${formatINR(f.maxPrice)}`)
-  if (f.minArea != null) out.push(`≥ ${f.minArea.toLocaleString("en-IN")} sq.ft`)
-  if (f.maxArea != null) out.push(`≤ ${f.maxArea.toLocaleString("en-IN")} sq.ft`)
-  f.furnishing?.forEach((x) => out.push(x))
-  if (f.possession) out.push(f.possession)
-  f.postedBy?.forEach((x) => out.push(`By ${x.toLowerCase()}`))
-  if (f.preLeasedOnly) out.push("Pre-leased")
-  if (f.verifiedOnly) out.push("Verified only")
-  if (f.q) out.push(`“${f.q}”`)
-  return out.length ? out : ["All properties"]
-}
+import type { SavedSearch } from "@/lib/types"
+// import { cn } from "@/lib/utils" // for the hidden alerts controls
 
 export default function SavedSearchesPage() {
   const { savedSearches } = useBuyer()
@@ -36,15 +19,15 @@ export default function SavedSearchesPage() {
   return (
     <>
       <PageTitle
-        title="Saved searches & alerts"
-        description="Get notified when new properties match, or when prices drop."
+        title="Saved searches"
+        description="Searches you saved, ready to run again."
         action={<Link href="/search" className={ctaClass}><TbSearch className="size-4" /> New search</Link>}
       />
       {savedSearches.length === 0 ? (
         <EmptyState
           icon={TbBookmark}
           title="No saved searches"
-          body="Run a search and tap “Save search & get alerts” to be the first to know about new listings."
+          body="Run a search and tap “Save search” to come back to it in one click."
           action={<Link href="/search" className={ctaClass}>Start searching</Link>}
         />
       ) : (
@@ -99,11 +82,12 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {tags(s.filters).map((t) => (
+        {searchTags(s.filters).map((t) => (
           <span key={t} className="rounded-md bg-muted px-2 py-1 text-xs">{t}</span>
         ))}
       </div>
 
+      {/* Alerts are off for now: saved searches are just saved searches.
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
         <button
           type="button"
@@ -131,6 +115,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
           </div>
         )}
       </div>
+      */}
     </div>
   )
 }

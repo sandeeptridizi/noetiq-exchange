@@ -62,7 +62,7 @@ interface Local {
   signedIn: boolean
 }
 
-const LOCAL: Local = { city: "Hyderabad", compare: [], recentlyViewed: [], guestShortlist: [], signedIn: false }
+const LOCAL: Local = { city: "Mumbai", compare: [], recentlyViewed: [], guestShortlist: [], signedIn: false }
 
 const INITIAL: BuyerState = {
   status: "loading",

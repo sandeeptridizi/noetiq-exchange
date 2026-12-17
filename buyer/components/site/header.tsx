@@ -1,21 +1,20 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-  TbBell,
   TbCheck,
   TbChevronDown,
   TbGitCompare,
   TbHeart,
   TbLayoutDashboard,
   TbLogout,
-  TbMapPin,
   TbMenu2,
   TbMessageDots,
   TbCalendarCheck,
   TbUser,
+  TbWorld,
 } from "react-icons/tb"
 
 import { Logo } from "@/components/brand/logo"
@@ -29,30 +28,74 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import { useMeta } from "@/lib/meta"
 import { initials } from "@/lib/format"
+import { COUNTRIES } from "@/lib/site-content"
 import { buyer, useBuyer } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 const SELLER_URL = process.env.NEXT_PUBLIC_SELLER_URL ?? "http://localhost:5173"
 
-const NAV = [
-  { label: "Buy", href: "/search?tx=buy" },
-  { label: "Lease", href: "/search?tx=lease" },
-  { label: "Rent", href: "/search?tx=rent" },
-  { label: "Investments", href: "/search?preLeased=1" },
+/** `match` says which search the link stands for, so it can show as current. */
+const NAV: { label: string; href: string; match?: (q: URLSearchParams) => boolean }[] = [
+  { label: "Buy", href: "/search?tx=buy", match: (q) => q.get("tx") === "buy" },
+  { label: "Lease", href: "/search?tx=lease", match: (q) => q.get("tx") === "lease" },
+  { label: "Rent", href: "/search?tx=rent", match: (q) => q.get("tx") === "rent" },
+  { label: "Investments", href: "/search?preLeased=1", match: (q) => q.get("preLeased") === "1" && !q.get("tx") },
   { label: "Projects", href: "/#projects" },
 ]
+
+/** The country the site is browsing; India is the only market so far. */
+const COUNTRY = COUNTRIES[0]!
+
+/** Top-bar links. Reads the query string, so it renders inside a Suspense boundary. */
+function NavLinks({ overHero, variant, onNavigate }: { overHero: boolean; variant: "bar" | "sheet"; onNavigate?: () => void }) {
+  const pathname = usePathname()
+  const query = useSearchParams()
+  const isActive = (item: (typeof NAV)[number]) => pathname === "/search" && !!item.match?.(query)
+
+  return NAV.map((item) => {
+    const active = isActive(item)
+    return (
+      <Link
+        key={item.label}
+        href={item.href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        className={
+          variant === "sheet"
+            ? cn(
+                "rounded-xl px-3 py-2.5 font-medium hover:bg-muted",
+                active && "bg-brand-soft font-semibold text-brand-ink hover:bg-brand-soft"
+              )
+            : cn(
+                "relative rounded-full px-2.5 py-2 text-sm font-medium transition-colors xl:px-3.5",
+                // A gold bar under the current section, plus a soft pill behind it.
+                "after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand after:opacity-0 after:transition-opacity",
+                active && "font-semibold after:opacity-100",
+                overHero
+                  ? active
+                    ? "bg-white/15 text-white"
+                    : "text-white/90 hover:bg-white/10 hover:text-white"
+                  : active
+                    ? "bg-brand-soft text-brand-ink"
+                    : "text-foreground/80 hover:bg-muted hover:text-foreground"
+              )
+        }
+      >
+        {item.label}
+      </Link>
+    )
+  })
+}
 
 export function SiteHeader() {
   const pathname = usePathname()
   const router = useRouter()
-  const { user, city, shortlist, summary } = useBuyer()
-  const { cities: CITIES } = useMeta()
+  const { user, shortlist } = useBuyer()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const overHero = pathname === "/" && !scrolled
-  const unread = summary?.notifications.unread ?? 0
+  // const unread = useBuyer().summary?.notifications.unread ?? 0 // for the hidden notifications bell
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -93,34 +136,23 @@ export function SiteHeader() {
 
         <DropdownMenu>
           <DropdownMenuTrigger
+            aria-label={`Country: ${COUNTRY.name}`}
             className={cn(
-              "ml-2 hidden items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors md:inline-flex",
+              "ml-2 hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors md:inline-flex",
               overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
             )}
           >
-            <TbMapPin className={cn("size-4", overHero ? "text-gold" : "text-brand-ink")} />
-            {city}
+            <TbWorld className={cn("size-4", overHero ? "text-gold" : "text-brand-ink")} />
+            {COUNTRY.name}
             <TbChevronDown className="size-4 opacity-60" />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Choose a city</DropdownMenuLabel>
-              {CITIES.map((c) => (
-                <DropdownMenuItem
-                  key={c.name}
-                  onClick={() => {
-                    buyer.setCity(c.name)
-                    router.push(`/search?city=${encodeURIComponent(c.name)}`)
-                  }}
-                >
+              <DropdownMenuLabel>Choose a country</DropdownMenuLabel>
+              {COUNTRIES.map((c) => (
+                <DropdownMenuItem key={c.code} onClick={() => router.push("/search")}>
                   <span className="flex-1">{c.name}</span>
-                  {c.name === city ? (
-                    <TbCheck className="text-primary" />
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      {c.listings.toLocaleString("en-IN")}
-                    </span>
-                  )}
+                  {c.code === COUNTRY.code && <TbCheck className="text-primary" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
@@ -129,18 +161,9 @@ export function SiteHeader() {
 
         {/* Tighter spacing between lg and xl, where the full bar only just fits. */}
         <nav className="ml-auto hidden items-center gap-0.5 lg:flex xl:gap-1">
-          {NAV.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className={cn(
-                "rounded-full px-2.5 py-2 text-sm font-medium transition-colors xl:px-3.5",
-                overHero ? "text-white/90 hover:bg-white/10 hover:text-white" : "text-foreground/80 hover:bg-muted hover:text-foreground"
-              )}
-            >
-              {item.label}
-            </Link>
-          ))}
+          <Suspense fallback={null}>
+            <NavLinks overHero={overHero} variant="bar" />
+          </Suspense>
         </nav>
 
         <div className="ml-auto flex items-center gap-1 lg:ml-2">
@@ -152,6 +175,7 @@ export function SiteHeader() {
               </span>
             )}
           </Link>
+          {/* Notifications are hidden for now (page moved to dashboard/_notifications).
           {user && (
             <Link href="/dashboard/notifications" aria-label="Notifications" className={cn(iconBtn, "hidden sm:inline-flex")}>
               <TbBell className="size-5" />
@@ -160,6 +184,7 @@ export function SiteHeader() {
               )}
             </Link>
           )}
+          */}
 
           {user ? (
             <DropdownMenu>
@@ -218,13 +243,15 @@ export function SiteHeader() {
             </Link>
           )}
 
+          {/* Sellers only: a logged-in buyer doesn't need it. */}
+          {!user && (
           <a
             href={SELLER_URL}
             className={cn(
               "ml-1 hidden h-10 shrink-0 items-center gap-2 rounded-full border pr-[5px] pl-4 text-sm font-semibold transition-colors sm:inline-flex lg:pr-4 xl:pr-[5px]",
               overHero
                 ? "border-white/30 bg-white text-primary hover:bg-white/90"
-                : "border-border bg-background hover:bg-muted"
+                : "border-transparent bg-primary text-primary-foreground hover:bg-primary/90"
             )}
           >
             Post property
@@ -233,6 +260,7 @@ export function SiteHeader() {
               FREE
             </span>
           </a>
+          )}
         </div>
       </div>
 
@@ -243,16 +271,9 @@ export function SiteHeader() {
             <Logo />
           </div>
           <nav className="flex flex-col p-3">
-            {NAV.map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted"
-              >
-                {item.label}
-              </Link>
-            ))}
+            <Suspense fallback={null}>
+              <NavLinks overHero={false} variant="sheet" onNavigate={() => setMobileOpen(false)} />
+            </Suspense>
             <div className="my-2 h-px bg-border" />
             <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
               My dashboard
@@ -266,28 +287,29 @@ export function SiteHeader() {
             <Link href="/contact" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
               Contact us
             </Link>
-            <a href={SELLER_URL} className="flex items-center gap-2 rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
-              Post property <span className="inline-flex h-5 items-center rounded-full bg-success px-2 text-[0.65rem] font-bold tracking-wide text-white">FREE</span>
-            </a>
+            {!user && (
+              <a href={SELLER_URL} className="flex items-center gap-2 rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
+                Post property <span className="inline-flex h-5 items-center rounded-full bg-success px-2 text-[0.65rem] font-bold tracking-wide text-white">FREE</span>
+              </a>
+            )}
           </nav>
           <div className="mt-auto border-t p-5">
-            <p className="mb-2 text-xs font-medium text-muted-foreground uppercase">City</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground uppercase">Country</p>
             <div className="flex flex-wrap gap-2">
-              {CITIES.map((c) => (
+              {COUNTRIES.map((c) => (
                 <button
-                  key={c.name}
+                  key={c.code}
                   type="button"
                   onClick={() => {
-                    buyer.setCity(c.name)
                     setMobileOpen(false)
-                    router.push(`/search?city=${encodeURIComponent(c.name)}`)
+                    router.push("/search")
                   }}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-sm",
-                    c.name === city && "border-primary bg-primary text-primary-foreground"
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
+                    c.code === COUNTRY.code && "border-primary bg-primary text-primary-foreground"
                   )}
                 >
-                  {c.name}
+                  <TbWorld className="size-3.5" /> {c.name}
                 </button>
               ))}
             </div>

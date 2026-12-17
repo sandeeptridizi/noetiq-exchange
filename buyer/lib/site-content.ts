@@ -26,12 +26,15 @@ export const IMAGE_POOL: Record<Category, string[]> = {
 
 export const HERO_IMAGE = img("1486406146926-c627a92ad1ab")
 
+/** Countries in the header's selector. India is the only market so far; add more here as they open. */
+export const COUNTRIES = [{ code: "IN", name: "India" }] as const
+
 /** Indicative rents (₹/sq.ft/month) and year-on-year growth, maintained by the content team. */
 export const TOP_LOCALITIES = [
-  { name: "HITEC City", city: "Hyderabad", avgRent: 78, growth: 9.2, image: IMAGE_POOL.office[4] },
-  { name: "Outer Ring Road", city: "Bengaluru", avgRent: 96, growth: 7.4, image: IMAGE_POOL.office[1] },
-  { name: "BKC", city: "Mumbai", avgRent: 310, growth: 5.1, image: IMAGE_POOL.office[3] },
-  { name: "Cyber City", city: "Gurugram", avgRent: 124, growth: 6.3, image: IMAGE_POOL.office[0] },
-  { name: "Hinjewadi", city: "Pune", avgRent: 68, growth: 8.1, image: IMAGE_POOL.office[2] },
-  { name: "OMR", city: "Chennai", avgRent: 64, growth: 6.8, image: IMAGE_POOL.coworking[0] },
+  { name: "Bandra Kurla Complex", city: "Mumbai", avgRent: 310, growth: 5.1, image: IMAGE_POOL.office[3] },
+  { name: "Lower Parel", city: "Mumbai", avgRent: 235, growth: 6.2, image: IMAGE_POOL.office[4] },
+  { name: "Andheri East", city: "Mumbai", avgRent: 140, growth: 7.4, image: IMAGE_POOL.office[1] },
+  { name: "Powai", city: "Mumbai", avgRent: 150, growth: 6.8, image: IMAGE_POOL.office[0] },
+  { name: "Airoli", city: "Navi Mumbai", avgRent: 72, growth: 8.9, image: IMAGE_POOL.office[2] },
+  { name: "Vashi", city: "Navi Mumbai", avgRent: 95, growth: 7.6, image: IMAGE_POOL.coworking[0] },
 ]

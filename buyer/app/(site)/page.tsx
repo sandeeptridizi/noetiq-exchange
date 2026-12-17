@@ -2,7 +2,7 @@ import Link from "next/link"
 import {
   TbArrowRight,
   TbRosetteDiscountCheck,
-  TbBellRinging,
+  TbBookmark,
   TbBuilding,
   TbCalendarCheck,
   TbGitCompare,
@@ -325,11 +325,11 @@ export default async function HomePage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="relative overflow-hidden rounded-3xl bg-primary p-8 text-primary-foreground sm:p-10">
             <div className="absolute -right-10 -bottom-10 size-48 rounded-full bg-white/10" />
-            <TbBellRinging className="size-8 text-gold" />
+            <TbBookmark className="size-8 text-gold" />
             <h3 className="mt-4 text-2xl font-bold">Never miss the right property</h3>
             <p className="mt-2 max-w-md text-primary-foreground/75">
-              Create a free buyer account to save searches, get instant alerts for new matches
-              and price drops, and track every enquiry.
+              Create a free buyer account to save searches, shortlist properties and track
+              every enquiry and site visit.
             </p>
             <Link
               href="/register"

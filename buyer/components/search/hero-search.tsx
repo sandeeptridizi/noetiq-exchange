@@ -64,7 +64,10 @@ type Suggestion = { kind: "locality" | "city" | "project"; label: string; sub: s
 
 export function HeroSearch() {
   const router = useRouter()
-  const { city } = useBuyer()
+  // The header picks a country, so a plain search covers all of it; only the
+  // locate button narrows to the buyer's own city from their profile.
+  const { user } = useBuyer()
+  const homeCity = user?.city || undefined
   const meta = useMeta()
   const [tab, setTab] = useState<Tab>("buy")
   const [category, setCategory] = useState<Category | "">("")
@@ -96,7 +99,6 @@ export function HeroSearch() {
       categories: category ? [category] : undefined,
       maxPrice: BUDGETS[tab][budget]?.max,
       q: q.trim() || undefined,
-      city: q.trim() ? undefined : city,
       ...overrides,
     }
     router.push(`/search?${filtersToQuery(f)}`)
@@ -222,18 +224,21 @@ export function HeroSearch() {
             onChange={(e) => setQ(e.target.value)}
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setFocused(false), 150)}
-            placeholder={`Locality, project or landmark in ${city}`}
+            placeholder="City, locality, project or landmark"
             aria-label="Search location"
             className="h-12 w-full bg-transparent text-[0.95rem] outline-none placeholder:text-muted-foreground"
           />
+          {homeCity && (
           <button
             type="button"
-            title="Use my city"
-            onClick={() => go({ q: undefined, city })}
+            title={`Search in ${homeCity}`}
+            aria-label={`Search in ${homeCity}`}
+            onClick={() => go({ q: undefined, city: homeCity })}
             className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-primary/8 text-primary hover:bg-primary/15 sm:flex dark:text-foreground"
           >
             <TbCurrentLocation className="size-4.5" />
           </button>
+          )}
 
           {focused && matches.length > 0 && (
             <ul className="absolute top-full right-0 left-0 z-30 mt-2 overflow-hidden rounded-2xl border bg-popover py-1.5 shadow-xl">

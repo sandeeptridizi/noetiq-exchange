@@ -328,8 +328,7 @@ export function SearchView() {
               </span>
               <h2 className="mt-4 text-lg font-bold">No properties match these filters</h2>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                Try widening your budget or area, or save this search and we&apos;ll alert you when
-                a matching property is listed.
+                Try widening your budget or area, or save this search to check back later.
               </p>
               <div className="mt-5 flex gap-2">
                 <button type="button" onClick={reset} className="h-10 rounded-full border px-5 text-sm font-medium hover:bg-muted">

@@ -39,7 +39,7 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
     name: "",
     email: "",
     phone: phone ?? "",
-    city: "Hyderabad",
+    city: "Mumbai",
     buyerType: "End user" as BuyerUser["buyerType"],
     interests: [] as Category[],
   })

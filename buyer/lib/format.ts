@@ -1,4 +1,4 @@
-import type { BuyerUser, Category, Property, Transaction } from "./types"
+import type { BuyerUser, Category, Property, SearchFilters, Transaction } from "./types"
 
 /** Indian-style compact amount: ₹4.25 Cr, ₹85 L, ₹45,000. */
 export function formatINR(amount: number): string {
@@ -85,4 +85,23 @@ export const BUYER_TYPE_LABELS: Record<BuyerUser["buyerType"], string> = {
   "End user": "Business owner",
   Investor: "Investor",
   Corporate: "Corporate",
+}
+
+/** Short chips describing a saved search's filters. */
+export function searchTags(f: SearchFilters): string[] {
+  const out: string[] = []
+  if (f.city) out.push(f.city)
+  if (f.transaction) out.push(TRANSACTION_LABELS[f.transaction])
+  f.categories?.forEach((c) => out.push(CATEGORY_LABELS[c]))
+  if (f.minPrice != null) out.push(`Min ${formatINR(f.minPrice)}`)
+  if (f.maxPrice != null) out.push(`Max ${formatINR(f.maxPrice)}`)
+  if (f.minArea != null) out.push(`≥ ${f.minArea.toLocaleString("en-IN")} sq.ft`)
+  if (f.maxArea != null) out.push(`≤ ${f.maxArea.toLocaleString("en-IN")} sq.ft`)
+  f.furnishing?.forEach((x) => out.push(x))
+  if (f.possession) out.push(f.possession)
+  f.postedBy?.forEach((x) => out.push(`By ${x.toLowerCase()}`))
+  if (f.preLeasedOnly) out.push("Pre-leased")
+  if (f.verifiedOnly) out.push("Verified only")
+  if (f.q) out.push(`“${f.q}”`)
+  return out.length ? out : ["All properties"]
 }

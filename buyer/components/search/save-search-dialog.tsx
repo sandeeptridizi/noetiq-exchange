@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { TbBellPlus } from "react-icons/tb"
+import { TbBookmarkPlus } from "react-icons/tb"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -34,7 +34,7 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
       setOpen(false)
       toast.add({
         title: "Search saved",
-        description: "Manage alerts from Saved searches in your dashboard.",
+        description: "Find it under Saved searches in your dashboard.",
         type: "success",
       })
     } catch (error) {
@@ -54,8 +54,8 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
         }}
         className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium hover:bg-muted"
       >
-        <TbBellPlus className="size-4 text-brand-ink" />
-        <span className="hidden sm:inline">Save search & get alerts</span>
+        <TbBookmarkPlus className="size-4 text-brand-ink" />
+        <span className="hidden sm:inline">Save search</span>
         <span className="sm:hidden">Save</span>
       </button>
 
@@ -64,7 +64,7 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
           <DialogHeader>
             <DialogTitle>Save this search</DialogTitle>
             <DialogDescription>
-              We&apos;ll alert you when new properties match, or when prices drop.
+              Keep these filters so you can run this search again in one click.
             </DialogDescription>
           </DialogHeader>
           {user ? (
@@ -83,7 +83,7 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
             </form>
           ) : (
             <p className="rounded-2xl bg-muted p-4 text-sm">
-              Log in or create a free account to save searches and receive alerts.
+              Log in or create a free account to save searches.
             </p>
           )}
           <DialogFooter>

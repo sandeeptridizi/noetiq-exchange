@@ -139,7 +139,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
           </div>
         </Section>
 
-        <Section title="Property preferences" description="Used for recommendations and new-listing alerts.">
+        <Section title="Property preferences" description="Used for recommendations.">
           <p className="mb-2 text-sm font-medium">Property types</p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => (
@@ -162,6 +162,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
           </div>
         </Section>
 
+        {/* Notification channels are hidden in the UI for now; the saved values are kept.
         <Section title="Notifications" description="Choose how we reach you about alerts, replies and visits.">
           <div className="divide-y">
             {([
@@ -188,6 +189,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
             ))}
           </div>
         </Section>
+        */}
 
         {/* Pinned above the compare tray when that is showing. */}
         <div className="sticky bottom-[calc(1rem+var(--compare-tray,0px))] z-10 flex items-center justify-end gap-3 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur">

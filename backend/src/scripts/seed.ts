@@ -13,17 +13,16 @@ const CATEGORIES = [
   ["hospitality", "Hotel & Hospitality"],
 ] as const;
 
+// Demo market: Mumbai and Navi Mumbai only. Sellers can still add other cities later.
 const CITIES: [city: string, state: string, localities: string[]][] = [
-  ["Hyderabad", "Telangana", ["HITEC City", "Gachibowli", "Madhapur", "Kondapur", "Financial District", "Banjara Hills", "Jubilee Hills", "Shamshabad", "Uppal", "Kokapet"]],
-  ["Bengaluru", "Karnataka", ["Whitefield", "Outer Ring Road", "Koramangala", "Electronic City", "Indiranagar", "MG Road", "Hebbal", "Hoskote"]],
-  ["Mumbai", "Maharashtra", ["Bandra Kurla Complex", "Andheri East", "Lower Parel", "Powai", "Bhiwandi", "Navi Mumbai", "Goregaon"]],
-  ["Pune", "Maharashtra", ["Hinjewadi", "Kharadi", "Baner", "Viman Nagar", "Chakan", "Magarpatta"]],
-  ["Chennai", "Tamil Nadu", ["OMR", "Guindy", "Anna Salai", "Sriperumbudur", "Ambattur"]],
-  ["Gurugram", "Haryana", ["Cyber City", "Golf Course Road", "Sohna Road", "Udyog Vihar", "Manesar"]],
-  ["Noida", "Uttar Pradesh", ["Sector 62", "Sector 18", "Noida Expressway", "Sector 132"]],
-  ["Delhi", "Delhi", ["Connaught Place", "Nehru Place", "Okhla", "Saket"]],
-  ["Ahmedabad", "Gujarat", ["SG Highway", "Prahlad Nagar", "Sanand"]],
-  ["Kolkata", "West Bengal", ["Salt Lake Sector V", "New Town", "Park Street"]],
+  ["Mumbai", "Maharashtra", [
+    "Bandra Kurla Complex", "Andheri East", "Lower Parel", "Worli", "Powai", "Goregaon East", "Bandra West",
+    "Kemps Corner", "Nariman Point", "Malad West", "Vikhroli", "Chandivali",
+  ]],
+  ["Navi Mumbai", "Maharashtra", [
+    "Vashi", "Airoli", "Ghansoli", "Mahape", "Rabale", "Turbhe", "Nerul", "Seawoods", "CBD Belapur",
+    "Kharghar", "Taloja", "Ulwe", "Panvel",
+  ]],
 ];
 
 const AMENITIES = [
