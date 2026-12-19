@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { TbCircleCheck, TbSend } from "react-icons/tb"
 
+import { Medallion } from "@/components/site/gold"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { errorMessage } from "@/lib/http"
@@ -70,18 +71,18 @@ export function EnquiryForm({ property }: { property: Property }) {
   if (sent) {
     return (
       <div className="flex flex-col items-center py-4 text-center">
-        <TbCircleCheck className="size-12 text-success" />
-        <h3 className="mt-3 font-bold">Enquiry sent</h3>
+        <Medallion icon={TbCircleCheck} />
+        <h3 className="mt-5 font-bold">Enquiry sent</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Reference <span className="font-mono font-semibold text-foreground">{sent.code}</span>.{" "}
           {property.poster.company ?? property.poster.name} usually responds within 24 hours.
         </p>
         {user ? (
-          <Link href="/dashboard/enquiries" className="mt-4 text-sm font-semibold text-primary hover:underline dark:text-foreground">
+          <Link href="/dashboard/enquiries" className="mt-4 text-sm font-semibold text-brand-ink hover:underline">
             Track in My enquiries →
           </Link>
         ) : (
-          <Link href="/register" className="mt-4 text-sm font-semibold text-primary hover:underline dark:text-foreground">
+          <Link href="/register" className="mt-4 text-sm font-semibold text-brand-ink hover:underline">
             Create an account to track replies →
           </Link>
         )}
@@ -104,7 +105,7 @@ export function EnquiryForm({ property }: { property: Property }) {
             key={p}
             type="button"
             onClick={() => setPurpose(p)}
-            className={cn("rounded-lg py-1.5 text-sm font-medium transition", purpose === p ? "bg-card shadow-sm" : "text-muted-foreground")}
+            className={cn("rounded-lg py-1.5 text-sm font-medium transition", purpose === p ? "bg-onyx font-semibold text-gold shadow-sm" : "text-muted-foreground hover:text-foreground")}
           >
             {p}
           </button>

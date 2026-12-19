@@ -56,7 +56,7 @@ export default function EnquiriesPage() {
                   onClick={() => setFilter(f)}
                   className={cn(
                     "shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium",
-                    filter === f ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
+                    filter === f ? "border-onyx bg-onyx text-gold shadow-sm" : "bg-card hover:border-brand/50 hover:bg-muted"
                   )}
                 >
                   {f} {n != null && <span className="opacity-60">{n}</span>}
@@ -108,7 +108,7 @@ function EnquiryCard({ e, p, phone }: { e: Enquiry; p: Property; phone?: string 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <Link href={`/property/${p.id}`} className="font-semibold hover:text-primary">{p.title}</Link>
+              <Link href={`/property/${p.id}`} className="font-semibold transition-colors hover:text-brand-ink">{p.title}</Link>
               <p className="text-sm text-muted-foreground">
                 {p.locality}, {p.city} · <span className="font-semibold text-foreground">{formatPrice(p)}</span>
               </p>

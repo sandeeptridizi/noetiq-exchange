@@ -181,7 +181,7 @@ function ProfileForm({ user }: { user: BuyerUser }) {
                   aria-checked={draft[k]}
                   aria-label={label}
                   onClick={() => set(k, !draft[k])}
-                  className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", draft[k] ? "bg-primary" : "bg-input")}
+                  className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", draft[k] ? "bg-brand" : "bg-input")}
                 >
                   <span className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform", draft[k] && "translate-x-5")} />
                 </button>

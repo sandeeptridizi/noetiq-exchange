@@ -1,9 +1,11 @@
 "use client"
 
 import Link from "next/link"
-import { TbCheck, TbGitCompare, TbMinus, TbPlus, TbTrophy, TbX } from "react-icons/tb"
+import { TbArrowRight, TbCheck, TbGitCompare, TbMinus, TbPlus, TbTrash, TbTrophy, TbX } from "react-icons/tb"
 
 import { PropertyImage } from "@/components/property/property-image"
+import { Medallion } from "@/components/site/gold"
+import { PageHero } from "@/components/site/page-hero"
 import { CATEGORY_LABELS, TRANSACTION_LABELS, formatArea, formatPrice } from "@/lib/format"
 import { useProperties } from "@/lib/properties"
 import { buyer, MAX_COMPARE, useBuyer } from "@/lib/store"
@@ -73,30 +75,56 @@ export default function ComparePage() {
   const { items, loading } = useProperties(compare)
   const amenities = [...new Set(items.flatMap((p) => p.amenities))]
 
+  const crumbs = [{ label: "Home", href: "/" }, { label: "Compare" }]
+
   if (loading && items.length === 0) {
     return (
-      <div className="container-page py-8" aria-busy="true" aria-label="Loading comparison">
-        <div className="h-9 w-64 animate-pulse rounded-lg bg-muted" />
-        <div className="mt-6 h-[32rem] animate-pulse rounded-2xl bg-muted" />
-      </div>
+      <>
+        <PageHero compact crumbs={crumbs} eyebrow="Side by side" title="Compare" highlight="properties" />
+        <div className="container-page py-10" aria-busy="true" aria-label="Loading comparison">
+          <div className="h-[32rem] animate-pulse rounded-3xl bg-muted" />
+        </div>
+      </>
     )
   }
 
   if (items.length === 0) {
     return (
-      <div className="container-page flex flex-col items-center py-24 text-center">
-        <span className="flex size-16 items-center justify-center rounded-2xl bg-primary/8 text-primary dark:text-foreground">
-          <TbGitCompare className="size-8" />
-        </span>
-        <h1 className="mt-5 text-2xl font-bold">Compare properties side by side</h1>
-        <p className="mt-2 max-w-md text-muted-foreground">
-          Tick <strong>Compare</strong> on up to {MAX_COMPARE} listings to see price, area,
-          efficiency, terms and amenities next to each other.
-        </p>
-        <Link href="/search" className="mt-6 inline-flex h-11 items-center rounded-full bg-brand px-6 font-semibold gilt hover:bg-brand/90">
-          Browse properties
-        </Link>
-      </div>
+      <>
+        <PageHero
+          crumbs={crumbs}
+          eyebrow="Side by side"
+          title="Compare properties"
+          highlight="side by side."
+          description={
+            <>
+              Tick <strong className="font-semibold text-gold">Compare</strong> on up to {MAX_COMPARE} listings to see price, area,
+              efficiency, terms and amenities next to each other.
+            </>
+          }
+          aside={<Medallion icon={TbGitCompare} size="lg" className="ring-gold/15" />}
+        >
+          <Link href="/search" className="inline-flex h-12 items-center gap-2 rounded-full bg-brand gilt px-7 font-semibold shadow-lg shadow-gold/25">
+            Browse properties <TbArrowRight className="size-4" />
+          </Link>
+        </PageHero>
+
+        <ol className="container-page grid gap-4 pt-12 sm:grid-cols-3">
+          {[
+            { title: "Tick Compare", body: "On any listing card or property page." },
+            { title: `Pick up to ${MAX_COMPARE}`, body: "They wait in the tray at the bottom of the screen." },
+            { title: "See the winner", body: "The best value in each row is marked in gold." },
+          ].map((s, i) => (
+            <li key={s.title} className="flex items-start gap-4 rounded-3xl border bg-card p-5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-onyx font-heading font-bold text-gold">{i + 1}</span>
+              <span>
+                <span className="block font-semibold">{s.title}</span>
+                <span className="block text-sm text-muted-foreground">{s.body}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </>
     )
   }
 
@@ -118,36 +146,47 @@ export default function ComparePage() {
   const labelCell = "sticky left-0 z-20 bg-card shadow-[1px_0_0_var(--border)]"
 
   return (
-    <div className="container-page py-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Compare properties</h1>
-          <p className="mt-1 text-muted-foreground">
-            {items.length} of {MAX_COMPARE} selected ·{" "}
-            <span className="inline-flex items-center gap-1">
-              <TbTrophy className="size-3.5 text-brand-ink" /> marks the best value in a row
-            </span>
-          </p>
-        </div>
-        <div className="flex items-center gap-4">
+    <>
+    <PageHero
+      compact
+      crumbs={crumbs}
+      eyebrow={`${items.length} of ${MAX_COMPARE} selected`}
+      title="Compare"
+      highlight="properties"
+      description={
+        <p className="inline-flex items-center gap-2 text-base">
+          <span className="flex size-6 items-center justify-center rounded-full bg-brand gilt">
+            <TbTrophy className="size-3.5" />
+          </span>
+          marks the best value in each row
+        </p>
+      }
+      aside={
+        <div className="flex flex-wrap items-center gap-2">
           {canAdd && (
-            <Link href="/search" className="inline-flex items-center gap-1 text-sm font-semibold text-primary sm:hidden dark:text-foreground">
+            <Link href="/search" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand gilt px-4 text-sm font-semibold shadow-lg shadow-gold/20">
               <TbPlus className="size-4" /> Add property
             </Link>
           )}
-          <button type="button" onClick={() => buyer.clearCompare()} className="text-sm font-medium text-muted-foreground hover:text-foreground">
-            Clear all
+          <button
+            type="button"
+            onClick={() => buyer.clearCompare()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-gold/30 px-4 text-sm font-medium text-white/80 transition-colors hover:border-gold hover:text-gold"
+          >
+            <TbTrash className="size-4" /> Clear all
           </button>
         </div>
-      </div>
+      }
+    />
+    <div className="container-page pt-10">
       {items.length > 2 && (
-        <p className="mt-2 text-xs text-muted-foreground sm:hidden">Swipe sideways to see every property.</p>
+        <p className="mb-3 text-xs text-muted-foreground sm:hidden">Swipe sideways to see every property.</p>
       )}
 
-      <div className="mt-6 overflow-x-auto rounded-2xl border bg-card">
+      <div className="overflow-x-auto rounded-3xl border bg-card shadow-sm">
         <div className="min-w-fit [--add:0px] [--col:7.4rem] [--label:5.5rem] sm:[--add:minmax(13rem,1fr)] sm:[--col:13rem] sm:[--label:9rem]">
           {/* Header row */}
-          <div className="grid border-b" style={{ gridTemplateColumns: cols }}>
+          <div className="grid" style={{ gridTemplateColumns: cols }}>
             <div className={cn("p-2.5 sm:p-4", labelCell)} />
             {items.map((p) => (
               <div key={p.id} className="relative min-w-0 border-l p-2 sm:p-4">
@@ -155,15 +194,15 @@ export default function ComparePage() {
                   type="button"
                   aria-label={`Remove ${p.title}`}
                   onClick={() => buyer.toggleCompare(p.id)}
-                  className="absolute top-3.5 right-3.5 z-10 flex size-7 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 sm:top-6 sm:right-6"
+                  className="absolute top-3.5 right-3.5 z-10 flex size-7 items-center justify-center rounded-full bg-onyx/70 text-white ring-1 ring-gold/30 backdrop-blur transition-colors hover:bg-onyx hover:text-gold sm:top-6 sm:right-6"
                 >
                   <TbX className="size-4" />
                 </button>
-                <PropertyImage src={p.images[0]} alt={p.title} className="aspect-[4/3] w-full rounded-xl" />
-                <Link href={`/property/${p.id}`} className="mt-2 line-clamp-3 block text-sm leading-snug font-semibold hover:text-primary sm:mt-3 sm:line-clamp-2 sm:text-base">
+                <PropertyImage src={p.images[0]} alt={p.title} className="aspect-[4/3] w-full rounded-xl ring-1 ring-black/5" />
+                <Link href={`/property/${p.id}`} className="mt-2 line-clamp-3 block text-sm leading-snug font-semibold transition-colors hover:text-brand-ink sm:mt-3 sm:line-clamp-2 sm:text-base">
                   {p.title}
                 </Link>
-                <p className="mt-1 text-base font-extrabold sm:text-lg">{formatPrice(p)}</p>
+                <p className="mt-1 font-heading text-base font-extrabold sm:text-lg">{formatPrice(p)}</p>
                 <Link
                   href={`/property/${p.id}#contact`}
                   className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-full bg-brand gilt text-sm font-semibold hover:bg-brand/90 sm:mt-3"
@@ -176,9 +215,12 @@ export default function ComparePage() {
               <div className="hidden border-l p-4 sm:block">
                 <Link
                   href="/search"
-                  className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary"
+                  className="group flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-brand/40 bg-champagne/50 text-sm font-medium text-muted-foreground transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand-ink"
                 >
-                  <TbPlus className="size-6" /> Add a property
+                  <span className="flex size-11 items-center justify-center rounded-full bg-brand gilt transition-transform group-hover:rotate-90">
+                    <TbPlus className="size-5" />
+                  </span>
+                  Add a property
                 </Link>
               </div>
             )}
@@ -186,18 +228,20 @@ export default function ComparePage() {
 
           {ROWS.map((g) => (
             <div key={g.group}>
-              <div className="bg-muted/60 px-2.5 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase sm:px-4">
-                <span className="sticky left-2.5 inline-block sm:left-4">{g.group}</span>
-              </div>
+              <GroupRow label={g.group} />
               {g.rows.map((row) => {
                 const best = bestIds(row)
                 return (
                   <div key={row.label} className="grid border-t text-sm" style={{ gridTemplateColumns: cols }}>
                     <div className={cn("flex items-center p-2.5 text-xs font-medium text-muted-foreground sm:p-4 sm:text-sm", labelCell)}>{row.label}</div>
                     {items.map((p) => (
-                      <div key={p.id} className={cn("flex min-w-0 items-center justify-center gap-1.5 border-l p-2.5 text-center text-[0.8125rem] leading-snug font-semibold sm:p-4 sm:text-sm", best.has(p.id) && "bg-success-soft text-success")}>
+                      <div key={p.id} className={cn("flex min-w-0 items-center justify-center gap-1.5 border-l p-2.5 text-center text-[0.8125rem] leading-snug font-semibold sm:p-4 sm:text-sm", best.has(p.id) && "bg-brand-soft text-brand-ink")}>
                         {row.value(p)}
-                        {best.has(p.id) && <TbTrophy className="size-3.5 shrink-0 text-brand-ink" />}
+                        {best.has(p.id) && (
+                          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand gilt">
+                            <TbTrophy className="size-3" />
+                          </span>
+                        )}
                       </div>
                     ))}
                     {canAdd && <div className="hidden border-l sm:block" />}
@@ -207,16 +251,16 @@ export default function ComparePage() {
             </div>
           ))}
 
-          <div className="bg-muted/60 px-2.5 py-2 text-xs font-bold tracking-wider text-muted-foreground uppercase sm:px-4">
-            <span className="sticky left-2.5 inline-block sm:left-4">Amenities</span>
-          </div>
+          <GroupRow label="Amenities" />
           {amenities.map((a) => (
             <div key={a} className="grid border-t text-sm" style={{ gridTemplateColumns: cols }}>
               <div className={cn("flex items-center p-2.5 text-xs text-muted-foreground sm:px-4 sm:py-3 sm:text-sm", labelCell)}>{a}</div>
               {items.map((p) => (
                 <div key={p.id} className="flex items-center justify-center border-l p-3">
                   {p.amenities.includes(a) ? (
-                    <TbCheck className="size-4 text-success" />
+                    <span className="flex size-6 items-center justify-center rounded-full bg-brand-soft text-brand-ink ring-1 ring-brand/30">
+                      <TbCheck className="size-3.5" />
+                    </span>
                   ) : (
                     <TbMinus className="size-4 text-muted-foreground/50" />
                   )}
@@ -227,9 +271,22 @@ export default function ComparePage() {
           ))}
         </div>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-4 text-xs text-muted-foreground">
         Annual rent on pre-leased assets is shown as yield on asking price. Figures are as listed by sellers; verify details during your site visit.
       </p>
+    </div>
+    </>
+  )
+}
+
+/** A band naming a group of rows; the label stays put while the table scrolls sideways. */
+function GroupRow({ label }: { label: string }) {
+  return (
+    <div className="border-t bg-champagne px-2.5 py-2.5 text-xs font-bold tracking-[0.16em] text-brand-ink uppercase sm:px-4">
+      <span className="sticky left-2.5 inline-flex items-center gap-2 sm:left-4">
+        <span aria-hidden className="size-1.5 rotate-45 bg-brand" />
+        {label}
+      </span>
     </div>
   )
 }

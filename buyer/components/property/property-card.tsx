@@ -28,12 +28,22 @@ function TxBadge({ p }: { p: Property }) {
       className={cn(
         "rounded-full px-2.5 py-1 text-[0.7rem] font-semibold tracking-wide uppercase shadow-sm",
         p.transaction === "buy"
-          ? "bg-primary text-primary-foreground"
-          : "bg-white/95 text-primary dark:bg-black/60 dark:text-white"
+          ? "bg-onyx/90 text-gold ring-1 ring-gold/40 backdrop-blur"
+          : "bg-white/95 text-foreground dark:bg-black/60 dark:text-white"
       )}
     >
       {TRANSACTION_LABELS[p.transaction]}
     </span>
+  )
+}
+
+/** A gold hairline that draws across the top of a card on hover. */
+function GoldEdge() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 origin-left scale-x-0 bg-(image:--gilt) transition-transform duration-500 group-hover:scale-x-100"
+    />
   )
 }
 
@@ -77,10 +87,11 @@ export function PropertyCard({
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/5",
+        "group relative flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-all duration-300 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-xl hover:shadow-brand/10",
         className
       )}
     >
+      <GoldEdge />
       <div className="relative aspect-[4/3] overflow-hidden">
         <PropertyImage
           src={p.images[0]}
@@ -108,7 +119,7 @@ export function PropertyCard({
           </span>
         </p>
         <div className="mt-1 flex gap-1.5 overflow-hidden text-xs whitespace-nowrap">
-          <span className="rounded-md bg-muted px-2 py-1">{CATEGORY_LABELS[p.category]}</span>
+          <span className="rounded-md bg-brand-soft px-2 py-1 font-medium text-brand-ink">{CATEGORY_LABELS[p.category]}</span>
           <span className="rounded-md bg-muted px-2 py-1">{formatArea(p.areaSqft)}</span>
         </div>
         <div className="mt-auto flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
@@ -126,7 +137,8 @@ export function PropertyCard({
 /** Wide result row used on the search page, in the style of portal listings. */
 export function PropertyListItem({ property: p }: { property: Property }) {
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-all hover:shadow-lg hover:shadow-primary/5 sm:flex-row">
+    <article className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-all duration-300 hover:border-brand/40 hover:shadow-xl hover:shadow-brand/10 sm:flex-row">
+      <GoldEdge />
       <div className="relative aspect-[16/10] shrink-0 overflow-hidden sm:aspect-auto sm:w-72 lg:w-80">
         <PropertyImage
           src={p.images[0]}
@@ -140,14 +152,15 @@ export function PropertyListItem({ property: p }: { property: Property }) {
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-brand-ink uppercase">
+              <span aria-hidden className="size-1.5 rotate-45 bg-brand" />
               {CATEGORY_LABELS[p.category]}
               {p.projectName ? ` · ${p.projectName}` : ""}
             </p>
-            <h3 className="mt-0.5 text-lg leading-snug font-semibold">
+            <h3 className="mt-1 text-lg leading-snug font-semibold">
               <Link
                 href={`/property/${p.id}`}
-                className="after:absolute after:inset-0 hover:text-primary"
+                className="transition-colors after:absolute after:inset-0 group-hover:text-brand-ink"
               >
                 {p.title}
               </Link>
@@ -164,22 +177,22 @@ export function PropertyListItem({ property: p }: { property: Property }) {
         </div>
 
         {/* Values wrap rather than truncate, so "Fully furnished" stays readable on a phone. */}
-        <dl className="grid grid-cols-3 divide-x rounded-xl border bg-muted/40 text-sm">
+        <dl className="grid grid-cols-3 divide-x rounded-xl border bg-champagne/60 text-sm">
           <div className="min-w-0 px-2 py-2 sm:px-3">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <TbRuler2 className="size-3" /> Super area
+              <TbRuler2 className="size-3 text-brand-ink" /> Super area
             </dt>
             <dd className="leading-snug font-semibold">{formatArea(p.areaSqft)}</dd>
           </div>
           <div className="min-w-0 px-2 py-2 sm:px-3">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <TbSofa className="size-3" /> Furnishing
+              <TbSofa className="size-3 text-brand-ink" /> Furnishing
             </dt>
             <dd className="leading-snug font-semibold">{p.furnishing}</dd>
           </div>
           <div className="min-w-0 px-2 py-2 sm:px-3">
             <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-              <TbKey className="size-3" /> Status
+              <TbKey className="size-3 text-brand-ink" /> Status
             </dt>
             <dd className="leading-snug font-semibold">{p.possession}</dd>
           </div>
@@ -196,7 +209,7 @@ export function PropertyListItem({ property: p }: { property: Property }) {
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-3">
           <div className="flex items-center gap-2 text-sm">
-            <span className="flex size-8 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
+            <span className="flex size-8 items-center justify-center rounded-full bg-onyx text-xs font-bold text-gold ring-2 ring-brand-soft">
               {(p.poster.company ?? p.poster.name).slice(0, 1)}
             </span>
             <span className="leading-tight">

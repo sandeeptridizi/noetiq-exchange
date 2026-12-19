@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { TbEye, TbEyeOff } from "react-icons/tb"
 
 import { isValidPhone, OtpStep } from "@/components/auth/otp-step"
+import { GoldTick } from "@/components/site/gold"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
@@ -73,6 +74,7 @@ export function LoginForm({ next }: { next: string }) {
 
   return (
     <div>
+      <p className="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-[0.18em] text-brand-ink uppercase"><GoldTick /> Welcome back</p>
       <h1 className="text-3xl font-bold">Log in</h1>
       <p className="mt-1 text-muted-foreground">Access your shortlist, enquiries and site visits.</p>
 
@@ -85,7 +87,7 @@ export function LoginForm({ next }: { next: string }) {
               setMethod(m)
               setError("")
             }}
-            className={cn("rounded-full py-2 text-sm font-semibold transition", method === m ? "bg-card shadow-sm" : "text-muted-foreground")}
+            className={cn("rounded-full py-2 text-sm font-semibold transition", method === m ? "bg-onyx text-gold shadow-sm" : "text-muted-foreground hover:text-foreground")}
           >
             {m === "otp" ? "Mobile OTP" : "Email & password"}
           </button>
@@ -126,7 +128,7 @@ export function LoginForm({ next }: { next: string }) {
             </div>
             {error && <p className="mt-1.5 text-sm text-destructive">{error}</p>}
           </div>
-          <Button type="submit" size="lg" className="h-11 w-full" disabled={busy}>{busy ? "Sending…" : "Send OTP"}</Button>
+          <Button type="submit" size="lg" variant="gold" className="h-11 w-full" disabled={busy}>{busy ? "Sending…" : "Send OTP"}</Button>
         </form>
       ) : (
         <form
@@ -149,7 +151,7 @@ export function LoginForm({ next }: { next: string }) {
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <label htmlFor="password" className="text-sm font-medium">Password</label>
-              <button type="button" onClick={() => setMethod("otp")} className="text-xs font-medium text-primary hover:underline dark:text-foreground">
+              <button type="button" onClick={() => setMethod("otp")} className="text-xs font-medium text-brand-ink hover:underline">
                 Forgot password? Use OTP
               </button>
             </div>
@@ -161,13 +163,13 @@ export function LoginForm({ next }: { next: string }) {
             </div>
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" size="lg" className="h-11 w-full" disabled={busy}>{busy ? "Logging in…" : "Log in"}</Button>
+          <Button type="submit" size="lg" variant="gold" className="h-11 w-full" disabled={busy}>{busy ? "Logging in…" : "Log in"}</Button>
         </form>
       )}
 
       <p className="mt-8 text-center text-sm text-muted-foreground">
         New to NOETIQ Exchange?{" "}
-        <Link href={`/register?next=${encodeURIComponent(next)}`} className="font-semibold text-primary hover:underline dark:text-foreground">
+        <Link href={`/register?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-ink hover:underline">
           Create a free account
         </Link>
       </p>

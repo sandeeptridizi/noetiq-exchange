@@ -28,17 +28,17 @@ export function ShareButton({ title }: { title: string }) {
           toast.add({ title: "Link copied", type: "success", timeout: 2000 })
         }
       }}
-      className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium hover:bg-muted"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium transition-colors hover:border-brand/50 hover:bg-brand-soft"
     >
-      <TbShare className="size-4" /> Share
+      <TbShare className="size-4 text-brand-ink" /> Share
     </button>
   )
 }
 
 export function CompareChip({ id }: { id: string }) {
   return (
-    <span className="inline-flex h-9 items-center rounded-full border px-3.5 hover:bg-muted">
-      <CompareToggle id={id} className="text-sm text-foreground" />
+    <span className="inline-flex h-9 items-center rounded-full border bg-card px-3.5 transition-colors hover:border-brand/50 hover:bg-brand-soft">
+      <CompareToggle id={id} className="text-sm" />
     </span>
   )
 }

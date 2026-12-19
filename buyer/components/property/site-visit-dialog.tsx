@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { TbCalendarCheck, TbCircleCheck, TbMinus, TbPlus, TbUsers, TbVideo } from "react-icons/tb"
 
+import { Medallion } from "@/components/site/gold"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -77,7 +78,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
           setOpen(true)
         }}
         className={cn(
-          "inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-primary font-semibold text-primary transition hover:bg-primary hover:text-primary-foreground dark:border-foreground dark:text-foreground",
+          "inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-brand font-semibold text-foreground transition hover:bg-brand hover:text-brand-foreground [&>svg]:text-brand-ink hover:[&>svg]:text-brand-foreground",
           className
         )}
       >
@@ -90,8 +91,8 @@ export function SiteVisitButton({ property, className }: { property: Property; c
         <DialogContent className="max-h-[calc(100svh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg">
           {done ? (
             <div className="flex flex-col items-center py-4 text-center">
-              <TbCircleCheck className="size-14 text-success" />
-              <DialogTitle className="mt-4 text-lg">Visit requested</DialogTitle>
+              <Medallion icon={TbCircleCheck} size="lg" />
+              <DialogTitle className="mt-6 text-lg">Visit requested</DialogTitle>
               <DialogDescription className="mt-2">
                 {done.mode} on{" "}
                 <strong className="text-foreground">
@@ -99,7 +100,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                 </strong>
                 , {done.slot}. You&apos;ll be notified once the seller confirms.
               </DialogDescription>
-              <Link href="/dashboard/site-visits" className="mt-5 text-sm font-semibold text-primary hover:underline dark:text-foreground">
+              <Link href="/dashboard/site-visits" className="mt-5 text-sm font-semibold text-brand-ink hover:underline">
                 View my site visits →
               </Link>
             </div>
@@ -115,7 +116,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                   <p className="text-sm">Log in to book a visit and track its status.</p>
                   <Link
                     href={`/login?next=/property/${property.id}`}
-                    className="mt-3 inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
+                    className="mt-3 inline-flex h-10 items-center rounded-full bg-brand gilt px-5 text-sm font-semibold"
                   >
                     Log in with OTP
                   </Link>
@@ -130,7 +131,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                         onClick={() => setMode(m)}
                         className={cn(
                           "flex items-center gap-2 rounded-2xl border p-3 text-left text-sm font-medium transition",
-                          mode === m ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted"
+                          mode === m ? "border-brand bg-brand-soft text-brand-ink ring-1 ring-brand" : "hover:bg-muted"
                         )}
                       >
                         {m === "In person" ? <TbUsers className="size-4" /> : <TbVideo className="size-4" />}
@@ -149,7 +150,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                           onClick={() => setDay(i)}
                           className={cn(
                             "flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2 transition",
-                            day === i ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
+                            day === i ? "border-onyx bg-onyx text-gold shadow-md" : "hover:border-brand/50 hover:bg-muted"
                           )}
                         >
                           <span className="text-[0.65rem] font-medium uppercase opacity-70">
@@ -172,7 +173,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                           onClick={() => setSlot(s)}
                           className={cn(
                             "rounded-xl border px-2 py-2 text-xs font-medium transition",
-                            slot === s ? "border-primary bg-primary/8 text-primary ring-1 ring-primary dark:text-foreground" : "hover:bg-muted"
+                            slot === s ? "border-brand bg-brand-soft font-semibold text-brand-ink ring-1 ring-brand" : "hover:border-brand/50 hover:bg-muted"
                           )}
                         >
                           {s}
@@ -202,7 +203,7 @@ export function SiteVisitButton({ property, className }: { property: Property; c
                     </p>
                   )}
 
-                  <Button size="lg" className="h-11 w-full" disabled={!slot || busy} onClick={() => void request()}>
+                  <Button size="lg" variant="gold" className="h-11 w-full" disabled={!slot || busy} onClick={() => void request()}>
                     {busy ? "Requesting…" : slot ? "Request visit" : "Select a time slot"}
                   </Button>
                 </div>

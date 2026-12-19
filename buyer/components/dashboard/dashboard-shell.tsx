@@ -18,6 +18,8 @@ import {
 } from "react-icons/tb"
 import type { IconType } from "react-icons"
 
+import { GoldDivider, GoldTick, Medallion } from "@/components/site/gold"
+import { PageHero } from "@/components/site/page-hero"
 import { BUYER_TYPE_LABELS, initials } from "@/lib/format"
 import { buyer, useBuyer, useHydrated } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -61,6 +63,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   if (!hydrated || s.status === "loading") {
     return (
+      <>
+      <div className="h-44 bg-onyx" aria-hidden />
       <div className="container-page grid grid-cols-1 gap-8 py-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <div className="hidden h-96 animate-pulse rounded-2xl bg-muted lg:block" />
         <div className="space-y-4">
@@ -73,29 +77,30 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <div className="h-64 animate-pulse rounded-2xl bg-muted" />
         </div>
       </div>
+      </>
     )
   }
 
   if (!s.user) {
     return (
-      <div className="container-page flex flex-col items-center py-24 text-center">
-        <span className="flex size-16 items-center justify-center rounded-2xl bg-primary/8 text-primary dark:text-foreground">
-          <TbLock className="size-7" />
-        </span>
-        <h1 className="mt-5 text-2xl font-bold">Log in to see your dashboard</h1>
-        <p className="mt-2 max-w-md text-muted-foreground">
-          Your shortlist, saved searches, enquiries and site visits live here. Log in with your
-          mobile number. It takes a few seconds.
-        </p>
-        <div className="mt-6 flex gap-3">
-          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="inline-flex h-11 items-center rounded-full bg-primary px-6 font-semibold text-primary-foreground hover:bg-primary/90">
+      <PageHero
+        crumbs={[{ label: "Home", href: "/" }, { label: "Dashboard" }]}
+        className="min-h-[calc(100svh-4.25rem)]"
+        eyebrow="Buyer dashboard"
+        title="Log in to see your"
+        highlight="dashboard."
+        description="Your shortlist, saved searches, enquiries and site visits live here. Log in with your mobile number. It takes a few seconds."
+        aside={<Medallion icon={TbLock} size="lg" className="ring-gold/15" />}
+      >
+        <div className="flex flex-wrap gap-3">
+          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="inline-flex h-12 items-center rounded-full bg-brand gilt px-7 font-semibold shadow-lg shadow-gold/25">
             Log in
           </Link>
-          <Link href={`/register?next=${encodeURIComponent(pathname)}`} className="inline-flex h-11 items-center rounded-full border px-6 font-semibold hover:bg-muted">
+          <Link href={`/register?next=${encodeURIComponent(pathname)}`} className="inline-flex h-12 items-center rounded-full border border-gold/35 px-7 font-semibold text-white transition-colors hover:border-gold hover:bg-gold/10 hover:text-gold">
             Create account
           </Link>
         </div>
-      </div>
+      </PageHero>
     )
   }
 
@@ -124,29 +129,63 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     { title: "Account", items: [{ href: "/dashboard/profile", label: "Profile & settings", icon: TbUser }] },
   ]
   const isActive = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href))
+  const current = groups.flatMap((g) => g.items).find((i) => isActive(i.href))
+  const hour = new Date().getHours()
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
 
   return (
-    <div className="container-page grid grid-cols-1 gap-6 py-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8 lg:py-8">
+    <>
+    <PageHero
+      crumbs={[
+        { label: "Home", href: "/" },
+        { label: "Dashboard", href: "/dashboard" },
+        ...(current && current.href !== "/dashboard" ? [{ label: current.label }] : []),
+      ]}
+      eyebrow={today}
+      title={`${greet},`}
+      highlight={s.user.name.split(" ")[0]}
+      description="Here's what's happening with your property search."
+      aside={
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/dashboard/saved-searches"
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-gold/35 bg-white/5 px-5 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:border-gold hover:text-gold"
+          >
+            <TbBookmark className="size-4 text-gold" /> Saved searches
+          </Link>
+          <Link
+            href="/search"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-brand gilt px-5 text-sm font-semibold shadow-lg shadow-gold/20"
+          >
+            <TbSearch className="size-4" /> Find properties
+          </Link>
+        </div>
+      }
+    />
+    <div className="container-page grid grid-cols-1 gap-6 py-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8 lg:py-10">
       {/* min-w-0 lets the tab strip scroll inside the page instead of widening it. */}
       <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-        <div className="lg:overflow-hidden lg:rounded-2xl lg:border lg:bg-card lg:shadow-sm">
+        <div className="lg:overflow-hidden lg:rounded-3xl lg:border lg:bg-card lg:shadow-lg lg:shadow-black/5">
           {/* Profile header (desktop) */}
-          <div className="relative hidden border-b p-4 lg:block">
+          <div className="relative isolate hidden overflow-hidden bg-onyx p-4 text-white lg:block">
+            <div aria-hidden className="absolute inset-0 -z-10 gold-grid opacity-70" />
+            <div aria-hidden className="absolute -top-12 -right-12 -z-10 size-36 rounded-full bg-gold/20 blur-3xl" />
             <div className="flex items-center gap-3">
-              <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand/80 text-sm font-bold text-brand-foreground shadow-sm ring-4 ring-brand-soft">
+              <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-brand gilt text-sm font-bold shadow-lg shadow-gold/20 ring-2 ring-gold/30 ring-offset-2 ring-offset-onyx">
                 {initials(s.user.name)}
               </span>
               <div className="min-w-0">
-                <p className="truncate font-semibold leading-tight">{s.user.name}</p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{s.user.email}</p>
+                <p className="truncate leading-tight font-semibold">{s.user.name}</p>
+                <p className="mt-0.5 truncate text-xs text-white/55">{s.user.email}</p>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/8 px-2 py-0.5 text-[11px] font-semibold text-primary dark:bg-white/10 dark:text-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full bg-gold/15 px-2 py-0.5 text-[11px] font-semibold text-gold ring-1 ring-gold/30">
                 <TbBriefcase className="size-3" />
                 {BUYER_TYPE_LABELS[s.user.buyerType]}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/75">
                 <TbMapPin className="size-3" />
                 {s.user.city}
               </span>
@@ -161,7 +200,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             {groups.map((group, gi) => (
               <div key={gi} className="contents lg:block lg:py-1">
                 {group.title && (
-                  <p className="hidden px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase lg:block">
+                  <p className="hidden items-center gap-2 px-3 pt-3 pb-1.5 text-[11px] font-bold tracking-[0.16em] text-brand-ink uppercase lg:flex">
+                    <span aria-hidden className="size-1 rotate-45 bg-brand" />
                     {group.title}
                   </p>
                 )}
@@ -175,12 +215,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                       className={cn(
                         "group relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm whitespace-nowrap transition-colors lg:my-0.5",
                         active
-                          ? "bg-primary font-semibold text-primary-foreground shadow-sm lg:bg-primary/8 lg:text-primary lg:shadow-none dark:lg:bg-white/10 dark:lg:text-foreground"
+                          ? "bg-onyx font-semibold text-gold shadow-sm lg:bg-brand-soft lg:text-brand-ink lg:shadow-none"
                           : "border bg-card font-medium text-muted-foreground hover:bg-muted hover:text-foreground lg:border-transparent lg:bg-transparent"
                       )}
                     >
-                      {active && <span aria-hidden className="absolute top-1/2 -left-2 hidden h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary lg:block dark:bg-foreground" />}
-                      <item.icon className={cn("size-4.5 shrink-0", !active && "text-muted-foreground/80 group-hover:text-foreground")} />
+                      {active && <span aria-hidden className="absolute top-1/2 -left-2 hidden h-6 w-1 -translate-y-1/2 rounded-r-full bg-(image:--gilt) lg:block" />}
+                      <item.icon className={cn("size-4.5 shrink-0", !active && "text-muted-foreground/80 group-hover:text-brand-ink")} />
                       <span className="flex-1">{item.label}</span>
                       {!!item.count && (
                         <span
@@ -189,7 +229,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                             item.alert
                               ? "bg-brand text-brand-foreground"
                               : active
-                                ? "bg-white/20 lg:bg-primary/10"
+                                ? "bg-gold/20 lg:bg-brand lg:text-brand-foreground"
                                 : "bg-muted text-muted-foreground"
                           )}
                         >
@@ -207,7 +247,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <div className="hidden border-t p-3 lg:block">
             <Link
               href="/search"
-              className="flex items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              className="flex items-center justify-center gap-2 rounded-xl bg-brand gilt px-3 py-2.5 text-sm font-semibold shadow-sm"
             >
               <TbSearch className="size-4" /> Find properties
             </Link>
@@ -216,6 +256,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="min-w-0">{children}</div>
     </div>
+    </>
   )
 }
 
@@ -229,10 +270,13 @@ export function PageTitle({
   action?: React.ReactNode
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b pb-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+        <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight">
+          <GoldTick />
+          {title}
+        </h1>
+        {description && <p className="mt-1 pl-9 text-sm text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>
@@ -251,16 +295,16 @@ export function EmptyState({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
-      <span className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-        <Icon className="size-7" />
-      </span>
-      <h2 className="mt-4 text-lg font-bold">{title}</h2>
-      <p className="mt-1 max-w-sm text-sm text-muted-foreground">{body}</p>
-      {action && <div className="mt-5">{action}</div>}
+    <div className="relative isolate flex flex-col items-center overflow-hidden rounded-3xl border bg-card px-6 py-16 text-center">
+      <div aria-hidden className="absolute -top-24 left-1/2 -z-10 h-48 w-[32rem] -translate-x-1/2 rounded-full bg-brand/15 blur-[80px]" />
+      <Medallion icon={Icon} />
+      <h2 className="mt-6 text-lg font-bold">{title}</h2>
+      <GoldDivider className="mt-3" />
+      <p className="mt-3 max-w-sm text-sm text-muted-foreground">{body}</p>
+      {action && <div className="mt-6">{action}</div>}
     </div>
   )
 }
 
 export const ctaClass =
-  "inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+  "inline-flex h-10 items-center gap-1.5 rounded-full bg-brand gilt px-5 text-sm font-semibold shadow-md shadow-brand/20"

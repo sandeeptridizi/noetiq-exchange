@@ -32,7 +32,8 @@ export function Logo({
       href="/"
       className={cn(
         "flex items-center gap-2",
-        inverted ? "text-white" : "text-primary dark:text-foreground",
+        // Brand navy, not `primary`: the UI ink is onyx, the logo keeps its colour.
+        inverted ? "text-white" : "text-navy dark:text-foreground",
         className
       )}
     >

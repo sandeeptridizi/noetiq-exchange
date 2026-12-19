@@ -2,11 +2,13 @@ import { cache } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { TbArrowLeft, TbArrowRight, TbBuildingSkyscraper, TbCalendarEvent, TbChevronRight, TbClock, TbFileText, TbHeadset, TbListNumbers, TbMail, TbShieldCheck } from "react-icons/tb"
+import { TbArrowLeft, TbArrowRight, TbBuildingSkyscraper, TbCalendarEvent, TbClock, TbFileText, TbHeadset, TbListNumbers, TbMail, TbShieldCheck } from "react-icons/tb"
 
 import { Markdown } from "@/components/content/markdown"
 import { PageActions } from "@/components/content/page-actions"
 import { MobileToc, PageToc } from "@/components/content/page-toc"
+import { GoldDivider } from "@/components/site/gold"
+import { GoldBreadcrumb, OnyxBackdrop } from "@/components/site/page-hero"
 import { EMPTY_META, getMeta, getPage } from "@/lib/api"
 import { formatDate } from "@/lib/format"
 import { extractHeadings, isLegalPage, readingMinutes, sortLegal } from "@/lib/pages"
@@ -91,37 +93,21 @@ export default async function ContentPage({ params }: Params) {
 function Hero({ title, summary, legal, updatedAt, minutes, sections }: { title: string; summary: string; legal: boolean; updatedAt: string; minutes: number; sections: number }) {
   const Badge = legal ? TbShieldCheck : TbBuildingSkyscraper
   return (
-    <section className="relative isolate overflow-hidden bg-navy text-navy-foreground print:bg-transparent print:text-foreground">
-      {/* Blueprint grid and a warm glow in the accent colour, kept quiet. */}
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 opacity-[0.07] [background-image:linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_top_right,black_20%,transparent_70%)] print:hidden"
-      />
-      <div aria-hidden className="absolute -top-40 -right-24 -z-10 size-[30rem] rounded-full bg-gold/25 blur-3xl print:hidden" />
-      <div aria-hidden className="absolute -bottom-48 left-1/4 -z-10 size-[26rem] rounded-full bg-primary/40 blur-3xl print:hidden" />
+    <section className="relative isolate overflow-hidden bg-onyx text-onyx-foreground print:bg-transparent print:text-foreground">
+      <OnyxBackdrop />
 
       <div className="container-page py-12 sm:py-16 lg:py-20">
-        <nav aria-label="Breadcrumb" className="mb-6 print:hidden">
-          <ol className="flex flex-wrap items-center gap-1.5 text-sm text-white/55">
-            <li>
-              <Link href="/" className="hover:text-white">
-                Home
-              </Link>
-            </li>
-            <TbChevronRight aria-hidden className="size-3.5" />
-            <li>{legal ? "Legal" : "Company"}</li>
-            <TbChevronRight aria-hidden className="size-3.5" />
-            <li aria-current="page" className="font-medium text-white/85">
-              {title}
-            </li>
-          </ol>
-        </nav>
+        <GoldBreadcrumb
+          className="mb-7"
+          crumbs={[{ label: "Home", href: "/" }, { label: legal ? "Legal" : "Company" }, { label: title }]}
+        />
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-semibold tracking-wide text-gold uppercase print:hidden">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3.5 py-1.5 text-xs font-semibold tracking-[0.16em] text-gold uppercase backdrop-blur-md motion-safe:animate-rise print:hidden">
           <Badge className="size-3.5" />
           {legal ? "Legal & policies" : "NOETIQ Exchange"}
         </span>
-        <h1 className="mt-4 max-w-4xl text-4xl font-bold break-words sm:text-5xl">{title}</h1>
+        <h1 className="mt-5 max-w-4xl text-4xl font-extrabold break-words text-white motion-safe:animate-rise sm:text-5xl print:text-foreground">{title}</h1>
+        <GoldDivider inverted className="mt-5 print:hidden" />
         {summary && <p className="mt-5 max-w-3xl text-base leading-relaxed text-white/70 sm:text-lg print:text-muted-foreground">{summary}</p>}
 
         <div className="mt-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -151,7 +137,10 @@ function Hero({ title, summary, legal, updatedAt, minutes, sections }: { title: 
 function DocumentNav({ documents, current }: { documents: { slug: string; title: string }[]; current: string }) {
   return (
     <nav aria-label="Legal documents">
-      <p className="mb-3 text-xs font-bold tracking-wider text-muted-foreground uppercase">Legal documents</p>
+      <p className="mb-3 flex items-center gap-2 text-xs font-bold tracking-[0.16em] text-brand-ink uppercase">
+        <span aria-hidden className="size-1.5 rotate-45 bg-brand" />
+        Legal documents
+      </p>
       <ul className="space-y-1">
         {documents.map((d) => {
           const active = d.slug === current
@@ -162,10 +151,10 @@ function DocumentNav({ documents, current }: { documents: { slug: string; title:
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
-                  active ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  active ? "bg-onyx font-semibold text-white shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <TbFileText className={cn("size-4 shrink-0", active ? "text-brand-ink" : "text-muted-foreground/70")} />
+                <TbFileText className={cn("size-4 shrink-0", active ? "text-gold" : "text-muted-foreground/70")} />
                 <span className="truncate">{d.title}</span>
               </Link>
             </li>
@@ -191,7 +180,7 @@ function HelpCard({ legal }: { legal: boolean }) {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link href="/contact?type=support" className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+        <Link href="/contact?type=support" className="inline-flex h-10 items-center rounded-full bg-onyx px-5 text-sm font-semibold text-gold transition-colors hover:bg-onyx/90">
           Contact us
         </Link>
         {legal && (

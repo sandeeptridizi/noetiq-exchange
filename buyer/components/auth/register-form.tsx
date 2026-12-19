@@ -7,6 +7,7 @@ import { Building2Icon, CheckIcon, MapPinIcon, StoreIcon, TrendingUpIcon } from 
 
 import { isValidPhone, OtpStep } from "@/components/auth/otp-step"
 import { Chip } from "@/components/search/filter-panel"
+import { GoldTick } from "@/components/site/gold"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -75,6 +76,7 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
 
   return (
     <div>
+      <p className="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-[0.18em] text-brand-ink uppercase"><GoldTick /> Free forever</p>
       <h1 className="text-3xl font-bold">Create your buyer account</h1>
       <p className="mt-1 text-muted-foreground">Free forever. Takes under a minute.</p>
 
@@ -112,14 +114,14 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
                   className={cn(
                     "group relative flex items-center gap-3 rounded-2xl border bg-card px-3 py-3 text-left transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:flex-col sm:items-start sm:gap-2",
                     active
-                      ? "border-primary bg-primary/[0.04] shadow-sm ring-1 ring-primary"
-                      : "border-border hover:border-primary/40 hover:bg-muted/50"
+                      ? "border-brand bg-brand-soft shadow-sm ring-1 ring-brand"
+                      : "border-border hover:border-brand/50 hover:bg-muted/50"
                   )}
                 >
                   <span
                     className={cn(
                       "flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors",
-                      active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground group-hover:text-foreground"
+                      active ? "bg-brand gilt" : "bg-muted text-muted-foreground group-hover:text-foreground"
                     )}
                   >
                     <Icon className="size-4.5" />
@@ -131,7 +133,7 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
                   <span
                     className={cn(
                       "absolute top-2.5 right-2.5 flex size-4 items-center justify-center rounded-full border transition-all",
-                      active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
+                      active ? "border-onyx bg-onyx text-gold" : "border-border bg-card"
                     )}
                   >
                     {active && <CheckIcon className="size-2.5" strokeWidth={3.5} />}
@@ -162,7 +164,7 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false} sideOffset={6} className="max-h-64 p-1.5">
                 {(cities.length ? cities : [{ name: form.city }]).map((c) => (
-                  <SelectItem key={c.name} value={c.name} className="py-2.5 data-selected:text-primary dark:data-selected:text-foreground">
+                  <SelectItem key={c.name} value={c.name} className="py-2.5 data-selected:font-semibold data-selected:text-brand-ink">
                     {c.name}
                   </SelectItem>
                 ))}
@@ -193,7 +195,7 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
         </div>
         <div>
           <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
-            <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" />
+            <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--brand-ink)]" />
             <span>
               I agree to the{" "}
               <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-foreground hover:underline">
@@ -209,12 +211,12 @@ export function RegisterForm({ next, phone }: { next: string; phone?: string }) 
           {errors.terms && <p className="mt-1 text-sm text-destructive">{errors.terms}</p>}
         </div>
         {errors.form && <p role="alert" className="text-sm text-destructive">{errors.form}</p>}
-        <Button type="submit" size="lg" className="h-11 w-full" disabled={busy}>{busy ? "Sending code…" : "Continue"}</Button>
+        <Button type="submit" size="lg" variant="gold" className="h-11 w-full" disabled={busy}>{busy ? "Sending code…" : "Continue"}</Button>
       </form>
 
       <p className="mt-8 text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-primary hover:underline dark:text-foreground">
+        <Link href={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-ink hover:underline">
           Log in
         </Link>
       </p>

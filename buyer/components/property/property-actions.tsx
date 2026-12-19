@@ -41,7 +41,7 @@ export function ShortlistButton({
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded-full transition-all active:scale-90",
         withLabel
-          ? "h-9 border px-3.5 text-sm font-medium hover:bg-muted"
+          ? "h-9 border bg-card px-3.5 text-sm font-medium hover:border-brand/50 hover:bg-brand-soft"
           : "size-9 bg-white/90 text-foreground shadow-sm backdrop-blur hover:bg-white dark:bg-black/50 dark:text-white",
         active && withLabel && "border-brand/40 bg-brand-soft text-brand-ink",
         className
@@ -70,13 +70,13 @@ export function CompareToggle({
       onClick={(e) => e.stopPropagation()}
       className={cn(
         "inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground select-none hover:text-foreground",
-        active && "text-primary dark:text-primary",
+        active && "font-semibold text-brand-ink",
         className
       )}
     >
       <input
         type="checkbox"
-        className="size-3.5 accent-[var(--primary)]"
+        className="size-3.5 accent-[var(--brand-ink)]"
         checked={active}
         onChange={() => {
           const r = buyer.toggleCompare(id)

@@ -62,7 +62,7 @@ function SavedSearchCard({ s }: { s: SavedSearch }) {
               // Opening the results marks the new matches as seen.
               if (s.newMatches > 0) buyer.updateSavedSearch(s.id, { seen: true }).catch(() => {})
             }}
-            className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            className="inline-flex h-9 items-center rounded-full bg-brand gilt px-4 text-sm font-semibold shadow-sm"
           >
             View results
           </Link>

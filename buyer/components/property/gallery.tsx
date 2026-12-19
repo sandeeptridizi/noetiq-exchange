@@ -84,9 +84,9 @@ export function Gallery({
           <button
             type="button"
             onClick={() => show(0)}
-            className="absolute bottom-4 left-4 z-10 inline-flex h-9 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-foreground shadow-lg backdrop-blur hover:bg-white dark:bg-black/70 dark:text-white"
+            className="absolute bottom-4 left-4 z-10 inline-flex h-9 items-center gap-2 rounded-full bg-onyx/85 px-4 text-sm font-semibold text-white shadow-lg ring-1 ring-gold/40 backdrop-blur transition-colors hover:bg-onyx"
           >
-            <TbLayoutGrid className="size-4" /> View all {images.length} photos
+            <TbLayoutGrid className="size-4 text-gold" /> View all {images.length} photos
           </button>
         </div>
         {thumbs.length > 0 && (
@@ -106,7 +106,7 @@ export function Gallery({
                     className="size-full transition-transform duration-500 group-hover:scale-105"
                   />
                   {hidden > 0 && (
-                    <span className="absolute inset-0 flex items-center justify-center bg-navy/60 text-sm font-semibold text-white sm:text-base">
+                    <span className="absolute inset-0 flex items-center justify-center bg-onyx/70 text-sm font-semibold text-gold sm:text-base">
                       +{hidden} more
                     </span>
                   )}

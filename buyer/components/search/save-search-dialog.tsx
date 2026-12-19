@@ -19,8 +19,9 @@ import { describeFilters } from "@/lib/api"
 import { errorMessage } from "@/lib/http"
 import { buyer, useBuyer } from "@/lib/store"
 import type { SearchFilters } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
-export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
+export function SaveSearchButton({ filters, inverted = false }: { filters: SearchFilters; inverted?: boolean }) {
   const { user } = useBuyer()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
@@ -52,9 +53,14 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
           setName(describeFilters(filters).replace(/^\w/, (c) => c.toUpperCase()))
           setOpen(true)
         }}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium hover:bg-muted"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border text-sm font-medium transition-colors",
+          inverted
+            ? "h-10 border-gold/35 bg-white/5 px-4 text-white backdrop-blur-md hover:border-gold hover:bg-gold hover:text-gold-foreground [&>svg]:text-gold hover:[&>svg]:text-gold-foreground"
+            : "h-9 bg-card px-3.5 hover:border-brand/50 hover:bg-brand-soft"
+        )}
       >
-        <TbBookmarkPlus className="size-4 text-brand-ink" />
+        <TbBookmarkPlus className={cn("size-4 transition-colors", !inverted && "text-brand-ink")} />
         <span className="hidden sm:inline">Save search</span>
         <span className="sm:hidden">Save</span>
       </button>
@@ -88,13 +94,13 @@ export function SaveSearchButton({ filters }: { filters: SearchFilters }) {
           )}
           <DialogFooter>
             {user ? (
-              <Button type="submit" form="save-search" disabled={saving || !name.trim()}>
+              <Button type="submit" variant="gold" form="save-search" disabled={saving || !name.trim()}>
                 {saving ? "Saving…" : "Save search"}
               </Button>
             ) : (
               <Link
                 href="/login?next=/search"
-                className="inline-flex h-9 items-center justify-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                className="inline-flex h-9 items-center justify-center rounded-full bg-brand gilt px-4 text-sm font-semibold"
               >
                 Log in to continue
               </Link>

@@ -48,7 +48,7 @@ export function ContinueBrowsing() {
                 <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                   <TbMapPin className="size-3" /> {p.locality}, {p.city}
                 </p>
-                <p className="mt-0.5 flex items-center gap-1 text-sm font-bold text-primary dark:text-foreground">
+                <p className="mt-0.5 flex items-center gap-1 text-sm font-bold text-brand-ink">
                   {formatPrice(p)}
                   <TbClock className="ml-1 size-3 text-muted-foreground" />
                   <span className="text-xs font-normal text-muted-foreground">viewed</span>
@@ -108,7 +108,7 @@ function SavedSearchCard({ search: s }: { search: SavedSearch }) {
       </div>
       <p className="mt-auto flex items-center justify-between pt-3 text-xs text-muted-foreground">
         {s.matches.toLocaleString("en-IN")} matching now
-        <TbArrowRight className="size-4 text-primary transition-transform group-hover:translate-x-1 dark:text-foreground" />
+        <TbArrowRight className="size-4 text-brand-ink transition-transform group-hover:translate-x-1" />
       </p>
     </Link>
   )

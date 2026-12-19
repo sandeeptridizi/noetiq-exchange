@@ -119,7 +119,7 @@ export function HeroSearch() {
   }
 
   return (
-    <div className="w-full rounded-3xl bg-card text-card-foreground shadow-2xl shadow-navy/30 ring-1 ring-black/5">
+    <div className="w-full rounded-3xl bg-card text-card-foreground shadow-2xl shadow-black/40">
       <div role="tablist" aria-label="Search type" className="no-scrollbar flex gap-1 overflow-x-auto border-b px-3 sm:px-5">
         {TABS.map((t) => (
           <button
@@ -133,8 +133,9 @@ export function HeroSearch() {
             }}
             className={cn(
               "relative px-4 py-4 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground sm:px-5 sm:text-[0.95rem]",
-              tab === t.value &&
-                "text-primary after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-primary dark:text-foreground"
+              // The gold underline grows out from the centre of the chosen tab.
+              "after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:scale-x-0 after:rounded-full after:bg-(image:--gilt) after:transition-transform after:duration-300",
+              tab === t.value && "text-foreground after:scale-x-100"
             )}
           >
             {t.label}
@@ -171,7 +172,7 @@ export function HeroSearch() {
                 }}
                 className={cn(
                   "mb-1.5 flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors hover:bg-muted",
-                  !category && "bg-primary/8 ring-1 ring-primary/30"
+                  !category && "bg-brand-soft ring-1 ring-brand/50"
                 )}
               >
                 <span className="flex size-9 items-center justify-center rounded-lg bg-brand-soft text-brand-ink">
@@ -181,7 +182,7 @@ export function HeroSearch() {
                   <span className="block text-sm font-semibold">All commercial</span>
                   <span className="block text-xs text-muted-foreground">Every property type</span>
                 </span>
-                {!category && <TbCheck className="size-4 text-primary dark:text-foreground" />}
+                {!category && <TbCheck className="size-4 text-brand-ink" />}
               </button>
               <div className="grid grid-cols-2 gap-1">
                 {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => {
@@ -196,19 +197,19 @@ export function HeroSearch() {
                       }}
                       className={cn(
                         "group/opt flex items-center gap-2.5 rounded-xl p-2 text-left transition-colors hover:bg-muted",
-                        selected && "bg-primary/8 ring-1 ring-primary/30"
+                        selected && "bg-brand-soft ring-1 ring-brand/50"
                       )}
                     >
                       <span
                         className={cn(
-                          "flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover/opt:bg-primary group-hover/opt:text-primary-foreground",
-                          selected && "bg-primary text-primary-foreground"
+                          "flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover/opt:bg-brand group-hover/opt:text-brand-foreground",
+                          selected && "bg-brand text-brand-foreground"
                         )}
                       >
                         <CategoryIcon category={c} className="size-4.5" />
                       </span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{CATEGORY_LABELS[c]}</span>
-                      {selected && <TbCheck className="size-4 shrink-0 text-primary dark:text-foreground" />}
+                      {selected && <TbCheck className="size-4 shrink-0 text-brand-ink" />}
                     </button>
                   )
                 })}
@@ -234,7 +235,7 @@ export function HeroSearch() {
             title={`Search in ${homeCity}`}
             aria-label={`Search in ${homeCity}`}
             onClick={() => go({ q: undefined, city: homeCity })}
-            className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-primary/8 text-primary hover:bg-primary/15 sm:flex dark:text-foreground"
+            className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-ink hover:bg-brand/30 sm:flex"
           >
             <TbCurrentLocation className="size-4.5" />
           </button>
@@ -293,13 +294,13 @@ export function HeroSearch() {
                         }}
                         className={cn(
                           "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted",
-                          selected && "bg-primary/8 font-semibold text-primary dark:text-foreground"
+                          selected && "bg-brand-soft font-semibold text-brand-ink"
                         )}
                       >
                         <span
                           className={cn(
                             "flex size-4.5 shrink-0 items-center justify-center rounded-full border-2 border-border transition-colors",
-                            selected && "border-primary bg-primary text-primary-foreground"
+                            selected && "border-brand bg-brand text-brand-foreground"
                           )}
                         >
                           {selected && <TbCheck className="size-3" strokeWidth={3} />}
@@ -324,7 +325,7 @@ export function HeroSearch() {
 
         <button
           type="submit"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand gilt px-7 text-[0.95rem] font-semibold shadow-lg shadow-brand/25 transition-all hover:bg-brand/90 active:scale-[0.98] md:ml-2"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand gilt px-7 text-[0.95rem] font-semibold shadow-lg shadow-brand/30 hover:-translate-y-px hover:shadow-xl hover:shadow-brand/40 active:scale-[0.98] md:ml-2"
         >
           <TbSearch className="size-4.5" /> Search
         </button>

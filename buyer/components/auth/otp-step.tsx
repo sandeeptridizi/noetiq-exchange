@@ -98,14 +98,14 @@ export function OtpStep({
             Development mode (no SMS is sent): your code is <span className="font-mono font-bold">{devCode}</span>
           </p>
         )}
-        <Button type="submit" size="lg" className="h-11 w-full" disabled={code.length < 6 || busy}>
+        <Button type="submit" size="lg" variant="gold" className="h-11 w-full" disabled={code.length < 6 || busy}>
           {busy ? "Verifying…" : "Verify & continue"}
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           {seconds > 0 ? (
             <>Resend code in 0:{String(seconds).padStart(2, "0")}</>
           ) : (
-            <button type="button" onClick={resend} className="font-semibold text-primary hover:underline dark:text-foreground">
+            <button type="button" onClick={resend} className="font-semibold text-brand-ink hover:underline">
               Resend code
             </button>
           )}

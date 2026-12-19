@@ -1,6 +1,6 @@
 "use client"
 
-import { TbCheck, TbPlus } from "react-icons/tb"
+import { TbAdjustmentsHorizontal, TbCheck, TbPlus } from "react-icons/tb"
 
 import { CATEGORY_LABELS, formatINR } from "@/lib/format"
 import type {
@@ -52,14 +52,19 @@ export function FilterPanel({
   return (
     <div className="flex flex-col divide-y">
       <div className="flex items-center justify-between pb-4">
-        <h2 className="font-bold">Filters</h2>
-        <button type="button" onClick={onReset} className="text-sm font-medium text-primary hover:underline dark:text-foreground">
+        <h2 className="flex items-center gap-2.5 font-bold">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-onyx text-gold">
+            <TbAdjustmentsHorizontal className="size-4" />
+          </span>
+          Filters
+        </h2>
+        <button type="button" onClick={onReset} className="text-sm font-semibold text-brand-ink underline-offset-4 hover:underline">
           Clear all
         </button>
       </div>
 
       <Group title="Looking to">
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1 ring-1 ring-border/60 ring-inset">
           {(["buy", "lease", "rent"] as Transaction[]).map((t) => (
             <button
               key={t}
@@ -73,7 +78,7 @@ export function FilterPanel({
               }
               className={cn(
                 "rounded-lg py-1.5 text-sm font-medium capitalize transition-all",
-                filters.transaction === t ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground"
+                filters.transaction === t ? "bg-brand gilt font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
               )}
             >
               {t}
@@ -189,7 +194,10 @@ export function FilterPanel({
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="py-5">
-      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+        <span aria-hidden className="size-1.5 rotate-45 bg-brand" />
+        {title}
+      </h3>
       {children}
     </section>
   )
@@ -212,8 +220,8 @@ export function Chip({
       className={cn(
         "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
         active
-          ? "border-primary bg-primary/8 text-primary dark:border-primary dark:text-foreground"
-          : "text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+          ? "border-brand bg-brand-soft font-semibold text-brand-ink"
+          : "text-muted-foreground hover:border-brand/50 hover:text-foreground"
       )}
     >
       {active ? <TbCheck className="size-3" /> : <TbPlus className="size-3" />}
@@ -240,7 +248,10 @@ function RangeSelect({
       aria-label={label}
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
-      className="h-10 w-full cursor-pointer rounded-xl border bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+      className={cn(
+        "h-10 w-full cursor-pointer rounded-xl border bg-background px-3 text-sm outline-none transition-colors hover:border-brand/50 focus-visible:ring-3 focus-visible:ring-ring/30",
+        value != null && "border-brand/60 bg-brand-soft font-semibold text-brand-ink"
+      )}
     >
       <option value="">{label}</option>
       {options.map((o) => (
@@ -271,7 +282,7 @@ function ToggleRow({
         onClick={() => onChange(!checked)}
         className={cn(
           "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-          checked ? "bg-primary" : "bg-input"
+          checked ? "bg-brand" : "bg-input"
         )}
       >
         <span

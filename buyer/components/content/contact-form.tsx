@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { TbCircleCheck, TbSend } from "react-icons/tb"
 
+import { Medallion } from "@/components/site/gold"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { sendContactMessage } from "@/lib/api"
@@ -82,8 +83,8 @@ export function ContactForm({ initialType }: { initialType?: string }) {
   if (sent) {
     return (
       <div role="status" className="flex flex-col items-center py-6 text-center">
-        <TbCircleCheck className="size-12 text-success" />
-        <h2 className="mt-3 text-lg font-bold">Message sent</h2>
+        <Medallion icon={TbCircleCheck} />
+        <h2 className="mt-6 text-lg font-bold">Message sent</h2>
         <p className="mt-1 text-sm break-all text-muted-foreground">We&apos;ll reply to {values.email.trim()}.</p>
         <button
           type="button"
@@ -91,7 +92,7 @@ export function ContactForm({ initialType }: { initialType?: string }) {
             setForm({ ...form, subject: "", message: "" })
             setSent(false)
           }}
-          className="mt-4 text-sm font-semibold text-primary hover:underline dark:text-foreground"
+          className="mt-4 text-sm font-semibold text-brand-ink hover:underline"
         >
           Send another message
         </button>
@@ -153,7 +154,7 @@ export function ContactForm({ initialType }: { initialType?: string }) {
           {failure}
         </p>
       )}
-      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand gilt font-semibold hover:bg-brand/90 disabled:opacity-70 sm:col-span-2">
+      <button type="submit" disabled={sending} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand gilt font-semibold shadow-md shadow-brand/20 disabled:opacity-70 sm:col-span-2">
         <TbSend className="size-4" /> {sending ? "Sending…" : "Send message"}
       </button>
     </form>

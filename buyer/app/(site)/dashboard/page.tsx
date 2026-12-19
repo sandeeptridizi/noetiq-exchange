@@ -11,7 +11,6 @@ import {
   TbClock,
   TbHeart,
   TbMessageDots,
-  TbSearch,
   TbSparkles,
 } from "react-icons/tb"
 import type { IconType } from "react-icons"
@@ -75,8 +74,6 @@ export default function DashboardOverview() {
 
   const completeness = [user.name, user.email, user.phone, user.city, user.interests.length, user.budgetMax, user.company].filter(Boolean).length
   const pct = Math.round((completeness / 7) * 100)
-  const hour = new Date().getHours()
-  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
 
   // What is still missing from the profile, shown as a checklist.
   const missing = [
@@ -84,35 +81,18 @@ export default function DashboardOverview() {
     !user.budgetMax && "Budget range",
     !user.company && "Company name",
   ].filter(Boolean) as string[]
-  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{today}</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-[1.75rem]">
-            {greet}, {user.name.split(" ")[0]}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">Here&apos;s what&apos;s happening with your property search.</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/dashboard/saved-searches" className="inline-flex h-10 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-semibold transition-colors hover:bg-muted">
-            <TbBookmark className="size-4" /> Saved searches
-          </Link>
-          <Link href={`/search?${preferences}`} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
-            <TbSearch className="size-4" /> Find properties
-          </Link>
-        </div>
-      </div>
+      {/* The greeting and actions sit in the dashboard's onyx band, above. */}
+      <h1 className="sr-only">Dashboard overview</h1>
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard icon={TbHeart} label="Shortlisted" value={s.shortlist.length} href="/dashboard/shortlist" tone="orange" note="Properties you saved" />
-        <StatCard icon={TbMessageDots} label="Enquiries" value={enquiryCount} href="/dashboard/enquiries" tone="blue" note={`${replied} replied`} highlight={replied > 0} />
-        <StatCard icon={TbCalendarCheck} label="Upcoming visits" value={upcomingCount} href="/dashboard/site-visits" tone="green" note={upcomingCount ? "Requested or confirmed" : "None scheduled"} />
-        <StatCard icon={TbBookmark} label="Saved searches" value={s.savedSearches.length} href="/dashboard/saved-searches" tone="violet" note={newMatches ? `${newMatches} new matches` : "No new matches"} highlight={newMatches > 0} />
+        <StatCard icon={TbHeart} label="Shortlisted" value={s.shortlist.length} href="/dashboard/shortlist" tone="onyx" note="Properties you saved" />
+        <StatCard icon={TbMessageDots} label="Enquiries" value={enquiryCount} href="/dashboard/enquiries" tone="gilt" note={`${replied} replied`} highlight={replied > 0} />
+        <StatCard icon={TbCalendarCheck} label="Upcoming visits" value={upcomingCount} href="/dashboard/site-visits" tone="soft" note={upcomingCount ? "Requested or confirmed" : "None scheduled"} />
+        <StatCard icon={TbBookmark} label="Saved searches" value={s.savedSearches.length} href="/dashboard/saved-searches" tone="outline" note={newMatches ? `${newMatches} new matches` : "No new matches"} highlight={newMatches > 0} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -141,10 +121,10 @@ export default function DashboardOverview() {
                 if (!p) return null
                 return (
                   <li key={e.id}>
-                    <Link href="/dashboard/enquiries" className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40">
-                      <PropertyImage src={p.images[0]} alt={p.title} className="size-14 shrink-0 rounded-xl" />
+                    <Link href="/dashboard/enquiries" className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-champagne/60">
+                      <PropertyImage src={p.images[0]} alt={p.title} className="size-14 shrink-0 rounded-xl ring-1 ring-black/5" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold group-hover:text-primary dark:group-hover:text-foreground">{p.title}</p>
+                        <p className="truncate text-sm font-semibold transition-colors group-hover:text-brand-ink">{p.title}</p>
                         <p className="mt-0.5 truncate text-sm text-muted-foreground">{e.message}</p>
                         <span className="mt-1 text-xs text-muted-foreground sm:hidden">{timeAgo(e.createdAt)}</span>
                       </div>
@@ -152,7 +132,7 @@ export default function DashboardOverview() {
                         <StatusBadge status={e.status} />
                         <span className="text-xs text-muted-foreground">{timeAgo(e.createdAt)}</span>
                       </div>
-                      <TbChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5" />
+                      <TbChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-all group-hover:translate-x-0.5 group-hover:text-brand-ink" />
                     </Link>
                   </li>
                 )
@@ -178,16 +158,16 @@ export default function DashboardOverview() {
                 const p = byId(v.propertyId)
                 const d = new Date(v.date)
                 return (
-                  <Link href="/dashboard/site-visits" className="group flex gap-4 p-5 transition-colors hover:bg-muted/40">
-                    <div className="flex w-16 shrink-0 flex-col items-center overflow-hidden rounded-xl border bg-card text-center shadow-sm">
-                      <span className="w-full bg-primary py-0.5 text-[0.65rem] font-semibold tracking-wide text-primary-foreground uppercase">
+                  <Link href="/dashboard/site-visits" className="group flex gap-4 p-5 transition-colors hover:bg-champagne/60">
+                    <div className="flex w-16 shrink-0 flex-col items-center overflow-hidden rounded-xl border border-brand/30 bg-card text-center shadow-sm">
+                      <span className="w-full bg-onyx py-0.5 text-[0.65rem] font-bold tracking-wide text-gold uppercase">
                         {d.toLocaleDateString("en-IN", { month: "short" })}
                       </span>
                       <span className="pt-1 text-2xl leading-none font-extrabold">{d.getDate()}</span>
                       <span className="pb-1.5 text-[0.65rem] text-muted-foreground">{d.toLocaleDateString("en-IN", { weekday: "short" })}</span>
                     </div>
                     <div className="min-w-0">
-                      <p className="line-clamp-2 text-sm font-semibold group-hover:text-primary dark:group-hover:text-foreground">{p?.title}</p>
+                      <p className="line-clamp-2 text-sm font-semibold transition-colors group-hover:text-brand-ink">{p?.title}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{v.slot} · {v.mode}</p>
                       <StatusBadge status={v.status} className="mt-2" />
                     </div>
@@ -222,7 +202,7 @@ export default function DashboardOverview() {
                 </ul>
                 <Link
                   href="/dashboard/profile"
-                  className="flex items-center justify-between border-t bg-muted/30 px-5 py-3 text-sm font-semibold text-primary transition-colors hover:bg-muted/60 dark:text-foreground"
+                  className="flex items-center justify-between border-t bg-champagne px-5 py-3 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-soft"
                 >
                   Complete profile <TbArrowRight className="size-4" />
                 </Link>
@@ -258,13 +238,13 @@ export default function DashboardOverview() {
           <SectionHeader icon={TbClock} title="Recently viewed" />
           <div className="no-scrollbar -mx-1 flex gap-4 overflow-x-auto px-1 pb-2">
             {viewed.map((p) => (
-              <Link key={p.id} href={`/property/${p.id}`} className="group w-60 shrink-0 overflow-hidden rounded-2xl border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <Link key={p.id} href={`/property/${p.id}`} className="group w-60 shrink-0 overflow-hidden rounded-2xl border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md hover:shadow-brand/10">
                 <div className="overflow-hidden">
                   <PropertyImage src={p.images[0]} alt={p.title} className="aspect-video w-full transition-transform duration-300 group-hover:scale-105" />
                 </div>
                 <div className="p-3.5">
                   <p className="truncate text-sm font-semibold">{p.title}</p>
-                  <p className="mt-0.5 text-sm font-bold text-primary dark:text-foreground">{formatPrice(p)}</p>
+                  <p className="mt-0.5 text-sm font-bold text-brand-ink">{formatPrice(p)}</p>
                 </div>
               </Link>
             ))}
@@ -275,11 +255,12 @@ export default function DashboardOverview() {
   )
 }
 
+/** Four treatments of the same gold, so the stat icons read as a set. */
 const TONES = {
-  orange: "bg-brand-soft text-brand-ink",
-  blue: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-  green: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  violet: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  onyx: "bg-onyx text-gold",
+  gilt: "bg-brand gilt",
+  soft: "bg-brand-soft text-brand-ink ring-1 ring-brand/25",
+  outline: "border border-brand/60 text-brand-ink",
 } as const
 
 function StatCard({
@@ -302,18 +283,19 @@ function StatCard({
   return (
     <Link
       href={href}
-      className="group flex flex-col rounded-2xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md sm:p-5"
+      className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card p-4 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-lg hover:shadow-brand/10 sm:p-5"
     >
+      <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-(image:--gilt) transition-transform duration-500 group-hover:scale-x-100" />
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", TONES[tone])}>
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", TONES[tone])}>
           <Icon className="size-4.5" />
         </span>
       </div>
-      <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">{value}</p>
+      <p className="mt-2 font-heading text-4xl font-extrabold tracking-tight tabular-nums">{value}</p>
       <div className="mt-auto flex items-center justify-between gap-2 pt-3">
         <span className={cn("truncate text-xs", highlight ? "font-semibold text-success" : "text-muted-foreground")}>{note}</span>
-        <TbArrowUpRight className="size-4 shrink-0 text-muted-foreground/50 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
+        <TbArrowUpRight className="size-4 shrink-0 text-muted-foreground/50 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink" />
       </div>
     </Link>
   )
@@ -334,9 +316,9 @@ function Panel({
 }) {
   return (
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="flex items-center justify-between gap-3 border-b px-5 py-4">
+      <div className="flex items-center justify-between gap-3 border-b bg-gradient-to-r from-champagne to-card px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-onyx text-gold">
             <Icon className="size-4" />
           </span>
           <div className="min-w-0">
@@ -353,7 +335,7 @@ function Panel({
 
 function PanelLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline dark:text-foreground">
+    <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-ink underline-offset-4 hover:underline">
       {children} <TbArrowRight className="size-3.5" />
     </Link>
   )
@@ -390,13 +372,13 @@ function PanelEmpty({
 }) {
   return (
     <div className={cn("flex flex-col items-center px-6 text-center", compact ? "py-7" : "py-12")}>
-      <span className={cn("flex items-center justify-center rounded-2xl bg-muted text-muted-foreground", compact ? "size-11" : "size-14")}>
+      <span className={cn("flex items-center justify-center rounded-full bg-brand-soft text-brand-ink ring-4 ring-brand-soft/50", compact ? "size-11" : "size-14")}>
         <Icon className={compact ? "size-5" : "size-6"} />
       </span>
       <p className="mt-3 text-sm font-semibold">{title}</p>
       <p className="mt-1 max-w-xs text-sm text-muted-foreground">{body}</p>
       {cta && (
-        <Link href={cta.href} className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors hover:bg-muted">
+        <Link href={cta.href} className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-brand/50 px-4 text-sm font-semibold transition-colors hover:bg-brand hover:text-brand-foreground">
           {cta.label} <TbArrowRight className="size-3.5" />
         </Link>
       )}
@@ -408,7 +390,7 @@ function SectionHeader({ icon: Icon, title, subtitle, action }: { icon: IconType
   return (
     <div className="mb-4 flex items-end justify-between gap-3">
       <div className="flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-brand-soft text-brand-ink">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-brand gilt shadow-sm">
           <Icon className="size-4.5" />
         </span>
         <div>

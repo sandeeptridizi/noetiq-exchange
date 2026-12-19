@@ -25,7 +25,7 @@ export function PropertyImage({
         role="img"
         aria-label={alt}
         className={cn(
-          "flex items-center justify-center bg-gradient-to-br from-primary/90 to-navy text-white/40",
+          "flex items-center justify-center bg-gradient-to-br from-onyx to-onyx/85 text-gold/40",
           className
         )}
       >

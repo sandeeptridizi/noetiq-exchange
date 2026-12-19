@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -48,7 +48,7 @@ const NAV: { label: string; href: string; match?: (q: URLSearchParams) => boolea
 const COUNTRY = COUNTRIES[0]!
 
 /** Top-bar links. Reads the query string, so it renders inside a Suspense boundary. */
-function NavLinks({ overHero, variant, onNavigate }: { overHero: boolean; variant: "bar" | "sheet"; onNavigate?: () => void }) {
+function NavLinks({ inverted, variant, onNavigate }: { inverted: boolean; variant: "bar" | "sheet"; onNavigate?: () => void }) {
   const pathname = usePathname()
   const query = useSearchParams()
   const isActive = (item: (typeof NAV)[number]) => pathname === "/search" && !!item.match?.(query)
@@ -72,10 +72,10 @@ function NavLinks({ overHero, variant, onNavigate }: { overHero: boolean; varian
                 // A gold bar under the current section, plus a soft pill behind it.
                 "after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-brand after:opacity-0 after:transition-opacity",
                 active && "font-semibold after:opacity-100",
-                overHero
+                inverted
                   ? active
                     ? "bg-white/15 text-white"
-                    : "text-white/90 hover:bg-white/10 hover:text-white"
+                    : "text-white/90 hover:bg-gold/10 hover:text-gold"
                   : active
                     ? "bg-brand-soft text-brand-ink"
                     : "text-foreground/80 hover:bg-muted hover:text-foreground"
@@ -94,11 +94,19 @@ export function SiteHeader() {
   const { user, shortlist } = useBuyer()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const overHero = pathname === "/" && !scrolled
+  const progress = useRef<HTMLDivElement>(null)
+  // A dark, gold-trimmed bar on every page. On the home page it is clear over
+  // the hero until scrolled; elsewhere it is onyx from the start.
+  const home = pathname === "/"
+  const inverted = true
   // const unread = useBuyer().summary?.notifications.unread ?? 0 // for the hidden notifications bell
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24)
+    const onScroll = () => {
+      setScrolled(window.scrollY > 24)
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      progress.current?.style.setProperty("transform", `scaleX(${max > 0 ? window.scrollY / max : 0})`)
+    }
     onScroll()
     window.addEventListener("scroll", onScroll, { passive: true })
     return () => window.removeEventListener("scroll", onScroll)
@@ -108,19 +116,37 @@ export function SiteHeader() {
 
   const iconBtn = cn(
     "relative inline-flex size-10 items-center justify-center rounded-full transition-colors",
-    overHero ? "text-white hover:bg-white/10" : "text-foreground hover:bg-muted"
+    inverted ? "text-white hover:bg-white/10" : "text-foreground hover:bg-muted"
   )
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 transition-all duration-300 print:hidden",
-        overHero
-          ? "border-transparent bg-transparent"
-          : "border-b bg-background/90 shadow-xs backdrop-blur-md",
-        pathname === "/" && "-mb-[4.25rem]"
+        "sticky top-0 z-40 border-b transition-all duration-500 print:hidden",
+        scrolled
+          ? "border-gold/15 bg-onyx/85 shadow-lg shadow-black/25 backdrop-blur-xl backdrop-saturate-150"
+          : home
+            ? "border-transparent bg-transparent"
+            : "border-gold/15 bg-onyx",
+        home && "-mb-[4.25rem]"
       )}
     >
+      {inverted && (
+        <div
+          aria-hidden
+          className={cn(
+            "absolute inset-x-0 -bottom-px h-0.5 transition-opacity duration-500",
+            scrolled ? "opacity-100" : "opacity-0"
+          )}
+        >
+          {/* Scaled by the scroll handler; inline, as a `scale-x-*` class would multiply with it. */}
+          <div
+            ref={progress}
+            className="h-full origin-left bg-(image:--gilt) shadow-[0_0_12px] shadow-gold/60"
+            style={{ transform: "scaleX(0)" }}
+          />
+        </div>
+      )}
       {/* Below 360px the row is tightened so the menu button keeps its full size. */}
       <div className="container-page flex h-[4.25rem] items-center gap-3 max-[359px]:gap-2">
         <button
@@ -132,17 +158,17 @@ export function SiteHeader() {
           <TbMenu2 className="size-5" />
         </button>
 
-        <Logo inverted={overHero} />
+        <Logo inverted={inverted} />
 
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Country: ${COUNTRY.name}`}
             className={cn(
               "ml-2 hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors md:inline-flex",
-              overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
+              inverted ? "text-white hover:bg-white/10" : "hover:bg-muted"
             )}
           >
-            <TbWorld className={cn("size-4", overHero ? "text-gold" : "text-brand-ink")} />
+            <TbWorld className={cn("size-4", inverted ? "text-gold" : "text-brand-ink")} />
             {COUNTRY.name}
             <TbChevronDown className="size-4 opacity-60" />
           </DropdownMenuTrigger>
@@ -152,7 +178,7 @@ export function SiteHeader() {
               {COUNTRIES.map((c) => (
                 <DropdownMenuItem key={c.code} onClick={() => router.push("/search")}>
                   <span className="flex-1">{c.name}</span>
-                  {c.code === COUNTRY.code && <TbCheck className="text-primary" />}
+                  {c.code === COUNTRY.code && <TbCheck className="text-brand-ink" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
@@ -162,7 +188,7 @@ export function SiteHeader() {
         {/* Tighter spacing between lg and xl, where the full bar only just fits. */}
         <nav className="ml-auto hidden items-center gap-0.5 lg:flex xl:gap-1">
           <Suspense fallback={null}>
-            <NavLinks overHero={overHero} variant="bar" />
+            <NavLinks inverted={inverted} variant="bar" />
           </Suspense>
         </nav>
 
@@ -191,7 +217,7 @@ export function SiteHeader() {
               <DropdownMenuTrigger
                 className={cn(
                   "ml-1 flex items-center gap-2 rounded-full p-1 pr-2 transition-colors",
-                  overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
+                  inverted ? "text-white hover:bg-white/10" : "hover:bg-muted"
                 )}
               >
                 <span className="flex size-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
@@ -236,7 +262,7 @@ export function SiteHeader() {
               href={`/login?next=${encodeURIComponent(pathname)}`}
               className={cn(
                 "ml-1 inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-colors",
-                overHero ? "text-white hover:bg-white/10" : "hover:bg-muted"
+                inverted ? "text-white hover:bg-white/10" : "hover:bg-muted"
               )}
             >
               <TbUser className="size-4 max-[359px]:hidden" /> Login
@@ -249,14 +275,19 @@ export function SiteHeader() {
             href={SELLER_URL}
             className={cn(
               "ml-1 hidden h-10 shrink-0 items-center gap-2 rounded-full border pr-[5px] pl-4 text-sm font-semibold transition-colors sm:inline-flex lg:pr-4 xl:pr-[5px]",
-              overHero
-                ? "border-white/30 bg-white text-primary hover:bg-white/90"
+              inverted
+                ? "border-transparent bg-brand gilt shadow-lg shadow-gold/20"
                 : "border-transparent bg-primary text-primary-foreground hover:bg-primary/90"
             )}
           >
             Post property
             {/* h-7 + 5px right padding: the pill sits 6px from the button edge on every side. */}
-            <span className="inline-flex h-7 items-center rounded-full bg-success px-2.5 text-[0.65rem] font-bold tracking-wide text-white lg:hidden xl:inline-flex">
+            <span
+              className={cn(
+                "inline-flex h-7 items-center rounded-full px-2.5 text-[0.65rem] font-bold tracking-wide lg:hidden xl:inline-flex",
+                inverted ? "bg-onyx text-gold" : "bg-success text-white"
+              )}
+            >
               FREE
             </span>
           </a>
@@ -272,7 +303,7 @@ export function SiteHeader() {
           </div>
           <nav className="flex flex-col p-3">
             <Suspense fallback={null}>
-              <NavLinks overHero={false} variant="sheet" onNavigate={() => setMobileOpen(false)} />
+              <NavLinks inverted={false} variant="sheet" onNavigate={() => setMobileOpen(false)} />
             </Suspense>
             <div className="my-2 h-px bg-border" />
             <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2.5 font-medium hover:bg-muted">
@@ -306,7 +337,7 @@ export function SiteHeader() {
                   }}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
-                    c.code === COUNTRY.code && "border-primary bg-primary text-primary-foreground"
+                    c.code === COUNTRY.code && "border-onyx bg-onyx text-gold"
                   )}
                 >
                   <TbWorld className="size-3.5" /> {c.name}

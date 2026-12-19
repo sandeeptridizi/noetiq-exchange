@@ -1,24 +1,29 @@
 "use client"
 
 import { Fragment, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
+import type { IconType } from "react-icons"
 import {
+  TbAdjustmentsHorizontal,
   TbArrowsSort,
-  TbChevronRight,
-  TbMapPin,
-  TbWorld,
+  TbChevronDown,
   TbLayoutGrid,
   TbList,
+  TbMapPin,
+  TbPlugConnectedX,
+  TbRefresh,
   TbSearch,
   TbSearchOff,
-  TbAdjustmentsHorizontal,
+  TbSparkles,
+  TbWorld,
   TbX,
 } from "react-icons/tb"
 
 import { PropertyCard, PropertyListItem } from "@/components/property/property-card"
 import { FilterPanel } from "@/components/search/filter-panel"
 import { SaveSearchButton } from "@/components/search/save-search-dialog"
+import { GoldDivider, Medallion } from "@/components/site/gold"
+import { PageHero } from "@/components/site/page-hero"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { toast } from "@/components/ui/toast"
@@ -147,32 +152,55 @@ export function SearchView() {
   }
 
   const chips = activeChips(filters, update)
-  const heading = [
+  // "Office Space for sale" in white, then "in Pune" in gold.
+  const subject = [
     filters.categories?.length === 1 ? CATEGORY_LABELS[filters.categories[0]] : "Commercial properties",
     filters.transaction ? TRANSACTION_LABELS[filters.transaction].toLowerCase() : null,
-    filters.city ? `in ${filters.city}` : "across India",
   ]
     .filter(Boolean)
     .join(" ")
+  const place = filters.city ? `in ${filters.city}` : "across India"
 
   return (
-    <div className="container-page py-6 lg:py-8">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground">
-        <Link href="/" className="hover:text-foreground">Home</Link>
-        <TbChevronRight className="size-3" />
-        <span>{filters.city ?? "India"}</span>
-        <TbChevronRight className="size-3" />
-        <span className="text-foreground">Search</span>
-      </nav>
-
-      {/* Search bar */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          update({ q: q.trim() || undefined })
-        }}
-        className="mt-4 flex flex-col gap-2 rounded-2xl border bg-card p-2 shadow-xs sm:flex-row"
+    <>
+      <PageHero
+        compact
+        crumbs={[
+          { label: "Home", href: "/" },
+          { label: filters.city ?? "India", href: filters.city ? `/search?city=${encodeURIComponent(filters.city)}` : "/search" },
+          { label: "Search" },
+        ]}
+        eyebrow="Property search"
+        title={subject}
+        highlight={place}
+        description={
+          <p aria-live="polite">
+            {!loaded ? (
+              "Searching verified listings…"
+            ) : (
+              <>
+                <span className="font-semibold text-gold">{total.toLocaleString("en-IN")}</span>{" "}
+                {total === 1 ? "property" : "properties"} found
+                {filters.q ? (
+                  <>
+                    {" "}for <span className="font-medium text-white">“{filters.q}”</span>
+                  </>
+                ) : null}
+              </>
+            )}
+          </p>
+        }
+        aside={<SaveSearchButton filters={filters} inverted />}
       >
+        {/* Search bar, in a fine gold frame */}
+        <div className="rounded-[calc(var(--radius)*1.8+1px)] bg-gradient-to-r from-gold/60 via-gold/20 to-gold/60 p-px shadow-[0_30px_80px_-30px] shadow-gold/35">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              update({ q: q.trim() || undefined })
+            }}
+            className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.8)] bg-card p-2 text-foreground sm:flex-row"
+          >
         <Select
           items={cityItems}
           value={filters.city ?? ALL_CITIES}
@@ -188,7 +216,7 @@ export function SearchView() {
           <SelectContent alignItemWithTrigger={false} align="start" sideOffset={6} className="max-h-72 min-w-52 rounded-2xl p-1.5">
             {cityItems.map((c, i) => (
               <Fragment key={c.value}>
-                <SelectItem value={c.value} className="rounded-xl py-2.5 data-selected:text-primary dark:data-selected:text-foreground">
+                <SelectItem value={c.value} className="rounded-xl py-2.5 data-selected:font-semibold data-selected:text-brand-ink">
                   {c.value === ALL_CITIES ? <TbWorld className="size-4 text-muted-foreground" /> : <TbMapPin className="size-4 text-muted-foreground" />}
                   {c.label}
                 </SelectItem>
@@ -207,76 +235,81 @@ export function SearchView() {
             className="h-11 w-full bg-transparent outline-none placeholder:text-muted-foreground"
           />
         </div>
-        <button type="submit" className="h-11 rounded-xl bg-brand gilt px-6 font-semibold hover:bg-brand/90">
-          Search
-        </button>
-      </form>
+            <button
+              type="submit"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand gilt px-6 font-semibold shadow-md shadow-brand/25"
+            >
+              <TbSearch className="size-4" /> Search
+            </button>
+          </form>
+        </div>
+      </PageHero>
 
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[17.5rem_1fr]">
+      <div className="container-page grid grid-cols-1 gap-8 py-8 lg:grid-cols-[17.5rem_1fr] lg:py-10">
         <aside className="hidden lg:block">
-          <div className="sticky top-24 max-h-[calc(100svh-7rem)] overflow-y-auto rounded-2xl border bg-card p-5">
+          {/* The gold rule along the top marks the panel as the page's controls. */}
+          <div className="sticky top-24 max-h-[calc(100svh-7rem)] overflow-y-auto rounded-2xl border border-t-2 border-t-brand bg-card p-5 shadow-sm">
             <FilterPanel filters={filters} onChange={update} onReset={reset} />
           </div>
         </aside>
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="text-xl font-bold sm:text-2xl">{heading}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {!loaded ? (
-                  "Searching…"
-                ) : (
-                  <>
-                    {total.toLocaleString("en-IN")} {total === 1 ? "property" : "properties"} found
-                    {filters.q ? ` for “${filters.q}”` : ""}
-                  </>
-                )}
-              </p>
-            </div>
-            <SaveSearchButton filters={filters} />
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          {/* Toolbar: active filters on the left, sort and layout on the right. */}
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-2 shadow-xs">
             <button
               type="button"
               onClick={() => setMobileFilters(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium lg:hidden"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-onyx px-3.5 text-sm font-semibold text-gold lg:hidden"
             >
               <TbAdjustmentsHorizontal className="size-4" /> Filters
               {chips.length > 0 && (
-                <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{chips.length}</span>
+                <span className="rounded-full bg-gold px-1.5 text-xs text-gold-foreground">{chips.length}</span>
               )}
             </button>
-            {chips.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                onClick={c.clear}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-primary/8 px-3 text-xs font-medium text-primary hover:bg-primary/15 dark:text-foreground"
-              >
-                {c.label} <TbX className="size-3" />
+            {chips.length === 0 ? (
+              <span className="hidden items-center gap-2 px-2 text-sm text-muted-foreground sm:inline-flex">
+                <TbSparkles className="size-4 text-brand-ink" /> Showing all listings
+              </span>
+            ) : (
+              chips.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={c.clear}
+                  aria-label={`Remove filter: ${c.label}`}
+                  className="group inline-flex h-8 items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft pr-1.5 pl-3 text-xs font-semibold text-brand-ink transition-colors hover:border-brand hover:bg-brand/25"
+                >
+                  {c.label}
+                  <span className="flex size-5 items-center justify-center rounded-full bg-brand/25 transition-colors group-hover:bg-onyx group-hover:text-gold">
+                    <TbX className="size-3" />
+                  </span>
+                </button>
+              ))
+            )}
+            {chips.length > 1 && (
+              <button type="button" onClick={reset} className="px-1.5 text-xs font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Clear all
               </button>
-            ))}
+            )}
             <div className="ml-auto flex items-center gap-2">
               <Select items={SORTS} value={filters.sort ?? "relevance"} onValueChange={(v) => v && update({ sort: v as SortKey })}>
                 <SelectTrigger
                   aria-label="Sort by"
-                  className="h-9! cursor-pointer gap-2 rounded-full border-border bg-card pr-3 pl-3.5 shadow-xs hover:bg-muted/60 data-popup-open:border-ring data-popup-open:ring-3 data-popup-open:ring-ring/30 [&>svg:last-child]:transition-transform data-popup-open:[&>svg:last-child]:rotate-180"
+                  className="h-9! cursor-pointer gap-2 rounded-full border-border bg-background pr-3 pl-3.5 hover:border-brand/50 data-popup-open:border-ring data-popup-open:ring-3 data-popup-open:ring-ring/30 [&>svg:last-child]:transition-transform data-popup-open:[&>svg:last-child]:rotate-180"
                 >
-                  <TbArrowsSort className="size-4 text-muted-foreground" />
+                  <TbArrowsSort className="size-4 text-brand-ink" />
                   <span className="text-muted-foreground">Sort:</span>
                   <SelectValue className="font-semibold" />
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false} align="end" sideOffset={6} className="min-w-52 rounded-2xl p-1.5">
                   {SORTS.map((s) => (
-                    <SelectItem key={s.value} value={s.value} className="rounded-xl py-2.5 data-selected:text-primary dark:data-selected:text-foreground">
+                    <SelectItem key={s.value} value={s.value} className="rounded-xl py-2.5 data-selected:font-semibold data-selected:text-brand-ink">
                       {s.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <div className="hidden rounded-full border bg-card p-0.5 sm:flex">
+              <div className="hidden rounded-full border bg-background p-0.5 sm:flex">
                 {(["list", "grid"] as const).map((v) => {
                   const Icon = v === "list" ? TbList : TbLayoutGrid
                   return (
@@ -287,8 +320,8 @@ export function SearchView() {
                       aria-pressed={view === v}
                       onClick={() => setView(v)}
                       className={cn(
-                        "flex size-8 items-center justify-center rounded-full text-muted-foreground",
-                        view === v && "bg-primary text-primary-foreground"
+                        "flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground",
+                        view === v && "bg-onyx text-gold hover:text-gold"
                       )}
                     >
                       <Icon className="size-4" />
@@ -306,37 +339,38 @@ export function SearchView() {
               ))}
             </div>
           ) : error ? (
-            <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-16 text-center">
-              <TbSearchOff className="size-10 text-muted-foreground" />
-              <h2 className="mt-4 text-lg font-semibold">We couldn&apos;t load properties</h2>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">{error}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoaded(null)
-                  setAttempt((n) => n + 1)
-                }}
-                className="mt-5 h-10 rounded-full border px-5 text-sm font-medium hover:bg-muted"
-              >
-                Try again
-              </button>
-            </div>
-          ) : results.length === 0 ? (
-            <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-16 text-center">
-              <span className="flex size-14 items-center justify-center rounded-2xl bg-muted">
-                <TbSearchOff className="size-7 text-muted-foreground" />
-              </span>
-              <h2 className="mt-4 text-lg font-bold">No properties match these filters</h2>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                Try widening your budget or area, or save this search to check back later.
-              </p>
-              <div className="mt-5 flex gap-2">
-                <button type="button" onClick={reset} className="h-10 rounded-full border px-5 text-sm font-medium hover:bg-muted">
-                  Clear filters
+            <StateCard
+              icon={TbPlugConnectedX}
+              tone="onyx"
+              title="We couldn't load properties"
+              body={error}
+              actions={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoaded(null)
+                    setAttempt((n) => n + 1)
+                  }}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-brand gilt px-6 text-sm font-semibold shadow-md shadow-brand/20"
+                >
+                  <TbRefresh className="size-4" /> Try again
                 </button>
-                <SaveSearchButton filters={filters} />
-              </div>
-            </div>
+              }
+            />
+          ) : results.length === 0 ? (
+            <StateCard
+              icon={TbSearchOff}
+              title="No properties match these filters"
+              body="Try widening your budget or area, or save this search to check back later."
+              actions={
+                <>
+                  <button type="button" onClick={reset} className="inline-flex h-10 items-center rounded-full bg-brand gilt px-5 text-sm font-semibold">
+                    Clear filters
+                  </button>
+                  <SaveSearchButton filters={filters} />
+                </>
+              }
+            />
           ) : view === "list" ? (
             <div className={cn("mt-5 flex flex-col gap-4 transition-opacity", loading && "opacity-50")}>
               {results.map((p) => (
@@ -346,23 +380,30 @@ export function SearchView() {
           ) : (
             <div className={cn("mt-5 grid grid-cols-1 gap-5 transition-opacity sm:grid-cols-2 xl:grid-cols-3", loading && "opacity-50")}>
               {results.map((p) => (
-                <PropertyCard key={p.id} property={p} />
+                <PropertyCard key={p.id} property={p} className="hover:border-brand/50 hover:shadow-brand/15" />
               ))}
             </div>
           )}
 
           {loaded && !error && loaded.nextCursor && (
-            <div className="mt-8 flex flex-col items-center gap-2">
+            <div className="mt-10 flex flex-col items-center gap-3">
+              <GoldDivider />
               <p className="text-xs text-muted-foreground">
-                Showing {results.length} of {total.toLocaleString("en-IN")}
+                Showing <span className="font-semibold text-foreground">{results.length}</span> of{" "}
+                {total.toLocaleString("en-IN")}
               </p>
+              {/* How far through the results the buyer is. */}
+              <div aria-hidden className="h-1 w-48 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-(image:--gilt)" style={{ width: `${Math.min(100, (results.length / Math.max(total, 1)) * 100)}%` }} />
+              </div>
               <button
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore || loading}
-                className="h-10 rounded-full border bg-card px-6 text-sm font-medium hover:bg-muted disabled:opacity-60"
+                className="mt-1 inline-flex h-11 items-center gap-2 rounded-full border border-brand/50 bg-card px-6 text-sm font-semibold transition-colors hover:border-brand hover:bg-brand hover:text-brand-foreground disabled:opacity-60"
               >
                 {loadingMore ? "Loading…" : "Show more properties"}
+                <TbChevronDown className="size-4" />
               </button>
             </div>
           )}
@@ -379,13 +420,39 @@ export function SearchView() {
             <button
               type="button"
               onClick={() => setMobileFilters(false)}
-              className="h-11 w-full rounded-full bg-primary font-semibold text-primary-foreground"
+              className="h-11 w-full rounded-full bg-brand gilt font-semibold"
             >
               {loading ? "Searching…" : `Show ${total.toLocaleString("en-IN")} ${total === 1 ? "property" : "properties"}`}
             </button>
           </div>
         </SheetContent>
       </Sheet>
+    </>
+  )
+}
+
+/** The empty and error states: a gold medallion over a short message. */
+function StateCard({
+  icon,
+  tone = "gilt",
+  title,
+  body,
+  actions,
+}: {
+  icon: IconType
+  tone?: "gilt" | "onyx"
+  title: string
+  body: string
+  actions: React.ReactNode
+}) {
+  return (
+    <div className="relative isolate mt-5 flex flex-col items-center overflow-hidden rounded-3xl border bg-card px-6 py-16 text-center sm:py-20">
+      <div aria-hidden className="absolute -top-24 left-1/2 -z-10 h-48 w-[36rem] -translate-x-1/2 rounded-full bg-brand/15 blur-[80px]" />
+      <Medallion icon={icon} tone={tone} />
+      <h2 className="mt-6 text-xl font-bold">{title}</h2>
+      <GoldDivider className="mt-3" />
+      <p className="mt-3 max-w-sm text-sm text-muted-foreground">{body}</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">{actions}</div>
     </div>
   )
 }

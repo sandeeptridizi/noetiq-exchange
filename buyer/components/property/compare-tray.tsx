@@ -40,9 +40,9 @@ export function CompareTray() {
 
   return (
     <div ref={trackHeight} className="fixed inset-x-0 bottom-0 z-40 px-3 pb-3 animate-in slide-in-from-bottom-4 fade-in-0 sm:px-6 sm:pb-5">
-      <div className="mx-auto flex max-w-5xl items-center gap-3 rounded-2xl border bg-card/95 p-3 shadow-2xl shadow-primary/15 backdrop-blur-md">
+      <div className="mx-auto flex max-w-5xl items-center gap-3 rounded-2xl border bg-card/95 p-3 shadow-2xl shadow-black/15 ring-1 ring-brand/30 backdrop-blur-md">
         <div className="hidden items-center gap-2 pl-1 md:flex">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-onyx text-gold">
             <TbGitCompare className="size-5" />
           </span>
           <div className="leading-tight">
@@ -62,7 +62,7 @@ export function CompareTray() {
               <PropertyImage src={p.images[0]} alt={p.title} className="size-10 shrink-0 rounded-lg" />
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-xs font-medium">{p.title}</p>
-                <p className="text-xs font-semibold text-primary">{formatPrice(p)}</p>
+                <p className="text-xs font-semibold text-brand-ink">{formatPrice(p)}</p>
               </div>
               <button
                 type="button"
@@ -78,7 +78,7 @@ export function CompareTray() {
             <Link
               key={i}
               href="/search"
-              className="hidden w-32 shrink-0 items-center justify-center gap-1 rounded-xl border border-dashed text-xs text-muted-foreground hover:border-primary hover:text-primary sm:flex"
+              className="hidden w-32 shrink-0 items-center justify-center gap-1 rounded-xl border border-dashed text-xs text-muted-foreground hover:border-brand hover:text-brand-ink sm:flex"
             >
               <TbPlus className="size-3.5" /> Add property
             </Link>
@@ -97,7 +97,7 @@ export function CompareTray() {
             href="/compare"
             aria-disabled={compare.length < 2}
             className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90",
+              "inline-flex h-10 items-center gap-1.5 rounded-full bg-brand gilt px-5 text-sm font-semibold shadow-md shadow-brand/20",
               compare.length < 2 && "pointer-events-none opacity-50"
             )}
           >

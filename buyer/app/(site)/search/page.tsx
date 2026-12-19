@@ -9,7 +9,13 @@ export const metadata: Metadata = {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="container-page py-16 text-muted-foreground">Loading properties…</div>}>
+    <Suspense
+      fallback={
+        <div className="bg-onyx">
+          <div className="container-page py-16 text-white/60">Loading properties…</div>
+        </div>
+      }
+    >
       <SearchView />
     </Suspense>
   )

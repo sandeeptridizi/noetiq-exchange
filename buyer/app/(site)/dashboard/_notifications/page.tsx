@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 const KIND: Record<NotificationKind, { icon: IconType; tone: string; label: string }> = {
   match: { icon: TbSparkles, tone: "bg-brand-soft text-brand-ink", label: "New matches" },
   price: { icon: TbTrendingDown, tone: "bg-success-soft text-success", label: "Price alerts" },
-  enquiry: { icon: TbMessageDots, tone: "bg-primary/8 text-primary dark:text-foreground", label: "Enquiries" },
+  enquiry: { icon: TbMessageDots, tone: "bg-onyx text-gold", label: "Enquiries" },
   visit: { icon: TbCalendarCheck, tone: "bg-warning-soft text-warning", label: "Site visits" },
   system: { icon: TbInfoCircle, tone: "bg-muted text-muted-foreground", label: "Account" },
 }
@@ -86,7 +86,7 @@ export default function NotificationsPage() {
                 key={k}
                 type="button"
                 onClick={() => setFilter(k)}
-                className={cn("shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium", filter === k ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}
+                className={cn("shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium", filter === k ? "border-onyx bg-onyx text-gold shadow-sm" : "bg-card hover:border-brand/50 hover:bg-muted")}
               >
                 {label}
               </button>
@@ -103,7 +103,7 @@ export default function NotificationsPage() {
                     <button
                       type="button"
                       onClick={() => open(n)}
-                      className={cn("flex w-full items-start gap-4 p-4 text-left transition-colors hover:bg-muted/50 sm:p-5", !n.read && "bg-primary/[0.03]")}
+                      className={cn("flex w-full items-start gap-4 p-4 text-left transition-colors hover:bg-muted/50 sm:p-5", !n.read && "bg-brand-soft/50")}
                     >
                       <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", k.tone)}>
                         <k.icon className="size-5" />

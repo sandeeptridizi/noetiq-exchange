@@ -107,7 +107,7 @@ function VisitCard({
 
   return (
     <article className={cn("flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center", v.status === "Cancelled" && "opacity-70")}>
-      <div className="flex w-20 shrink-0 flex-col items-center rounded-2xl bg-primary py-3 text-primary-foreground">
+      <div className="flex w-20 shrink-0 flex-col items-center rounded-2xl bg-onyx py-3 text-gold shadow-md ring-1 ring-gold/30">
         <span className="text-xs font-semibold uppercase opacity-75">{d.toLocaleDateString("en-IN", { month: "short" })}</span>
         <span className="text-3xl leading-none font-extrabold">{d.getDate()}</span>
         <span className="mt-0.5 text-xs opacity-75">{d.toLocaleDateString("en-IN", { weekday: "short" })}</span>
@@ -115,7 +115,7 @@ function VisitCard({
       <PropertyImage src={p.images[0]} alt={p.title} className="hidden size-20 shrink-0 rounded-xl md:block" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/property/${p.id}`} className="font-semibold hover:text-primary">{p.title}</Link>
+          <Link href={`/property/${p.id}`} className="font-semibold transition-colors hover:text-brand-ink">{p.title}</Link>
           <StatusBadge status={v.status} />
         </div>
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">

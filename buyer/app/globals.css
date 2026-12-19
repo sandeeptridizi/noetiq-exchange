@@ -15,6 +15,9 @@
     --color-gold-foreground: var(--gold-foreground);
     --color-navy: var(--navy);
     --color-navy-foreground: var(--navy-foreground);
+    --color-onyx: var(--onyx);
+    --color-onyx-foreground: var(--onyx-foreground);
+    --color-champagne: var(--champagne);
     --color-success: var(--success);
     --color-success-soft: var(--success-soft);
     --color-warning: var(--warning);
@@ -69,25 +72,29 @@
  *                     button still has a defined edge against white.
  * The logo keeps its orange accent (--logo-accent).
  */
+/*
+ * The UI neutrals are warm (champagne-tinted greys) and `--primary` is onyx
+ * ink, so every page shares the home page's black-and-gold look.
+ */
 :root {
-    --background: oklch(0.985 0.003 250);
-    --foreground: oklch(0.2 0.03 260);
+    --background: oklch(0.986 0.005 85);
+    --foreground: oklch(0.2 0.016 70);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.2 0.03 260);
+    --card-foreground: oklch(0.2 0.016 70);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.2 0.03 260);
-    --primary: oklch(0.33 0.09 262);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.955 0.01 255);
-    --secondary-foreground: oklch(0.28 0.06 262);
-    --muted: oklch(0.96 0.006 255);
-    --muted-foreground: oklch(0.52 0.025 260);
-    --accent: oklch(0.955 0.012 255);
-    --accent-foreground: oklch(0.28 0.06 262);
+    --popover-foreground: oklch(0.2 0.016 70);
+    --primary: oklch(0.22 0.016 72);
+    --primary-foreground: oklch(0.97 0.012 90);
+    --secondary: oklch(0.956 0.016 86);
+    --secondary-foreground: oklch(0.3 0.03 68);
+    --muted: oklch(0.963 0.011 85);
+    --muted-foreground: oklch(0.5 0.02 70);
+    --accent: oklch(0.956 0.022 88);
+    --accent-foreground: oklch(0.3 0.03 68);
     --destructive: oklch(0.53 0.22 27);
-    --border: oklch(0.91 0.01 255);
-    --input: oklch(0.91 0.01 255);
-    --ring: oklch(0.55 0.12 262);
+    --border: oklch(0.912 0.015 85);
+    --input: oklch(0.9 0.017 85);
+    --ring: oklch(0.72 0.14 76);
     --brand: oklch(0.83 0.16 84);
     --brand-foreground: oklch(0.24 0.07 262);
     --brand-soft: oklch(0.965 0.05 88);
@@ -103,6 +110,10 @@
     --gilt-text: linear-gradient(100deg, oklch(0.93 0.11 95) 0%, oklch(0.83 0.16 84) 45%, oklch(0.92 0.12 93) 65%, oklch(0.78 0.16 72) 100%);
     --navy: oklch(0.24 0.07 262);
     --navy-foreground: oklch(0.98 0 0);
+    /* Warm black and champagne: the home page's gold-forward surfaces. */
+    --onyx: oklch(0.17 0.012 75);
+    --onyx-foreground: oklch(0.97 0.01 90);
+    --champagne: oklch(0.975 0.022 88);
     --success: oklch(0.53 0.13 155);
     --success-soft: oklch(0.96 0.04 155);
     --warning: oklch(0.62 0.17 45);
@@ -114,34 +125,34 @@
     --chart-5: oklch(0.33 0.09 262);
     --radius: 0.625rem;
     --sidebar: oklch(1 0 0);
-    --sidebar-foreground: oklch(0.2 0.03 260);
-    --sidebar-primary: oklch(0.33 0.09 262);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.955 0.012 255);
-    --sidebar-accent-foreground: oklch(0.28 0.06 262);
-    --sidebar-border: oklch(0.91 0.01 255);
-    --sidebar-ring: oklch(0.55 0.12 262);
+    --sidebar-foreground: oklch(0.2 0.016 70);
+    --sidebar-primary: oklch(0.22 0.016 72);
+    --sidebar-primary-foreground: oklch(0.97 0.012 90);
+    --sidebar-accent: oklch(0.956 0.022 88);
+    --sidebar-accent-foreground: oklch(0.3 0.03 68);
+    --sidebar-border: oklch(0.912 0.015 85);
+    --sidebar-ring: oklch(0.72 0.14 76);
 }
 
 .dark {
-    --background: oklch(0.17 0.02 262);
-    --foreground: oklch(0.97 0 0);
-    --card: oklch(0.21 0.025 262);
-    --card-foreground: oklch(0.97 0 0);
-    --popover: oklch(0.21 0.025 262);
-    --popover-foreground: oklch(0.97 0 0);
-    --primary: oklch(0.72 0.12 258);
-    --primary-foreground: oklch(0.17 0.03 262);
-    --secondary: oklch(0.27 0.03 262);
-    --secondary-foreground: oklch(0.97 0 0);
-    --muted: oklch(0.26 0.025 262);
-    --muted-foreground: oklch(0.72 0.02 260);
-    --accent: oklch(0.27 0.03 262);
-    --accent-foreground: oklch(0.97 0 0);
+    --background: oklch(0.15 0.01 75);
+    --foreground: oklch(0.97 0.008 90);
+    --card: oklch(0.19 0.012 75);
+    --card-foreground: oklch(0.97 0.008 90);
+    --popover: oklch(0.19 0.012 75);
+    --popover-foreground: oklch(0.97 0.008 90);
+    --primary: oklch(0.84 0.155 85);
+    --primary-foreground: oklch(0.17 0.015 75);
+    --secondary: oklch(0.25 0.015 75);
+    --secondary-foreground: oklch(0.97 0.008 90);
+    --muted: oklch(0.24 0.012 75);
+    --muted-foreground: oklch(0.72 0.02 80);
+    --accent: oklch(0.26 0.02 78);
+    --accent-foreground: oklch(0.97 0.008 90);
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.6 0.1 258);
+    --ring: oklch(0.72 0.14 80);
     --brand: oklch(0.84 0.155 85);
     --brand-foreground: oklch(0.17 0.02 262);
     --brand-soft: oklch(0.3 0.06 80);
@@ -152,6 +163,9 @@
     --gilt-foreground: oklch(0.17 0.02 262);
     --navy: oklch(0.13 0.03 262);
     --navy-foreground: oklch(0.98 0 0);
+    --onyx: oklch(0.13 0.01 75);
+    --onyx-foreground: oklch(0.97 0.01 90);
+    --champagne: oklch(0.2 0.02 80);
     --success: oklch(0.7 0.14 155);
     --success-soft: oklch(0.28 0.05 155);
     --warning: oklch(0.74 0.15 50);
@@ -161,14 +175,14 @@
     --chart-3: oklch(0.7 0.14 155);
     --chart-4: oklch(0.74 0.15 50);
     --chart-5: oklch(0.6 0.1 258);
-    --sidebar: oklch(0.21 0.025 262);
-    --sidebar-foreground: oklch(0.97 0 0);
-    --sidebar-primary: oklch(0.72 0.12 258);
-    --sidebar-primary-foreground: oklch(0.17 0.03 262);
-    --sidebar-accent: oklch(0.27 0.03 262);
-    --sidebar-accent-foreground: oklch(0.97 0 0);
+    --sidebar: oklch(0.19 0.012 75);
+    --sidebar-foreground: oklch(0.97 0.008 90);
+    --sidebar-primary: oklch(0.84 0.155 85);
+    --sidebar-primary-foreground: oklch(0.17 0.015 75);
+    --sidebar-accent: oklch(0.26 0.02 78);
+    --sidebar-accent-foreground: oklch(0.97 0.008 90);
     --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.6 0.1 258);
+    --sidebar-ring: oklch(0.72 0.14 80);
     --gilt-shine: inset 0 1px 0 oklch(1 0 0 / 0.4), inset 0 -1px 0 oklch(0.45 0.1 60 / 0.4);
     --gilt-edge: inset 0 0 0 1px oklch(0.65 0.14 66 / 0.55);
 }
@@ -211,7 +225,7 @@
   --tw-inset-shadow: var(--gilt-shine);
   --tw-inset-ring-shadow: var(--gilt-edge);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
-  transition-property: background-position, background-color, color, box-shadow, transform, opacity;
+  transition-property: background-position, background-color, color, box-shadow, transform, translate, scale, opacity;
   transition-duration: 450ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   &:hover {
@@ -226,4 +240,168 @@
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
+}
+
+/*
+ * Home page motion. Every animation is applied through `motion-safe:` or a
+ * no-preference media query, so reduced-motion visitors get a still page.
+ */
+@theme {
+  --animate-rise: rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-gilt-shimmer: gilt-shimmer 6s linear infinite;
+  --animate-aurora: aurora 18s ease-in-out infinite alternate;
+  --animate-aurora-slow: aurora 26s ease-in-out infinite alternate-reverse;
+  --animate-ken-burns: ken-burns 32s ease-in-out infinite alternate;
+  --animate-twinkle: twinkle 3.6s ease-in-out infinite;
+  --animate-marquee: marquee 45s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-draw: draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.25s both;
+  --animate-beam: beam 14s ease-in-out infinite alternate;
+  --animate-ember: ember 12s linear infinite;
+  --animate-orbit: orbit 40s linear infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(28px); filter: blur(8px); }
+    to { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes gilt-shimmer {
+    from { background-position: 0% 50%; }
+    to { background-position: 200% 50%; }
+  }
+  @keyframes aurora {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(-70px, 50px) scale(1.18); }
+  }
+  @keyframes ken-burns {
+    from { transform: scale(1.04); }
+    to { transform: scale(1.16) translate(-1.5%, -1%); }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; transform: scale(0.4); }
+    50% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  /* For an SVG path with pathLength="1". */
+  @keyframes draw {
+    from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+    to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+  }
+  @keyframes beam {
+    from { transform: rotate(-16deg); }
+    to { transform: rotate(16deg); }
+  }
+  /* Gold dust rising; set --drift per particle for its sideways sway. */
+  @keyframes ember {
+    0% { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; }
+    12% { opacity: 0.9; }
+    70% { opacity: 0.6; }
+    100% { transform: translate3d(var(--drift, 24px), -80vh, 0) scale(1.1); opacity: 0; }
+  }
+  @keyframes orbit {
+    to { transform: rotate(360deg); }
+  }
+}
+
+/* Gold lettering whose highlight sweeps across; pair with animate-gilt-shimmer. Ink surfaces only. */
+@utility text-gilt-shine {
+  background-image: linear-gradient(
+    100deg,
+    oklch(0.8 0.15 78) 0%,
+    oklch(0.93 0.11 95) 20%,
+    oklch(0.83 0.16 84) 38%,
+    oklch(0.98 0.06 98) 50%,
+    oklch(0.83 0.16 84) 62%,
+    oklch(0.93 0.11 95) 80%,
+    oklch(0.8 0.15 78) 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Fine gold blueprint grid that fades out toward the edges. */
+@utility gold-grid {
+  background-image:
+    linear-gradient(to right, oklch(0.83 0.16 84 / 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.83 0.16 84 / 0.09) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 25%, transparent 75%);
+}
+
+/* A thin gold frame with a light that travels round it, plus a soft glow. Give it a radius and padding. */
+@property --gold-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes gold-spin {
+  to { --gold-angle: 360deg; }
+}
+@utility gold-ring {
+  position: relative;
+  isolation: isolate;
+  background: conic-gradient(
+    from var(--gold-angle),
+    oklch(0.83 0.16 84 / 0.3),
+    oklch(0.96 0.08 95) 8%,
+    oklch(0.83 0.16 84 / 0.3) 20%,
+    oklch(0.83 0.16 84 / 0.3) 50%,
+    oklch(0.78 0.16 72) 58%,
+    oklch(0.83 0.16 84 / 0.3) 70%
+  );
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: inherit;
+    filter: blur(24px);
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &, &::after {
+      animation: gold-spin 7s linear infinite;
+    }
+  }
+}
+
+/*
+ * Scroll reveal (components/home/reveal.tsx). The element, or with
+ * .reveal-stagger each child in turn, rises in once it scrolls into view.
+ * The fill mode is `backwards`, so once the animation ends hover transforms
+ * on the children work as usual.
+ */
+@keyframes reveal-up {
+  from { opacity: 0; translate: 0 32px; scale: 0.98; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal:not([data-shown]),
+  .reveal-stagger:not([data-shown]) > * {
+    opacity: 0;
+  }
+  .reveal[data-shown],
+  .reveal-stagger[data-shown] > * {
+    animation: reveal-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--reveal-delay, 0ms) + var(--i, 0) * 90ms);
+  }
+  .reveal-stagger > :nth-child(2) { --i: 1; }
+  .reveal-stagger > :nth-child(3) { --i: 2; }
+  .reveal-stagger > :nth-child(4) { --i: 3; }
+  .reveal-stagger > :nth-child(5) { --i: 4; }
+  .reveal-stagger > :nth-child(6) { --i: 5; }
+  .reveal-stagger > :nth-child(7) { --i: 6; }
+  .reveal-stagger > :nth-child(8) { --i: 7; }
+  .reveal-stagger > :nth-child(n + 9) { --i: 8; }
 }

@@ -61,8 +61,8 @@ export function HeroDropdown({
       >
         <span
           className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-primary transition-colors dark:text-foreground",
-            (open || active) && "bg-primary text-primary-foreground dark:text-primary-foreground"
+            "flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-ink transition-colors",
+            (open || active) && "bg-brand gilt"
           )}
         >
           {icon}
@@ -87,7 +87,7 @@ export function HeroDropdown({
           role="dialog"
           aria-label={label}
           className={cn(
-            "absolute top-[calc(100%+0.75rem)] left-0 z-40 origin-top-left rounded-2xl border bg-popover p-2 text-popover-foreground shadow-2xl shadow-navy/20 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1",
+            "absolute top-[calc(100%+0.75rem)] left-0 z-40 origin-top-left rounded-2xl border bg-popover p-2 text-popover-foreground shadow-2xl shadow-onyx/20 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1",
             panelClassName
           )}
         >

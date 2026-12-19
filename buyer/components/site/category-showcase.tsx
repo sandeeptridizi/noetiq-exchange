@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { TbArrowUpRight } from "react-icons/tb"
 
+import { Reveal } from "@/components/home/reveal"
 import { CATEGORY_ICONS } from "@/components/property/category-icon"
 import { PropertyImage } from "@/components/property/property-image"
 import { CATEGORY_LABELS } from "@/lib/format"
@@ -42,7 +43,7 @@ export function CategoryShowcase() {
   const count = (c: Category) => categories.find((x) => x.slug === c)?.listings ?? 0
 
   return (
-    <div className="grid auto-rows-[11rem] grid-cols-2 gap-3 sm:auto-rows-[12rem] sm:gap-4 lg:grid-cols-4 lg:auto-rows-[13.5rem]">
+    <Reveal stagger className="grid auto-rows-[11rem] grid-cols-2 gap-3 sm:auto-rows-[12rem] sm:gap-4 lg:grid-cols-4 lg:auto-rows-[13.5rem]">
       {LAYOUT.map(({ c, size }) => {
         const meta = META[c]
         const Icon = CATEGORY_ICONS[c]
@@ -52,7 +53,7 @@ export function CategoryShowcase() {
             key={c}
             href={`/search?type=${c}`}
             className={cn(
-              "group relative isolate flex flex-col justify-between overflow-hidden rounded-3xl p-4 text-white shadow-sm ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-navy/20 sm:p-5",
+              "group relative isolate flex flex-col justify-between overflow-hidden rounded-3xl p-4 text-white shadow-sm ring-1 ring-black/5 transition-all duration-500 hover:-translate-y-1 hover:shadow-2xl hover:shadow-gold/25 hover:ring-2 hover:ring-gold/70 sm:p-5",
               hero && "col-span-2 row-span-2",
               size === "wide" && "col-span-2"
             )}
@@ -62,7 +63,8 @@ export function CategoryShowcase() {
               alt=""
               className="absolute inset-0 -z-10 size-full transition-transform duration-700 ease-out group-hover:scale-110"
             />
-            <div className="absolute inset-0 -z-10 bg-gradient-to-t from-navy via-navy/55 to-navy/5 transition-opacity duration-300 group-hover:opacity-95" />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-t from-onyx via-onyx/55 to-onyx/5 transition-opacity duration-300 group-hover:opacity-95" />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-tr from-gold/30 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
             <div className="absolute inset-x-0 bottom-0 -z-10 h-1 origin-left scale-x-0 bg-gold transition-transform duration-500 group-hover:scale-x-100" />
 
             <div className="flex items-start justify-between">
@@ -74,7 +76,7 @@ export function CategoryShowcase() {
               >
                 <Icon className={hero ? "size-7" : "size-5"} />
               </span>
-              <span className="flex size-9 items-center justify-center rounded-full bg-white text-navy opacity-0 shadow-lg transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100 sm:-translate-x-2">
+              <span className="flex size-9 items-center justify-center rounded-full bg-gold text-gold-foreground opacity-0 shadow-lg transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100 sm:-translate-x-2">
                 <TbArrowUpRight className="size-4.5" />
               </span>
             </div>
@@ -113,6 +115,6 @@ export function CategoryShowcase() {
           </Link>
         )
       })}
-    </div>
+    </Reveal>
   )
 }

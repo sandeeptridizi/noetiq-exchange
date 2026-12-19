@@ -52,7 +52,7 @@ function AnchoredHeading2({ node, children, ...props }: HeadingProps) {
   return (
     <h2 {...props} id={id} className="group mt-14 mb-4 flex scroll-mt-28 items-start gap-3 text-xl font-bold sm:text-2xl">
       {number && (
-        <span aria-hidden className="mt-0.5 inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg bg-primary/8 px-1.5 text-sm font-bold text-primary tabular-nums sm:mt-1 dark:bg-white/10 dark:text-foreground">
+        <span aria-hidden className="mt-0.5 inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft px-1.5 text-sm font-bold text-brand-ink tabular-nums ring-1 ring-brand/25 sm:mt-1">
           {number}
         </span>
       )}
@@ -81,7 +81,7 @@ const components: Components = {
   p: styled("p", "my-4"),
   ul: styled("ul", "my-4 list-disc space-y-2 pl-6 marker:text-brand-ink"),
   ol: styled("ol", "my-4 list-decimal space-y-2 pl-6 marker:font-semibold marker:text-muted-foreground"),
-  a: styled("a", "font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary dark:text-foreground dark:decoration-foreground/40"),
+  a: styled("a", "font-medium text-brand-ink underline decoration-brand/50 underline-offset-4 hover:decoration-brand"),
   strong: styled("strong", "font-semibold text-foreground"),
   // A quote is used as a highlighted summary or note box.
   blockquote: styled(
